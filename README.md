@@ -1,0 +1,61 @@
+# Gil Ledger
+
+A Dalamud plugin for Final Fantasy XIV that carries out crafting, gathering and market runs planned on the
+[Gil Ledger site](https://gilledgersite-dyr3.vercel.app). It is a modified copy of
+[Market Ledger](https://github.com/koko-puffs/market-ledger-plugin) by koko (version 0.1.2, commit c3fdb5f).
+
+**It drives your character and spends gil.** Automation is against Square Enix's terms of service: use it at your own
+risk. This is an early version: buying, crafting, gathering and retainer steps are little tried in the game. Start
+with a small run and a low gil limit, and stay at the keyboard.
+
+## Install
+
+1. In the game, open `/xlsettings` → **Experimental**.
+2. Under **Custom Plugin Repositories**, paste this address, press **+**, then **Save and Close**:
+
+   `https://raw.githubusercontent.com/Clair-songs/GilLedger/main/pluginmaster.json`
+
+3. Open `/xlplugins`, search for **Gil Ledger** and press **Install**. Updates arrive there too.
+4. Install what it drives: **Artisan**, **GatherBuddy Reborn**, **vnavmesh** and **Lifestream**. **AutoRetainer** and
+   **Allagan Tools** are optional. `/gilledger` → **Helpers** shows what's missing, with a link to each.
+5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
+
+Don't run it at the same time as Market Ledger: both would take runs and drive the character.
+
+Some versions of GatherBuddy Reborn (7.5.8.9 among them) can't be given a list by another plugin. A gathering step
+then waits for you to paste the list in its Auto-Gather tab (Import from TeamCraft); the run window copies it for you.
+
+## What it tells the site
+
+Your character's name and world, job levels, gil, what you hold (bags, crystals, saddlebags, and retainers as you open
+them), your retainers' listings and sales, and how a run is going. Anyone with your token can act as your plugin, so
+don't share it.
+
+## What was changed (2026-12-02)
+
+- Renamed to Gil Ledger (internal name `GilLedger`), with its own settings, so it can be told apart from Market
+  Ledger. Commands: `/gilledger` and `/gledger`.
+- It talks to Gil Ledger's own site and database instead of kokos-tools.com, and says so.
+- Spending is counted across pauses, the names of people who send tells stay off the site, and other bugs were fixed;
+  code that wasn't used was removed.
+- Market listings are read faster.
+- Black and blue colors.
+- The original's icon, release workflows and publishing notes were left out.
+
+[DETAILS.md](DETAILS.md) is the original's reference, unchanged except for a note at the top, so the addresses and page
+names in it are the original's.
+
+## Building
+
+```sh
+dotnet test GilLedger.Tests/GilLedger.Tests.csproj
+dotnet build GilLedger.sln -c Release
+```
+
+To try your own build, add the full path of `GilLedger\bin\x64\Release\GilLedger.dll` under **Dev Plugin Locations** in
+`/xlsettings` → **Experimental**.
+
+## License
+
+GNU AGPL v3, as the original is (see [LICENSE](LICENSE)). The Geist fonts are under the SIL Open Font License, and the
+icon paths are Lucide's (ISC).

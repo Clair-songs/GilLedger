@@ -1,0 +1,27 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!--
+    Dalamud.NET.Sdk sets the target framework (net10.0-windows), x64, nullable, unsafe code, and
+    references Dalamud, ImGui, Lumina and FFXIVClientStructs from your Dalamud install
+    (%AppData%\XIVLauncher\addon\Hooks\dev, or DALAMUD_HOME). DalamudPackager writes the manifest
+    from GilLedger.json and, in Release, zips the plugin to bin\x64\Release\GilLedger\latest.zip.
+  -->
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <AssemblyName>GilLedger</AssemblyName>
+    <RootNamespace>GilLedger</RootNamespace>
+    <Description>Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.</Description>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <PathMap>$(MSBuildProjectDirectory)=/_/GilLedger</PathMap>
+    <IsPackable>false</IsPackable>
+    <!-- Lets the project build (for checking) on Linux and macOS too; it only runs in the game on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The theme's fonts travel inside the DLL. -->
+    <EmbeddedResource Include="Resources\Fonts\*.ttf" />
+    <!-- The plugin's licence and the fonts' (the OFL asks for its text to travel with the fonts). -->
+    <Content Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <Content Include="Resources\Fonts\OFL-*.txt" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

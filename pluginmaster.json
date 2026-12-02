@@ -1,0 +1,40 @@
+[
+  {
+    "Author": "Clair-songs",
+    "Name": "Gil Ledger",
+    "InternalName": "GilLedger",
+    "AssemblyVersion": "0.1.0.0",
+    "Description": "A copy of koko's Market Ledger plugin (AGPL-3.0), working with the Gil Ledger site. You plan a run on the site; this plugin carries it out, step by step, by asking the plugins you already use to do the work: Artisan crafts, GatherBuddy Reborn gathers, Lifestream travels and vnavmesh walks. It takes materials from your retainers at a summoning bell, and buys from vendors and on the market board by itself, never above each line's price and never past the gil you agreed to on the site. It stops for combat, duties, cutscenes and anything it didn't expect.\n\nIt also tells the site your jobs' levels, what you hold (bags, crystals, saddlebags, retainers as you open them), and your retainers' listings and sales, so the site can show them.\n\nIt drives your character and spends gil: use it where you're happy to. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream; AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
+    "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/Clair-songs/GilLedger",
+    "Tags": [
+      "market",
+      "market board",
+      "crafting",
+      "gathering",
+      "gil",
+      "artisan",
+      "gatherbuddy",
+      "retainers",
+      "gil ledger"
+    ],
+    "CategoryTags": [
+      "utility"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "LoadPriority": 0,
+    "CanUnloadAsync": false,
+    "AcceptsFeedback": false,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadCount": 0,
+    "LastUpdate": 1796246943,
+    "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
+    "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
+    "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
+    "Changelog": "First public release, early: buying, crafting, gathering and retainer steps are little tried in the game. Start with a small run and a low gil limit."
+  }
+]
