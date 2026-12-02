@@ -70,13 +70,13 @@ public sealed partial class MainWindow
             Kit.Gap(12);
             var row = new Wrap(8);
             const string set = "Paste a token";
-            const string get = "Get a token";
+            var get = link is LinkState.Refused ? "Get a token" : "Setup steps";
             var setW = Kit.ButtonWidth(set, BtnSize.Tiny, Icon.Link, Btn.Primary);
             if (Kit.Button("##home-link-set", row.Next(setW, Kit.ButtonHeight(BtnSize.Tiny)), set, Btn.Primary, BtnSize.Tiny, Icon.Link))
                 tab = MainTab.Settings;
             var getW = Kit.ButtonWidth(get, BtnSize.Tiny, Icon.ExternalLink);
             if (Kit.Button("##home-link-get", row.Next(getW, Kit.ButtonHeight(BtnSize.Tiny)), get, Btn.Glass, BtnSize.Tiny, Icon.ExternalLink,
-                    0, false, "Opens the site's page The plugin, where tokens are made"))
+                    0, false, "Opens the site's page The plugin: what to set up, and where tokens are made"))
                 Dalamud.Utility.Util.OpenLink(Ui.TokensUrl);
             row.End();
         }

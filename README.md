@@ -19,6 +19,7 @@ with a small run and a low gil limit, and stay at the keyboard.
 4. Install what it drives: **Artisan**, **GatherBuddy Reborn**, **vnavmesh** and **Lifestream**. **AutoRetainer** and
    **Allagan Tools** are optional. `/gilledger` → **Helpers** shows what's missing, with a link to each.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
+   That page has these steps too.
 
 Don't run it at the same time as Market Ledger: both would take runs and drive the character.
 
