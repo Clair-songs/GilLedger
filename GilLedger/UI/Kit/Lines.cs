@@ -9,8 +9,7 @@ namespace GilLedger.UI;
 /// <summary>
 /// Plain text wrapped at word boundaries, its lines kept from frame to frame (by the text, the
 /// width, the face and the size), so a paragraph that doesn't change is broken into lines once,
-/// not every frame as <see cref="Txt.Flow"/> does. For one colour of words; mixed runs and links
-/// stay with <see cref="Txt.Para"/>.
+/// not every frame.
 /// </summary>
 public static class Lines
 {
@@ -76,11 +75,11 @@ public static class Lines
     }
 
     /// <summary>A paragraph at the cursor across the box's width (13px, muted unless told); the cursor moves below it.</summary>
-    public static void Para(string text, Vector4? color = null, int px = 13, float lineCss = 19.5f, Face face = Face.Sans)
+    public static void Para(string text, Vector4? color = null, int px = 13, float lineCss = 19.5f)
     {
         var at = Kit.At;
         var w = Kit.Width;
-        var h = Draw(Kit.Dl, at, w, text, face, px, color ?? Palette.Muted, lineCss);
+        var h = Draw(Kit.Dl, at, w, text, Face.Sans, px, color ?? Palette.Muted, lineCss);
         Kit.Reserve(at, w, MathF.Max(h, S(1)));
     }
 }

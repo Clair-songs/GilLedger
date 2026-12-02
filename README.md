@@ -5,7 +5,7 @@ A Dalamud plugin for Final Fantasy XIV that carries out crafting, gathering and 
 [Market Ledger](https://github.com/koko-puffs/market-ledger-plugin) by koko (version 0.1.2, commit c3fdb5f).
 
 **It drives your character and spends gil.** Automation is against Square Enix's terms of service: use it at your own
-risk. This is an early version: buying, crafting, gathering and retainer steps are little tried in the game. Start
+risk. This is an early version: buying, crafting, gathering and retainer steps have hardly been tried in the game. Start
 with a small run and a low gil limit, and stay at the keyboard.
 
 ## Install

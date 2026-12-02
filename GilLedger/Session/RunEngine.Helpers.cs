@@ -47,7 +47,7 @@ public sealed partial class RunEngine
             StepProblem("GatherBuddy Reborn isn't installed (or is turned off): install it, then Resume; or Skip this step.");
             return;
         }
-        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))).ToList();
+        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         // How many to own in all, as GatherBuddy Reborn's lists count: the line's need.
         var items = new Dictionary<uint, uint>();
         foreach (var l in lines) items[l.Item] = (uint)Math.Max(items.GetValueOrDefault(l.Item), l.Need);
@@ -93,7 +93,7 @@ public sealed partial class RunEngine
         Status = RunStatus.Waiting;
         HeldForYou = true;
         Message = "GatherBuddy Reborn can't take a list from another plugin yet. Copy this list, and in GatherBuddy Reborn's Auto-Gather tab "
-                  + "make a new list, press \"Import from TeamCraft\", and leave only that list on. Then Resume, and auto-gather is turned on for you.";
+                  + "make a new list, press \"Import from TeamCraft\", and leave only that list on. Then press Continue, and auto-gather is turned on for you.";
         Doing = $"Waiting for you · {HelperNames.GatherBuddy}";
         Say(HelperNames.Ledger, "GatherBuddy Reborn has no list IPC: the list is ready to copy and import by hand.");
         Touch(true);
@@ -103,7 +103,7 @@ public sealed partial class RunEngine
     {
         if (gatherHeld) return;
         var now = DateTime.UtcNow;
-        var missing = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))).ToList();
+        var missing = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         if (missing.Count == 0)
         {
             if (gatherStarted && GatherBuddy.SetEnabled(false)) Say(HelperNames.GatherBuddy, "Auto-gather off: all gathered.");
@@ -163,7 +163,7 @@ public sealed partial class RunEngine
             gatherOffSince ??= now;
             if (now - gatherOffSince.Value > TimeSpan.FromSeconds(5))
                 StepProblem($"GatherBuddy Reborn stopped auto-gathering{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
-                            + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(step.Kind, l))} × {InGame.ItemName(l.Item)}"))} still to gather. Resume to try again, or Skip. (If it counts your retainers' items, its \"Check Retainer Inventories\" setting, it may think it has them already.)");
+                            + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to gather. Resume to try again, or Skip. (If it counts your retainers' items, its \"Check Retainer Inventories\" setting, it may think it has them already.)");
             return;
         }
         gatherOffSince = null;
@@ -181,7 +181,7 @@ public sealed partial class RunEngine
                 if (now - gatherIdleSince.Value > GatherIdleWait)
                 {
                     StepProblem($"GatherBuddy Reborn has nothing it can gather{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
-                                + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(step.Kind, l))} × {InGame.ItemName(l.Item)}"))} still to come to your bags. "
+                                + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come to your bags. "
                                 + "It may count what your retainers hold (its \"Check Retainer Inventories\" setting: the run counts your bags only), or not gather them at your level. Gather them yourself and Resume, or Skip.");
                     return;
                 }
@@ -267,7 +267,7 @@ public sealed partial class RunEngine
     /// <summary>How long Artisan may be busy without one more made before the run pauses (a craft takes a minute or two at most).</summary>
     private static readonly TimeSpan CraftStallWait = TimeSpan.FromMinutes(10);
 
-    private void BeginCraft(RunStep step)
+    private void BeginCraft()
     {
         craftStarted = false;
         craftSeenBusy = false;
@@ -282,8 +282,8 @@ public sealed partial class RunEngine
     {
         var now = DateTime.UtcNow;
         var name = InGame.ItemName(step.Line.Item);
-        var have = Have(step.Kind, step.Line);
-        var (done, of) = StepMath.Progress(step, l => Have(step.Kind, l));
+        var have = Have(step.Line);
+        var (done, of) = StepMath.Progress(step, l => Have(l));
         if (StepMath.LineDone(step.Kind, step.Line, have))
         {
             // Artisan finishes the craft under way and stops by itself (it was asked for no more than were missing).

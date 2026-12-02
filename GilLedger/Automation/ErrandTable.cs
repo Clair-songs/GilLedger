@@ -8,8 +8,8 @@ namespace GilLedger.Automation;
 /// place, with where each came from and how sure it is: Decorium's plugin's errand table, whose
 /// values were recorded doing each by hand in the game (its Recording 2: a Material Supplier's and a
 /// housing merchant's purchase, a summoning bell, a retainer's item taken, a market board listing
-/// bought). The ones still marked unconfirmed (<see cref="UiCall.Verified"/> false, or a step keyed
-/// "guess") hold the run before the click until you press Resume, until you switch on Settings → Trust
+/// bought). The ones not seen working yet (a step keyed "guess") hold the run before the click until you
+/// press Continue, until you switch on Settings → Trust
 /// the new clicks, having watched them work.
 ///
 /// Sources:
@@ -146,7 +146,4 @@ public static class ErrandTable
 
     /// <summary>The retainer's sale history ("View sale history"). [Guess: the game's window name; read only]</summary>
     public const string RetainerHistory = "RetainerHistory";
-
-    /// <summary>Every click a run makes, for Settings' list of windows and clicks.</summary>
-    public static IReadOnlyList<UiCall> All => new[] { ShopBuy, MenuPick, IconMenuPick, TalkNext, RetainerPick, SearchResultPick, ListingBuy };
 }

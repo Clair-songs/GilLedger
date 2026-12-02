@@ -57,7 +57,7 @@ public static unsafe class Movement
         if (named.Add(action))
         {
             var name = Services.Data.GetExcelSheet<GeneralAction>().TryGetRow(action, out var row) ? row.Name.ExtractText() : "?";
-            say($"  (General action {action} is \"{name}\".)");
+            say($"(General action {action} is \"{name}\".)");
         }
         return am->UseAction(ActionType.GeneralAction, action);
     }
@@ -66,12 +66,12 @@ public static unsafe class Movement
     /// Before a walk of <paramref name="distance"/> yalms: on a mount if it's worth it and the zone lets
     /// you (true: wait for <see cref="Mounted"/>), else Sprint when it's ready. Already mounted: nothing.
     /// </summary>
-    public static bool SpeedUp(float distance, bool ride, Action<string> say)
+    public static bool SpeedUp(float distance, Action<string> say)
     {
         if (Mounted) return false;
-        if (ride && distance >= RideFrom && CanRideHere && Use(MountRoulette, say))
+        if (distance >= RideFrom && CanRideHere && Use(MountRoulette, say))
         {
-            say($"  Mounting up ({distance:0} yalms to go).");
+            say($"Mounting up ({distance:0} yalms to go).");
             return true;
         }
         TrySprint(say);
@@ -82,7 +82,7 @@ public static unsafe class Movement
     public static void TrySprint(Action<string> say)
     {
         if (Mounted) return;
-        if (Use(Sprint, say)) say("  Sprinting.");
+        if (Use(Sprint, say)) say("Sprinting.");
     }
 
     /// <summary>Gets down from the mount (before talking to someone or using something); true when it asked to.</summary>

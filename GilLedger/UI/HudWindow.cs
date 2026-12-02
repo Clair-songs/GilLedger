@@ -387,9 +387,7 @@ public sealed class HudWindow : Window, IDisposable
             Kit.Reserve(p, w, S(4));
         }
         Kit.Gap(6);
-        Lines.Para(config.TrustClicks
-            ? "It buys by itself at or under each line's price, never past the agreed gil."
-            : "It buys at or under each line's price; a click not yet seen working waits for Continue.", Palette.Faint, 11, 16);
+        Lines.Para("It buys by itself at or under each line's price, never past the agreed gil.", Palette.Faint, 11, 16);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -397,7 +395,7 @@ public sealed class HudWindow : Window, IDisposable
 
     private void DrawPrompt(WaitingRun run, bool inHand, RunState? current)
     {
-        // The question was about another run, or nothing is in hand any more: it's asked afresh.
+        // The question was about another run, or nothing is in hand anymore: it's asked afresh.
         if (confirmStart is { } asked && (asked != run.Id || !inHand)) confirmStart = null;
         if (inHand)
         {
@@ -428,7 +426,7 @@ public sealed class HudWindow : Window, IDisposable
         }
         const string start = "Start now";
         var second = inHand ? "After this run" : "Not now";
-        var sw = Kit.ButtonWidth(start, BtnSize.Tiny, Icon.Play, Btn.Primary);
+        var sw = Kit.ButtonWidth(start, BtnSize.Tiny, Icon.Play);
         var lw = Kit.ButtonWidth(second, BtnSize.Tiny);
         if (Kit.Button("##hud-start", new Vector2(row.X + w - sw, row.Y), start, Btn.Primary, BtnSize.Tiny, Icon.Play, 0, false,
                 inHand ? "Asks first: the run in hand would be stopped where it is (the site is told)" : null))
@@ -455,7 +453,7 @@ public sealed class HudWindow : Window, IDisposable
         row = Kit.At;
         const string yes = "Stop it and start";
         const string no = "Keep going";
-        var yw = Kit.ButtonWidth(yes, BtnSize.Tiny, Icon.Play, Btn.Danger);
+        var yw = Kit.ButtonWidth(yes, BtnSize.Tiny, Icon.Play);
         var nw = Kit.ButtonWidth(no, BtnSize.Tiny);
         var id = run.Id;
         if (Kit.Button("##hud-start-yes", new Vector2(row.X + w - yw, row.Y), yes, Btn.Danger, BtnSize.Tiny, Icon.Play))

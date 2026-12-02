@@ -33,7 +33,6 @@ public sealed class Vnavmesh
     private readonly ICallGateSubscriber<object> cancelPathfinds;
     private readonly ICallGateSubscriber<Vector3, bool, float, bool> pathfindAndMoveCloseTo;
     private readonly ICallGateSubscriber<Vector3, float, float, Vector3?> nearestReachable;
-    private bool closeToMissing;
 
     public Vnavmesh()
     {
@@ -73,20 +72,7 @@ public sealed class Vnavmesh
     public bool MoveCloseTo(Vector3 to, float range)
     {
         if (Walking) Stop();
-        if (!closeToMissing)
-        {
-            try
-            {
-                return pathfindAndMoveCloseTo.InvokeFunc(to, false, range);
-            }
-            catch (Exception ex)
-            {
-                // Not in this vnavmesh (or it threw): its plain walk from now on.
-                closeToMissing = true;
-                Services.Log.Debug(ex, "vnavmesh didn't answer SimpleMove.PathfindAndMoveCloseTo: walking to the spot itself");
-            }
-        }
-        return MoveTo(to);
+        return guard.Call<bool?>("SimpleMove.PathfindAndMoveCloseTo", () => pathfindAndMoveCloseTo.InvokeFunc(to, false, range), null) ?? MoveTo(to);
     }
 
     /// <summary>

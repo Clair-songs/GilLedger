@@ -15,7 +15,7 @@ namespace GilLedger.Session;
 /// The plugin and the site, kept in step in the background, through the site's functions for the
 /// plugin (<c>ml_plugin_…</c>, <see cref="SiteRpc"/>):
 /// <list type="bullet">
-/// <item><c>ml_plugin_hello</c>: who you're playing (its key, name, world, data centre, the crafting and
+/// <item><c>ml_plugin_hello</c>: who you're playing (its key, name, world, data center, the crafting and
 /// gathering jobs' levels, gil, free bag slots), when you log in and every 10 minutes; its answer says
 /// whose account the token is.</item>
 /// <item><c>ml_plugin_holdings</c>: what you hold, place by place (your currencies too, as their own place,
@@ -111,7 +111,7 @@ public sealed class SiteSync : IDisposable
     /// </summary>
     public event Action<IReadOnlyList<ActiveRun>>? ActiveSeen;
 
-    /// <summary>A run's last word was taken by the site, or the run isn't the site's to hear of any more (its id and the status said).</summary>
+    /// <summary>A run's last word was taken by the site, or the run isn't the site's to hear of anymore (its id and the status said).</summary>
     public event Action<Guid, RunStatus>? FinalTaken;
 
     public SiteSync(Configuration config, RunEngine engine, HoldingsReader holdings, AllaganTools allagan)
@@ -486,11 +486,11 @@ public sealed class SiteSync : IDisposable
         {
             if (!r.Ok)
             {
-                // The run isn't the site's any more (deleted there, or finished there): not sent again.
+                // The run isn't the site's anymore (deleted there, or finished there): not sent again.
                 if (r.Hint == "run")
                 {
                     updatesRefused = runId;
-                    engine.Say(HelperNames.Ledger, $"The site won't take this run's progress any more: {r.Why}");
+                    engine.Say(HelperNames.Ledger, $"The site won't take this run's progress anymore: {r.Why}");
                     // Stopped or deleted there, sent again, or held by another of your plugins (another PC or game
                     // client): it isn't carried on here (nor any more gil spent on it).
                     if (engine.Active && engine.File?.Guid == runId) engine.Stop($"The site won't let this plugin carry it on: {r.Why ?? "it was stopped or deleted there."}");
@@ -556,7 +556,7 @@ public sealed class SiteSync : IDisposable
     {
         Call("ml_plugin_run_update", FinalArgs(f), update, r =>
         {
-            // Taken; or refused as not the site's any more (or unreadable): either way, not said again.
+            // Taken; or refused as not the site's anymore (or unreadable): either way, not said again.
             if (!r.Ok && r.Hint is not ("run" or "data" or "size")) return;
             finals.RemoveAll(x => x.Id == f.Id && x.Status == f.Status);
             // The next last word, or the run in hand's progress this call went before.
@@ -612,7 +612,7 @@ public sealed class SiteSync : IDisposable
     {
         if (claiming)
         {
-            then(new RpcResult(false, null, "Another run is being taken from the site: a moment."));
+            then(new RpcResult(false, null, "Another run is being taken from the site. Wait a moment."));
             return;
         }
         if (!site.Linked || Link is not LinkState.Linked)

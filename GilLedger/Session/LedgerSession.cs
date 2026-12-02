@@ -23,12 +23,10 @@ public sealed class LedgerSession : IDisposable
     private readonly RunEngine engine;
     private readonly SiteSync sync;
     private readonly List<Guid> later = new();
-    private string lastToken;
 
     public LedgerSession(Configuration config)
     {
         this.config = config;
-        lastToken = config.Token;
         engine = new RunEngine(config, vendors);
         sync = new SiteSync(config, engine, holdings, allagan);
         engine.CharacterKey = () => sync.Character?.Key;
@@ -115,8 +113,14 @@ public sealed class LedgerSession : IDisposable
 
     public CharacterSnapshot? Character => sync.Character;
 
-    /// <summary>Why the last Start didn't (null when it did), in words for players.</summary>
-    public string? Notice { get; private set; }
+    /// <summary>
+    /// What became of Start, in words for players: that the run is being taken from the site, or (for half a minute)
+    /// why it can't start.
+    /// </summary>
+    public string? Notice => Starting != null || DateTime.UtcNow < noticeUntil ? notice : null;
+
+    private string? notice;
+    private DateTime noticeUntil;
 
     /// <summary>Something the windows show changed.</summary>
     public event Action? Changed;
@@ -140,12 +144,12 @@ public sealed class LedgerSession : IDisposable
         var waiting = sync.Waiting.FirstOrDefault(w => w.Id == runId);
         if (waiting.File == null)
         {
-            Notify("That run isn't in the inbox any more.");
+            Notify("That run isn't in the inbox anymore.");
             return;
         }
         if (Starting != null)
         {
-            Notify("Another run is being taken from the site: a moment.");
+            Notify("Another run is being taken from the site. Wait a moment.");
             return;
         }
         if (engine.CanStart(waiting.File, overRunInHand: true) is { } why)
@@ -155,7 +159,7 @@ public sealed class LedgerSession : IDisposable
         }
         var (file, name, sent) = (waiting.File, waiting.Name, waiting.SentAt);
         Starting = runId;
-        Notice = $"Taking \"{name}\" from the site…";
+        notice = $"Taking \"{name}\" from the site…";
         Changed?.Invoke();
         sync.Claim(file, r =>
         {
@@ -166,7 +170,7 @@ public sealed class LedgerSession : IDisposable
                 sync.RunChanged();
                 return;
             }
-            Notice = null;
+            notice = null;
             later.Remove(runId);
             laterVersion++;
             sentAt[runId] = sent;
@@ -293,7 +297,6 @@ public sealed class LedgerSession : IDisposable
     public void Refresh()
     {
         // Linked again (even with the same token: a link the site turned down is tried afresh).
-        lastToken = config.Token;
         sync.Relinked();
         Changed?.Invoke();
     }
@@ -361,7 +364,8 @@ public sealed class LedgerSession : IDisposable
 
     private void Notify(string words)
     {
-        Notice = words;
+        notice = words;
+        noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         Services.Chat.PrintError(words, "Gil Ledger");
         Changed?.Invoke();
     }

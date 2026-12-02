@@ -166,7 +166,7 @@ public static class SvgPath
         }
     }
 
-    /// <summary>An elliptical arc, from the endpoint form to the centre form (SVG 1.1, appendix F.6.5).</summary>
+    /// <summary>An elliptical arc, from the endpoint form to the center form (SVG 1.1, appendix F.6.5).</summary>
     private static void Arc(Vector2 p0, float rx, float ry, float rotationDeg, bool large, bool sweep, Vector2 p1, Action<Vector2> add)
     {
         if (Vector2.Distance(p0, p1) < 1e-6f) return;

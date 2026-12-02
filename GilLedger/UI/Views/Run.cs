@@ -32,7 +32,7 @@ public sealed partial class MainWindow
     private void DrawRunTab()
     {
         var run = session.Current;
-        Frame.BeginBody("##run", null, 18, 24);
+        Frame.BeginBody("##run", 18, 24);
         if (run == null)
         {
             DrawNoRun();

@@ -22,7 +22,6 @@ namespace GilLedger.Game;
 /// </summary>
 public sealed unsafe class HoldingsReader
 {
-
     private static readonly InventoryType[] SaddleBags =
     {
         InventoryType.SaddleBag1, InventoryType.SaddleBag2, InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
@@ -100,6 +99,13 @@ public sealed unsafe class HoldingsReader
         var active = rm->GetActiveRetainer();
         if (active == null || active->RetainerId == 0) return;
         if (Read(mgr, InGame.RetainerPages) is not { } items) return;
+        // Retainers dismissed since aren't in the game's list: what they held goes with them.
+        var known = InGame.RetainerNames();
+        if (known.ContainsKey(active->RetainerId) && mine.Retainers.RemoveAll(s => !known.ContainsKey(s.Id)) > 0)
+        {
+            Version++;
+            Save();
+        }
         var saved = mine.Retainers.FirstOrDefault(s => s.Id == active->RetainerId);
         var name = active->NameString;
         if (!Changed(saved, name, items)) return;

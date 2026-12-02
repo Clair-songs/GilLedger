@@ -107,7 +107,7 @@ public sealed class Plugin : IDalamudPlugin
         Safely(windows.RemoveAllWindows);
         Safely(() => main?.Dispose());
         Safely(() => hud?.Dispose());
-        // A run in hand stops here: walking, travel, gathering and crafting, and AutoRetainer is let be.
+        // A run in hand is left paused: walking, travel, gathering and crafting, and AutoRetainer is let be.
         Safely(() => session?.Dispose());
     }
 

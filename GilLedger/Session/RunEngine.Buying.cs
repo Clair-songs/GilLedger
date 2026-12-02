@@ -77,7 +77,7 @@ public sealed partial class RunEngine
 
     private void AddVendors(RunStep step)
     {
-        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))).ToList();
+        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         if (!vendors.Ready)
         {
             StepProblem("The game's vendors are still being read (a few seconds after loading): Resume in a moment.");
@@ -258,7 +258,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (SettlePurchase()) return StepOutcome.Waiting;
-                    var missing = StepMath.Missing(step.Kind, line, Have(step.Kind, line));
+                    var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     if (!GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
                     if (v.Price > price) return StepOutcome.Halt($"{v.NpcName} sells {name} for {v.Price:N0} gil, more than the run's {price:N0}.");
@@ -314,7 +314,7 @@ public sealed partial class RunEngine
                 Say(HelperNames.Ledger, $"Bought {now - before} × {name} for {spent:N0} gil.");
                 Touch(true);
                 if (spent > (long)v.Price * n) return StepOutcome.Halt($"{name} cost {spent:N0} gil, more than the {(long)v.Price * n:N0} planned.");
-                if (!StepMath.LineDone(step.Kind, line, Have(step.Kind, line))) queue.InsertNext(Once());
+                if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
                 return StepOutcome.Done;
             },
             Timeout = TimeSpan.FromSeconds(12),
@@ -328,7 +328,7 @@ public sealed partial class RunEngine
 
     private void AddMarket(RunStep step)
     {
-        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))).ToList();
+        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         var home = InGame.HomeWorld();
         var here = InGame.CurrentWorld();
         // Your own world's (and "any") first, then each other world.
@@ -412,7 +412,7 @@ public sealed partial class RunEngine
                 IsAction = true,
                 Run = () =>
                 {
-                    var missing = StepMath.Missing(step.Kind, line, Have(step.Kind, line));
+                    var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     // The last purchase, paused on before it came: not another until it's known.
                     if (SettlePurchase()) return StepOutcome.Waiting;
@@ -526,7 +526,7 @@ public sealed partial class RunEngine
                     Touch(true);
                     if (spent > cost + 1) return StepOutcome.Halt($"That listing cost {spent:N0} gil, more than the {cost:N0} it showed.");
                     if (Spent > MaxGil) return StepOutcome.Halt($"The run has spent {Spent:N0} gil, past the {MaxGil:N0} agreed.");
-                    if (!StepMath.LineDone(step.Kind, line, Have(step.Kind, line))) queue.InsertNext(Once());
+                    if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
                     return StepOutcome.Done;
                 },
                 Timeout = TimeSpan.FromSeconds(15),
@@ -592,7 +592,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (Opened() || searchedAt == null) return StepOutcome.Done;
-                    index = InGame.SearchResultIndex(name, out _);
+                    index = InGame.SearchResultIndex(name);
                     if (index >= 0) return StepOutcome.Done;
                     if (DateTime.UtcNow - searchedAt.Value < BoardResultsWait) return StepOutcome.Waiting;
                     // Searched by its full name, the item is the first result; whose listings open is checked next.

@@ -89,7 +89,7 @@ public static class BoardListings
 
     /// <summary>
     /// The listings to choose from while the item's listings window is open: as received, or none when
-    /// nothing came 6 s after they were asked for; null when the window isn't open (or they're coming).
+    /// nothing came 10 s after they were asked for; null when the window isn't open (or they're coming).
     /// </summary>
     public static List<InGame.BoardListing>? Open(uint itemId)
     {

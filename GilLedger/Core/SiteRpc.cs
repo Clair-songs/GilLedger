@@ -173,8 +173,6 @@ public sealed class SiteSession : IDisposable
         closingToken = closing.Token;
     }
 
-    public HttpClient Http => http;
-
     /// <summary>Cancelled when the plugin unloads: what's under way stops, and nothing after it runs.</summary>
     public CancellationToken Closing => closingToken;
 

@@ -78,13 +78,13 @@ public sealed partial class RunEngine
     private void ClicksDone()
     {
         if (Current is not { } step) return;
-        var short_ = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))).ToList();
+        var short_ = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         if (short_.Count == 0)
         {
             EndStep();
             return;
         }
-        var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(step.Kind, l))} × {InGame.ItemName(l.Item)}"));
+        var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
         StepProblem(step.Kind switch
         {
             RunStepKind.Market => $"Not bought: {words} (none listed at or under the run's price, or the gil agreed ran out). Buy them yourself and Resume, or Skip.",
@@ -94,13 +94,13 @@ public sealed partial class RunEngine
         });
     }
 
-    private void TickClicks(RunStep step)
+    private void TickClicks()
     {
-        // Clicks not yet seen working wait for you (Resume) until you trust them.
+        // Clicks not yet seen working wait for you (Continue) until you trust them.
         queue.StepByStep = !config.TrustClicks && queue.Current is { IsAction: true, Key: Guess };
         if (queue.State == QueueState.AwaitingContinue)
         {
-            // Done by hand meanwhile (the item moved), or the new clicks trusted since: carried on, as Resume would.
+            // Done by hand meanwhile (the item moved), or the new clicks trusted since: carried on, as Continue would.
             if (config.TrustClicks)
             {
                 guessByHand = null;
@@ -114,7 +114,7 @@ public sealed partial class RunEngine
             }
             else
             {
-                var words = $"Next: {queue.Current?.Label}. This click hasn't been seen working in the game yet: watch it, and press Resume to let it go (or do it yourself). Settings → Trust the new clicks stops this.";
+                var words = $"Next: {queue.Current?.Label}. This click hasn't been seen working in the game yet: watch it, and press Continue to let it go (or do it yourself). Settings → Trust the new clicks stops this.";
                 if (!HeldForYou || Message != words)
                 {
                     Status = RunStatus.Waiting;
@@ -145,7 +145,7 @@ public sealed partial class RunEngine
                     Touch(true);
                 }
                 if (queue.State == QueueState.Finished) NextPart();
-                else if (queue.State is QueueState.Stopped or QueueState.Skipped) StepProblem(queue.Message ?? "A step didn't work.");
+                else if (queue.State == QueueState.Stopped) StepProblem(queue.Message ?? "A step didn't work.");
                 return;
             case QueueState.AwaitingContinue:
                 return;
@@ -167,7 +167,6 @@ public sealed partial class RunEngine
             Run = () =>
             {
                 Nav.Stop();
-                walkTarget = null;
                 CloseWindows();
                 return StepOutcome.Done;
             },
@@ -335,9 +334,9 @@ public sealed partial class RunEngine
             Step.Act($"Go to {world} (Lifestream)", () =>
             {
                 if (InGame.CurrentWorld() == world) return StepOutcome.Done;
-                // Only a world on this data centre: Lifestream's world change would cross to another data
-                // centre too, which a run never asks for (and one it can't say about isn't gone to).
-                if (Travel.CanVisit(world) != true) return StepOutcome.Halt($"Lifestream doesn't say {world} is on your data centre: not visited.");
+                // Only a world on this data center: Lifestream's world change would cross to another data
+                // center too, which a run never asks for (and one it can't say about isn't gone to).
+                if (Travel.CanVisit(world) != true) return StepOutcome.Halt($"Lifestream doesn't say {world} is on your data center: not visited.");
                 travelling = true;
                 visited |= world != InGame.HomeWorld();
                 lastTry = DateTime.UtcNow;
@@ -392,7 +391,7 @@ public sealed partial class RunEngine
     /// When vnavmesh can't get that close (an NPC behind a counter, a board behind a rail), stopping within this
     /// many yalms across (and 2.5 up or down) is close enough to talk to it or use it from.
     /// </param>
-    private List<Step> WalkSteps(string what, Func<Vector3?> where, float within = Reach, float talkFrom = TalkFrom)
+    private List<Step> WalkSteps(string what, Func<Vector3?> where, float within = Reach)
     {
         var started = DateTime.MinValue;
         var tries = 0;
@@ -421,7 +420,7 @@ public sealed partial class RunEngine
                     if (to == null) return StepOutcome.Done;
                     var d = InGame.DistanceTo(to.Value);
                     if (d <= within) return StepOutcome.Done;
-                    mounting = Movement.SpeedUp(d, true, SayIt);
+                    mounting = Movement.SpeedUp(d, SayIt);
                     sprintTried = DateTime.UtcNow;
                     return StepOutcome.Done;
                 },
@@ -440,7 +439,6 @@ public sealed partial class RunEngine
                 if (InGame.DistanceTo(to.Value) <= within) return StepOutcome.Done;
                 // Up to within reach: the path ends there, in front of a counter rather than round it.
                 if (!Nav.MoveCloseTo(to.Value, within * 0.8f)) return StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
-                walkTarget = to;
                 started = DateTime.UtcNow;
                 movedAt = started;
                 movedFrom = InGame.Me ?? Vector3.Zero;
@@ -458,7 +456,6 @@ public sealed partial class RunEngine
                     if (d <= within)
                     {
                         Nav.Stop();
-                        walkTarget = null;
                         return StepOutcome.Done;
                     }
                     if (!Movement.Mounted && d > 15 && DateTime.UtcNow - sprintTried > TimeSpan.FromSeconds(3))
@@ -486,7 +483,7 @@ public sealed partial class RunEngine
                         }
                         if (Nav.Walking && now - movedAt > TimeSpan.FromSeconds(12))
                         {
-                            SayIt($"Not moving towards {what} for 12 s ({d:0} yalms away): walking there again.");
+                            SayIt($"Not moving toward {what} for 12 s ({d:0} yalms away): walking there again.");
                             Nav.Stop();
                             restartAt = now + TimeSpan.FromMilliseconds(300);
                             return StepOutcome.Waiting;
@@ -495,24 +492,22 @@ public sealed partial class RunEngine
                     }
                     // Stopped short, but near enough to talk to it from (an NPC behind a counter, whose own spot the
                     // floor doesn't reach: it was walked at twice, then the run stopped).
-                    if (InGame.Me is { } here && CloseEnough(here, to.Value, talkFrom))
+                    if (InGame.Me is { } here && CloseEnough(here, to.Value, TalkFrom))
                     {
                         SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms (behind a counter?): close enough, from here.");
                         Nav.Stop();
-                        walkTarget = null;
                         return StepOutcome.Done;
                     }
                     // Stopped short: once more, to the nearest floor it can reach by it (the front of a counter),
                     // then it's no way through.
                     if (tries >= 2)
                     {
-                        walkTarget = null;
                         return StepOutcome.Halt($"vnavmesh couldn't find a way to {what} (it stopped {d:0} yalms away).");
                     }
                     tries++;
                     started = now;
                     movedAt = now;
-                    if (Nav.NearestReachable(to.Value, talkFrom, 2.5f) is { } front && CloseEnough(front, to.Value, talkFrom))
+                    if (Nav.NearestReachable(to.Value, TalkFrom, 2.5f) is { } front && CloseEnough(front, to.Value, TalkFrom))
                     {
                         SayIt($"Stopped {d:0} yalms from {what}: walking to the nearest floor that reaches it, {Vector3.Distance(front, to.Value):0.0} yalms from it.");
                         return Nav.MoveCloseTo(front, 0.5f) ? StepOutcome.Waiting : StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
@@ -596,12 +591,11 @@ public sealed partial class RunEngine
         },
     };
 
-    private static Step WaitFor(string label, Func<bool> until, TimeSpan timeout, string message, StepStatus onTimeout = StepStatus.Stop) => new()
+    private static Step WaitFor(string label, Func<bool> until, TimeSpan timeout, string message) => new()
     {
         Label = label,
         Run = () => until() ? StepOutcome.Done : StepOutcome.Waiting,
         Timeout = timeout,
-        OnTimeout = onTimeout,
         TimeoutMessage = message,
     };
 

@@ -27,7 +27,7 @@ public sealed partial class MainWindow
 
     private void DrawHomeTab()
     {
-        Frame.BeginBody("##home", null, 20, 24);
+        Frame.BeginBody("##home", 20, 24);
         if (session.Link is not LinkState.Linked) DrawLinkBox();
         if (session.Character is { } who) DrawYou(who);
 
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             var row = new Wrap(8);
             const string set = "Paste a token";
             var get = link is LinkState.Refused ? "Get a token" : "Setup steps";
-            var setW = Kit.ButtonWidth(set, BtnSize.Tiny, Icon.Link, Btn.Primary);
+            var setW = Kit.ButtonWidth(set, BtnSize.Tiny, Icon.Link);
             if (Kit.Button("##home-link-set", row.Next(setW, Kit.ButtonHeight(BtnSize.Tiny)), set, Btn.Primary, BtnSize.Tiny, Icon.Link))
                 tab = MainTab.Settings;
             var getW = Kit.ButtonWidth(get, BtnSize.Tiny, Icon.ExternalLink);
@@ -175,7 +175,7 @@ public sealed partial class MainWindow
         Kit.Reserve(bar, w, S(8));
         Kit.Gap(14);
 
-        Kit.Facts("##home-facts", RunFacts(run));
+        Kit.Facts(RunFacts(run));
 
         if (!string.IsNullOrEmpty(run.Message))
         {
@@ -283,15 +283,15 @@ public sealed partial class MainWindow
             if (run.HeldForYou)
             {
                 const string go = "Continue";
-                if (Kit.Button(Ids.Of("##run-continue", where), row.Next(Kit.ButtonWidth(go, BtnSize.Tiny, Icon.Play, Btn.Primary), h), go, Btn.Primary, BtnSize.Tiny, Icon.Play,
-                        0, false, "Lets the step it's holding go ahead (a market click it hasn't been trusted with yet, or a question in the game)"))
+                if (Kit.Button(Ids.Of("##run-continue", where), row.Next(Kit.ButtonWidth(go, BtnSize.Tiny, Icon.Play), h), go, Btn.Primary, BtnSize.Tiny, Icon.Play,
+                        0, false, "Lets the step it's holding go ahead (a retainer click it hasn't been trusted with yet, or a question in the game)"))
                     Later(session.Resume);
             }
             if (run.Status == RunStatus.Paused || run.Status == RunStatus.Accepted)
             {
                 var label = run.Status == RunStatus.Accepted ? "Start" : "Resume";
                 var style = run.Status == RunStatus.Accepted ? Btn.Primary : Btn.Glass;
-                if (Kit.Button(Ids.Of("##run-resume", where), row.Next(Kit.ButtonWidth(label, BtnSize.Tiny, Icon.Play, style), h), label, style, BtnSize.Tiny, Icon.Play))
+                if (Kit.Button(Ids.Of("##run-resume", where), row.Next(Kit.ButtonWidth(label, BtnSize.Tiny, Icon.Play), h), label, style, BtnSize.Tiny, Icon.Play))
                     Later(session.Resume);
             }
             else
@@ -316,7 +316,7 @@ public sealed partial class MainWindow
                     });
             }
             const string stop = "Stop";
-            if (Kit.Button(Ids.Of("##run-stop", where), row.Next(Kit.ButtonWidth(stop, BtnSize.Tiny, Icon.Square, Btn.Danger), h), stop, Btn.Danger, BtnSize.Tiny, Icon.Square))
+            if (Kit.Button(Ids.Of("##run-stop", where), row.Next(Kit.ButtonWidth(stop, BtnSize.Tiny, Icon.Square), h), stop, Btn.Danger, BtnSize.Tiny, Icon.Square))
             {
                 // Only the run it was asked about (not one started from the HUD meanwhile).
                 var fileId = run.File.Id;
@@ -330,7 +330,7 @@ public sealed partial class MainWindow
         if (withOpen)
         {
             const string open = "Open on your site";
-            if (Kit.Button(Ids.Of("##run-open", where), row.Next(Kit.ButtonWidth(open, BtnSize.Tiny, Icon.ExternalLink, Btn.Quiet), h), open, Btn.Quiet, BtnSize.Tiny, Icon.ExternalLink))
+            if (Kit.Button(Ids.Of("##run-open", where), row.Next(Kit.ButtonWidth(open, BtnSize.Tiny, Icon.ExternalLink), h), open, Btn.Quiet, BtnSize.Tiny, Icon.ExternalLink))
                 Dalamud.Utility.Util.OpenLink(Ui.RunUrl(run.File.Id));
         }
         row.End();
@@ -350,10 +350,10 @@ public sealed partial class MainWindow
         }
         Kit.Section("Sent from the site", inbox.Count == 0 ? null : waitingWords.Get(inbox.Count, static n => $"{n} waiting"));
         Kit.Gap(10);
-        // Why the last Start didn't (the run in hand already stopped, the game in a cutscene…).
+        // The run being taken, or why the last Start didn't (the run in hand already stopped, the game in a cutscene…).
         if (session.Notice is { Length: > 0 } notice)
         {
-            Lines.Para(notice, Palette.Loss, 13, 19.5f);
+            Lines.Para(notice, session.Starting != null ? Palette.Muted : Palette.Loss, 13, 19.5f);
             Kit.Gap(10);
         }
         if (inbox.Count == 0)
@@ -382,7 +382,7 @@ public sealed partial class MainWindow
             if (Kit.IconButton(Ids.Of("##inbox-open", i), new Vector2(x, by), Icon.ExternalLink, "Open it on your site", 30, Btn.Quiet))
                 Dalamud.Utility.Util.OpenLink(Ui.RunUrl(run.Id.ToString()));
             const string start = "Start now";
-            var sw = Kit.ButtonWidth(start, BtnSize.Tiny, Icon.Play, Btn.Primary);
+            var sw = Kit.ButtonWidth(start, BtnSize.Tiny, Icon.Play);
             x -= S(8) + sw;
             if (Kit.Button(Ids.Of("##inbox-start", i), new Vector2(x, by), start, Btn.Primary, BtnSize.Tiny, Icon.Play))
             {

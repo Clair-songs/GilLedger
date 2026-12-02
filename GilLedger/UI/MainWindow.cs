@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
-using GilLedger.Core;
 using GilLedger.Session;
 using static GilLedger.UI.Theme;
 
@@ -233,23 +232,22 @@ public sealed partial class MainWindow : Window, IDisposable
 
     /// <summary>
     /// A title in Geist 600 on up to <paramref name="lines"/> lines, cut with an ellipsis on the last.
-    /// Returns its height; with <paramref name="draw"/> false, only measures.
+    /// Returns its height.
     /// </summary>
-    private static float Title(Vector2 pos, string text, float maxWidth, int px = 18, int lines = 2, bool draw = true, Vector4? color = null)
+    private static float Title(Vector2 pos, string text, float maxWidth, int px = 18, int lines = 2)
     {
         var lineCss = px * 1.2f;
         var lh = S(lineCss);
         maxWidth = MathF.Max(S(40), maxWidth);
         var rows = Lines.Of(text, maxWidth, Face.SansSemibold, px);
         var shown = Math.Min(rows.Length, lines);
-        if (!draw) return lh * shown;
         var dl = Kit.Dl;
         for (var i = 0; i < shown; i++)
         {
             var row = rows[i];
             // The last line shown carries an ellipsis when there's more.
             if (i == shown - 1 && rows.Length > shown) row = Txt.Fit(row + " …", Face.SansSemibold, px, maxWidth);
-            Txt.Line(dl, pos + new Vector2(0, lh * i), row, Face.SansSemibold, px, color ?? Palette.Ink, lineCss);
+            Txt.Line(dl, pos + new Vector2(0, lh * i), row, Face.SansSemibold, px, Palette.Ink, lineCss);
         }
         return lh * shown;
     }
@@ -294,10 +292,10 @@ public sealed partial class MainWindow : Window, IDisposable
     }
 
     /// <summary>A setting with a switch; true when it's flipped.</summary>
-    private static bool SwitchRow(int index, string id, string name, string? note, bool on, string? tip = null, bool disabled = false)
+    private static bool SwitchRow(int index, string id, string name, string? note, bool on, string? tip = null)
     {
-        var p = SetRow(index, name, note, S(44), S(24), false, tip, disabled);
-        return Kit.Switch(id, p, on, disabled);
+        var p = SetRow(index, name, note, S(44), S(24), false, tip);
+        return Kit.Switch(id, p, on);
     }
 
     /// <summary>A setting with a − value + stepper; returns −1, 0 or +1.</summary>
@@ -311,7 +309,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private static bool ButtonRow(int index, string id, string name, string? note, string label, Btn style = Btn.Glass, bool disabled = false,
         string? buttonTip = null, string? tip = null, Icon? buttonIcon = null)
     {
-        var p = SetRow(index, name, note, Kit.ButtonWidth(label, BtnSize.Tiny, buttonIcon, style), Kit.ButtonHeight(BtnSize.Tiny), false, tip);
+        var p = SetRow(index, name, note, Kit.ButtonWidth(label, BtnSize.Tiny, buttonIcon), Kit.ButtonHeight(BtnSize.Tiny), false, tip);
         return Kit.Button(id, p, label, style, BtnSize.Tiny, buttonIcon, 0, disabled, buttonTip);
     }
 
@@ -400,7 +398,7 @@ public sealed partial class MainWindow : Window, IDisposable
             Kit.Gap(20);
             var buttons = Kit.At;
             var yesStyle = c.Danger ? Btn.Danger : Btn.Primary;
-            var yesW = Kit.ButtonWidth(c.Yes, BtnSize.Md, null, yesStyle);
+            var yesW = Kit.ButtonWidth(c.Yes, BtnSize.Md, null);
             var noW = Kit.ButtonWidth(c.No);
             var close = false;
             if (Kit.Button("##confirm-no", new Vector2(buttons.X + inner - yesW - S(8) - noW, buttons.Y), c.No)) close = true;

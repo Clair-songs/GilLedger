@@ -183,7 +183,7 @@ public sealed record RunFile(
     public static RunFile From(JsonNode? node)
     {
         if (node is not JsonObject o) throw new FormatException("The run isn't an object.");
-        if (JsonRead.Str(o, "format") != Format) throw new FormatException($"Not a Market Ledger run (format isn't \"{Format}\").");
+        if (JsonRead.Str(o, "format") != Format) throw new FormatException($"Not a Gil Ledger run (format isn't \"{Format}\").");
         var version = JsonRead.Int(o, "version");
         if (version != Version) throw new FormatException($"A run of version {version?.ToString(CultureInfo.InvariantCulture) ?? "?"}: this plugin reads version {Version}. Update the plugin.");
         var id = JsonRead.Str(o, "id");

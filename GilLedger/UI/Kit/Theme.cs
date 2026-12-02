@@ -8,12 +8,12 @@ namespace GilLedger.UI;
 
 /// <summary>
 /// Pushes the window's look onto ImGui. Before ImGui.Begin only what can't touch the title bar's
-/// buttons: colours (the near-black bar, the black window, the hairline edge), a 14px window
+/// buttons: colors (the near-black bar, the black window, the hairline edge), a 14px window
 /// radius and no window padding. The title bar keeps Dalamud's own font and frame padding, so its ☰, ▼ and
 /// × sit and hit exactly as in every other Dalamud window (0.3.0 pushed a 13px font and a 12px frame
 /// padding there, which made each button's hit box about 41px wide while they stand 17px apart).
 /// Inside the window: no item spacing (every gap is the mockup's own, placed by the views), and
-/// ImGui's own controls (text fields, scrollbars, popups) in the tokens' colours.
+/// ImGui's own controls (text fields, scrollbars, popups) in the tokens' colors.
 /// </summary>
 public static class Theme
 {
@@ -24,7 +24,7 @@ public static class Theme
 
     private static readonly Stack<(int Colors, int Vars, IDisposable? Font)> Pushed = new();
 
-    /// <summary>Before ImGui.Begin: the frame's colours, radius, edge and padding; nothing that sizes the title bar.</summary>
+    /// <summary>Before ImGui.Begin: the frame's colors, radius, edge and padding; nothing that sizes the title bar.</summary>
     public static void PushFrame()
     {
         var colors = 0;
@@ -59,7 +59,7 @@ public static class Theme
         Pushed.Push((colors, vars, null));
     }
 
-    /// <summary>Inside the window: no spacing of ImGui's own, and its controls in the tokens' colours.</summary>
+    /// <summary>Inside the window: no spacing of ImGui's own, and its controls in the tokens' colors.</summary>
     public static void PushInside()
     {
         var colors = 0;

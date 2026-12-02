@@ -30,7 +30,7 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>
     /// Clicks not yet seen working in the game (opening a retainer's item menu, entrusting) go without
-    /// holding for you. Off: the run holds before each until you press Resume (Continue).
+    /// holding for you. Off: the run holds before each until you press Continue.
     /// </summary>
     public bool TrustClicks { get; set; }
 

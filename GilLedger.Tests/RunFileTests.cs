@@ -94,7 +94,7 @@ public class RunFileTests
     }
 
     [Theory]
-    [InlineData("\"format\": \"market-ledger-run\"", "\"format\": \"something-else\"", "Not a Market Ledger run")]
+    [InlineData("\"format\": \"market-ledger-run\"", "\"format\": \"something-else\"", "Not a Gil Ledger run")]
     [InlineData("\"version\": 1", "\"version\": 2", "version 2")]
     [InlineData("\"kind\": \"vendor\"", "\"kind\": \"teleport\"", "doesn't know")]
     [InlineData("\"recipe\": 35500", "\"recipe\": 70000", "recipe")]

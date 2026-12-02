@@ -21,24 +21,20 @@ public static class Frame
     public static void ResetFrame()
     {
         Bottoms.Clear();
-        Open.Clear();
+        Open = 0;
     }
 
-    /// <summary>The ImGui children and popups the kit has open now, innermost last (1.0.0).</summary>
-    internal static readonly Stack<bool> Open = new();
+    /// <summary>How many ImGui children the kit has open now (1.0.0).</summary>
+    internal static int Open { get; set; }
 
     /// <summary>
-    /// Ends what the kit left open (a view that threw between a Begin and its End), innermost first, so
-    /// the window ends with ImGui's stack as it found it rather than with a child or popup still open
+    /// Ends what the kit left open (a view that threw between a Begin and its End), so the window ends
+    /// with ImGui's stack as it found it rather than with a child still open
     /// (which ImGui asserts on). Nothing to do on a frame drawn to the end.
     /// </summary>
     public static void Unwind()
     {
-        while (Open.Count > 0)
-        {
-            if (Open.Pop()) ImGui.EndPopup();
-            else ImGui.EndChild();
-        }
+        for (; Open > 0; Open--) ImGui.EndChild();
     }
 
     public const float SidePad = 28;
@@ -59,18 +55,16 @@ public static class Frame
     public static void EndHeader() => Kit.PopBox();
 
     /// <summary>
-    /// Starts the scrolling body, as tall as what's left above the footer (its height from last
-    /// frame). Padding in CSS pixels.
+    /// Starts the scrolling body, as tall as what's left of the window. Padding in CSS pixels.
     /// </summary>
-    public static void BeginBody(string id, string? footerId, float padTop, float padBottom)
+    public static void BeginBody(string id, float padTop, float padBottom)
     {
-        var footer = footerId != null && Heights.TryGetValue(footerId, out var f) ? f : footerId != null ? S(110) : 0;
         var x = ImGui.GetWindowPos().X;
         var y = ImGui.GetCursorScreenPos().Y;
         ImGui.SetCursorScreenPos(new Vector2(x, y));
-        var height = MathF.Max(S(40), ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - footer - y);
+        var height = MathF.Max(S(40), ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - y);
         ImGui.BeginChild(id, new Vector2(ImGui.GetWindowWidth(), height), false, ImGuiWindowFlags.None);
-        Open.Push(false);
+        Open++;
         var at = ImGui.GetCursorScreenPos();
         Kit.PushBox(at.X + S(SidePad), ImGui.GetContentRegionAvail().X - S(SidePad) * 2);
         Kit.Reserve(at, 1, S(padTop));
@@ -81,7 +75,7 @@ public static class Frame
     {
         Kit.Gap(bodyPadBottom);
         Kit.PopBox();
-        if (Open.Count > 0) Open.Pop();
+        if (Open > 0) Open--;
         ImGui.EndChild();
     }
 
@@ -90,8 +84,9 @@ public static class Frame
     /// follows (until <see cref="EndBottom"/>) sits at the foot of the body. When the body is full,
     /// it's just the two gaps.
     /// </summary>
-    public static void BeginBottom(string id, float gap = 18)
+    public static void BeginBottom(string id)
     {
+        const float gap = 18;
         Kit.Gap(gap);
         var h = Heights.TryGetValue(id, out var v) ? v : 0;
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - S(bodyPadBottom);
@@ -104,15 +99,13 @@ public static class Frame
 
     /// <summary>
     /// The room left in the body below where you are, as if it weren't scrolled (so what fills it doesn't
-    /// grow as you scroll), less the body's bottom padding and, given <paramref name="bottomId"/>, the
-    /// <see cref="BeginBottom"/> part that comes after (its gaps and its height last frame).
+    /// grow as you scroll), less the body's bottom padding.
     /// </summary>
-    public static float RoomLeft(string? bottomId = null, float gap = 18)
+    public static float RoomLeft()
     {
         var bottom = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - S(bodyPadBottom);
         var y = ImGui.GetCursorScreenPos().Y + ImGui.GetScrollY();
-        var after = bottomId != null ? S(gap) * 2 + (Heights.TryGetValue(bottomId, out var h) ? h : 0) : 0;
-        return bottom - after - y;
+        return bottom - y;
     }
 
     public static void EndBottom()

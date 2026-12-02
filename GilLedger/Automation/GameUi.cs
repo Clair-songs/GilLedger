@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
-using Dalamud.Game.Text.SeStringHandling;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using GilLedger.Core;
@@ -14,7 +13,7 @@ public static unsafe class GameUi
 {
     /// <summary>
     /// Fires a window's callback with values that may hold text (a search box's words): an int, a
-    /// uint, a string, or null for an empty value. As <see cref="Fire(UiCall, IReadOnlyDictionary{string, long}?)"/> otherwise.
+    /// string, or null for an empty value. As <see cref="Fire(UiCall, IReadOnlyDictionary{string, long}?)"/> otherwise.
     /// </summary>
     public static bool FireValues(string name, bool close, params object?[] values)
     {
@@ -33,10 +32,6 @@ public static unsafe class GameUi
                     case int n:
                         ptr[i].Type = AtkValueType.Int;
                         ptr[i].Int = n;
-                        break;
-                    case uint u:
-                        ptr[i].Type = AtkValueType.UInt;
-                        ptr[i].UInt = u;
                         break;
                     case string text:
                         var bytes = System.Text.Encoding.UTF8.GetBytes(text);
@@ -96,10 +91,6 @@ public static unsafe class GameUi
                         break;
                     case ArgKind.Empty:
                         ptr[i].Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Undefined;
-                        break;
-                    case ArgKind.Bool:
-                        ptr[i].Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Bool;
-                        ptr[i].Byte = (byte)(value != 0 ? 1 : 0);
                         break;
                     default:
                         ptr[i].Type = FFXIVClientStructs.FFXIV.Component.GUI.AtkValueType.Int;

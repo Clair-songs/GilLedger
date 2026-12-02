@@ -12,19 +12,15 @@ public enum StepStatus
     /// <summary>Not yet (waiting for a window, the game…): run me again next frame, until my timeout.</summary>
     Waiting,
 
-    /// <summary>This part can't be done: run the clean-up and go on to the next part (the run step decides what that means).</summary>
-    SkipJob,
-
     /// <summary>Something's wrong: run the clean-up and stop the whole run.</summary>
     Stop,
 }
 
-public readonly record struct StepOutcome(StepStatus Status, string? Message = null, ProblemKind Problem = ProblemKind.Other)
+public readonly record struct StepOutcome(StepStatus Status, string? Message = null)
 {
     public static StepOutcome Done => new(StepStatus.Done);
     public static StepOutcome Waiting => new(StepStatus.Waiting);
-    public static StepOutcome Skip(string why, ProblemKind problem = ProblemKind.Other) => new(StepStatus.SkipJob, why, problem);
-    public static StepOutcome Halt(string why, ProblemKind problem = ProblemKind.Other) => new(StepStatus.Stop, why, problem);
+    public static StepOutcome Halt(string why) => new(StepStatus.Stop, why);
 }
 
 /// <summary>
@@ -41,24 +37,15 @@ public sealed class Step
 
     /// <summary>
     /// What a timeout means: by default the whole run stops ("an expected window didn't appear");
-    /// SkipJob skips the part; Done just goes on to the next step (a wait that may run out).
+    /// Done just goes on to the next step (a wait that may run out).
     /// </summary>
     public StepStatus OnTimeout { get; init; } = StepStatus.Stop;
 
     /// <summary>What to say when it times out (default: "Timed out: label").</summary>
     public string? TimeoutMessage { get; init; }
 
-    /// <summary>What kind of problem a timeout is, for the problems list.</summary>
-    public ProblemKind TimeoutProblem { get; init; } = ProblemKind.Other;
-
     /// <summary>What kind of step this is ("guess": a click not yet seen working, held for Continue until trusted).</summary>
     public string? Key { get; init; }
-
-    /// <summary>
-    /// The least time since the last action before this one (an action only), whatever the pace: the
-    /// queue's <see cref="StepQueue.ActionGap"/> when that's longer.
-    /// </summary>
-    public TimeSpan? MinGap { get; init; }
 
     /// <summary>A short wait before the step first runs (the game needs a moment after a click).</summary>
     public TimeSpan Delay { get; init; }
@@ -66,11 +53,8 @@ public sealed class Step
     public static Step Wait(string label, Func<bool> until, TimeSpan timeout, StepStatus onTimeout = StepStatus.Stop) =>
         new() { Label = label, Run = () => until() ? StepOutcome.Done : StepOutcome.Waiting, Timeout = timeout, OnTimeout = onTimeout };
 
-    public static Step Pause(string label, TimeSpan delay) =>
-        new() { Label = label, Run = () => StepOutcome.Done, Delay = delay, Timeout = delay + TimeSpan.FromSeconds(1) };
-
-    public static Step Act(string label, Func<StepOutcome> run, TimeSpan? delay = null) =>
-        new() { Label = label, Run = run, IsAction = true, Delay = delay ?? TimeSpan.Zero };
+    public static Step Act(string label, Func<StepOutcome> run) =>
+        new() { Label = label, Run = run, IsAction = true };
 }
 
 public enum QueueState
@@ -81,14 +65,13 @@ public enum QueueState
     /// <summary>Step-by-step mode: holding before an action until <see cref="StepQueue.Continue"/>.</summary>
     AwaitingContinue,
     Finished,
-    Skipped,
     Stopped,
 }
 
 /// <summary>
 /// Runs one part of a run step (getting to a board, buying one line…), one per frame at most, the way automation plugins drive game windows
 /// (ECommons' TaskManager works the same way): each step either finishes, waits (until its
-/// timeout), skips the part or stops everything. When a part ends badly its clean-up steps run
+/// timeout) or stops everything. When a part ends badly its clean-up steps run
 /// (close the menus it opened). Pure: the clock is passed in, so it's tested without the game.
 /// </summary>
 public sealed class StepQueue
@@ -113,11 +96,8 @@ public sealed class StepQueue
     /// <summary>Pause before each action until <see cref="Continue"/> is pressed.</summary>
     public bool StepByStep { get; set; }
 
-    /// <summary>Why the part was skipped or the run stopped.</summary>
+    /// <summary>Why the run stopped.</summary>
     public string? Message { get; private set; }
-
-    /// <summary>What kind of problem ended the part, when one did.</summary>
-    public ProblemKind Problem { get; private set; }
 
     public Step? Current => index < steps.Count ? steps[index] : null;
 
@@ -131,19 +111,6 @@ public sealed class StepQueue
             return t < TimeSpan.Zero ? TimeSpan.Zero : t;
         }
     }
-
-    /// <summary>
-    /// A pause of <paramref name="paused"/> is over: the current step's clock (its delay and timeout)
-    /// and the gap since the last action carry on from where they were, not counting the pause.
-    /// </summary>
-    public void Hold(TimeSpan paused)
-    {
-        if (paused <= TimeSpan.Zero) return;
-        if (started) stepStarted += paused;
-        if (lastAction != DateTime.MinValue) lastAction += paused;
-    }
-    public int Count => steps.Count;
-    public IReadOnlyList<Step> Steps => steps;
 
     /// <summary>Called for every step as it starts and as it ends: (step, "start" | "done" | outcome message).</summary>
     public event Action<Step, string>? Trace;
@@ -166,7 +133,6 @@ public sealed class StepQueue
         approved = false;
         finishEarly = false;
         Message = null;
-        Problem = ProblemKind.None;
         State = steps.Count == 0 ? QueueState.Finished : QueueState.Running;
     }
 
@@ -184,7 +150,7 @@ public sealed class StepQueue
     }
 
     /// <summary>Ends the part now (Stop pressed), running the clean-up.</summary>
-    public void Abort(string why) => End(QueueState.Stopped, why, ProblemKind.Skipped);
+    public void Abort(string why) => End(why);
 
     /// <summary>Run once per frame.</summary>
     public void Tick()
@@ -210,7 +176,7 @@ public sealed class StepQueue
         var t = now();
         if (!started)
         {
-            if (step.IsAction && t - lastAction < (step.MinGap is { } gap && gap > ActionGap && ActionGap > TimeSpan.Zero ? gap : ActionGap)) return;
+            if (step.IsAction && t - lastAction < ActionGap) return;
             if (step.IsAction && StepByStep && !approved)
             {
                 State = QueueState.AwaitingContinue;
@@ -256,24 +222,19 @@ public sealed class StepQueue
                 }
                 else if (t - stepStarted - step.Delay >= step.Timeout)
                 {
-                    var why = step.TimeoutMessage ?? $"Timed out: {step.Label} (waited {step.Timeout.TotalSeconds:0.#} s).";
-                    End(step.OnTimeout == StepStatus.SkipJob ? QueueState.Skipped : QueueState.Stopped, why, step.TimeoutProblem);
+                    End(step.TimeoutMessage ?? $"Timed out: {step.Label} (waited {step.Timeout.TotalSeconds:0.#} s).");
                 }
                 break;
-            case StepStatus.SkipJob:
-                End(QueueState.Skipped, outcome.Message ?? step.Label, outcome.Problem);
-                break;
             default:
-                End(QueueState.Stopped, outcome.Message ?? step.Label, outcome.Problem);
+                End(outcome.Message ?? step.Label);
                 break;
         }
     }
 
-    private void End(QueueState state, string why, ProblemKind problem = ProblemKind.Other)
+    private void End(string why)
     {
-        if (State is QueueState.Stopped or QueueState.Skipped) return;
+        if (State == QueueState.Stopped) return;
         Message = why;
-        Problem = problem;
         if (started && index < steps.Count) Timed?.Invoke(steps[index], now() - stepStarted);
         Trace?.Invoke(steps.Count > 0 && index < steps.Count ? steps[index] : new Step { Label = "end", Run = () => StepOutcome.Done }, why);
         foreach (var c in cleanup)
@@ -287,16 +248,6 @@ public sealed class StepQueue
                 // Clean-up is best effort.
             }
         }
-        State = state;
+        State = QueueState.Stopped;
     }
-}
-
-/// <summary>What kind of problem ended a part, when one did.</summary>
-public enum ProblemKind
-{
-    None,
-    Other,
-
-    /// <summary>Stopped or skipped by you.</summary>
-    Skipped,
 }

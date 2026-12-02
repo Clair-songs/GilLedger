@@ -30,13 +30,13 @@ public sealed partial class MainWindow
 
     private void DrawSettingsTab()
     {
-        Frame.BeginBody("##settings", null, 18, 22);
+        Frame.BeginBody("##settings", 18, 22);
 
         Kit.Section("Your account");
         Kit.Gap(10);
         Kit.BeginPanel("##set-account", 0, 0, 0, Palette.Card, Palette.Line, Palette.RadiusMd);
         DrawAccountRow(0);
-        if (ButtonRow(1, "##set-site", "Your Gil Ledger site", "Write runs, send them here, see your holdings and sales", "Open", Btn.Glass, false, null,
+        if (ButtonRow(1, "##set-site", "Your Gil Ledger site", "Plan runs and send them here, see your holdings and sales", "Open", Btn.Glass, false, null,
                 Ui.SiteUrl, Icon.ExternalLink))
             Dalamud.Utility.Util.OpenLink(Ui.SiteUrl);
         Kit.EndPanel();
@@ -92,8 +92,8 @@ public sealed partial class MainWindow
             config.ChatMessages = !config.ChatMessages;
             config.Save();
         }
-        if (SwitchRow(i++, "##set-ar", "Hold AutoRetainer", "Its own runs wait while a run uses your retainers or the market", config.HoldAutoRetainer,
-                "AutoRetainer sends retainers out and collects them by itself; while a run takes from or entrusts to them, or buys, it's held so the two don't fight over the same windows. It carries on when the run ends."))
+        if (SwitchRow(i++, "##set-ar", "Hold AutoRetainer", "Its own runs wait until the run ends", config.HoldAutoRetainer,
+                "AutoRetainer sends retainers out and collects them by itself. It's held for the whole run, so the two don't fight over the same windows, and carries on when the run ends."))
         {
             config.HoldAutoRetainer = !config.HoldAutoRetainer;
             config.Save();
@@ -113,7 +113,10 @@ public sealed partial class MainWindow
         Kit.EndPanel();
 
         Frame.BeginBottom("settings-bottom");
-        Txt.Para(FooterRuns, 19.5f, center: true);
+        var at = Kit.At;
+        var versionW = Txt.Measure(VersionLine, Face.Sans, 13).X;
+        Txt.Line(Kit.Dl, at + new Vector2((Kit.Width - versionW) / 2, 0), VersionLine, Face.Sans, 13, Palette.Faint, 19.5f);
+        Kit.Reserve(at, Kit.Width, S(19.5f));
         Frame.EndBottom();
         Frame.EndBody();
     }
@@ -122,11 +125,6 @@ public sealed partial class MainWindow
     private static readonly string VersionLine = typeof(MainWindow).Assembly.GetName().Version is { } v
         ? $"Gil Ledger {v.Major}.{v.Minor}.{v.Build}"
         : "Gil Ledger";
-
-    private static readonly Run[] FooterRuns =
-    {
-        new(VersionLine, Face.Sans, 13, Palette.Faint),
-    };
 
     private static int CeilingStep(int gil)
     {
@@ -158,8 +156,8 @@ public sealed partial class MainWindow
         var width = Kit.Width - S(32);
         const string linkLabel = "Link";
         const string get = "Get a token";
-        var linkW = Kit.ButtonWidth(linkLabel, BtnSize.Md, null, Btn.Primary);
-        var getW = Kit.ButtonWidth(get, BtnSize.Md, Icon.ExternalLink, Btn.Glass);
+        var linkW = Kit.ButtonWidth(linkLabel, BtnSize.Md, null);
+        var getW = Kit.ButtonWidth(get, BtnSize.Md, Icon.ExternalLink);
         var refused = link is LinkState.Refused r ? r.Why : null;
         var why = tokenProblem ?? refused ?? "Not linked yet. Make a token on the site (under The plugin) and paste it here.";
         var pos = SetRow(index, name, why, width, S(36), true,
@@ -202,7 +200,7 @@ public sealed partial class MainWindow
         var token = SiteLink.Clean(string.Concat(tokenDraft.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
         if (!SiteLink.LooksRight(token))
         {
-            tokenProblem = "That isn't a Gil Ledger token: it starts mlp_ and is 47 letters long.";
+            tokenProblem = "That isn't a Gil Ledger token: it starts with mlp_ and is 47 characters long.";
             return;
         }
         tokenDraft = string.Empty;

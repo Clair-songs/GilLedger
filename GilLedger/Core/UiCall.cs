@@ -9,7 +9,6 @@ public enum ArgKind
 {
     Int,
     UInt,
-    Bool,
 
     /// <summary>An empty value (the game's "undefined"), as some windows send after their numbers.</summary>
     Empty,
@@ -18,7 +17,7 @@ public enum ArgKind
 /// <summary>One value of a window callback: a number, or a named blank filled in when it's sent ("{index}").</summary>
 public readonly record struct UiArg(ArgKind Kind, long Value, string? Blank)
 {
-    public override string ToString() => Kind == ArgKind.Empty ? "empty" : (Kind switch { ArgKind.UInt => "u", ArgKind.Bool => "b", _ => "i" }) + ":" + (Blank != null ? $"{{{Blank}}}" : Value.ToString(CultureInfo.InvariantCulture));
+    public override string ToString() => Kind == ArgKind.Empty ? "empty" : (Kind == ArgKind.UInt ? "u" : "i") + ":" + (Blank != null ? $"{{{Blank}}}" : Value.ToString(CultureInfo.InvariantCulture));
 }
 
 /// <summary>
@@ -28,9 +27,8 @@ public readonly record struct UiArg(ArgKind Kind, long Value, string? Blank)
 /// window are in <c>Automation/UiTable.cs</c>, with where each one came from, so they're quick to fix
 /// from a recorded log.
 /// </summary>
-/// <param name="Spec">Values as text, e.g. <c>"i:1 i:{index}"</c> (i int, u uint, b bool; <c>empty</c> for an empty value).</param>
-/// <param name="Verified">Seen working in another plugin (true), or a best guess to be confirmed by a recording (false).</param>
-public sealed record UiCall(string Addon, string Spec, bool Close, string Source, bool Verified = true)
+/// <param name="Spec">Values as text, e.g. <c>"i:1 i:{index}"</c> (i int, u uint; <c>empty</c> for an empty value).</param>
+public sealed record UiCall(string Addon, string Spec, bool Close, string Source)
 {
     public IReadOnlyList<UiArg> Args { get; } = Parse(Spec);
 
@@ -50,14 +48,11 @@ public sealed record UiCall(string Addon, string Spec, bool Close, string Source
             {
                 "i" => ArgKind.Int,
                 "u" => ArgKind.UInt,
-                "b" => ArgKind.Bool,
-                _ => throw new FormatException($"\"{token}\": the type must be i, u or b."),
+                _ => throw new FormatException($"\"{token}\": the type must be i or u."),
             };
             var raw = token[(colon + 1)..];
             if (raw.StartsWith('{') && raw.EndsWith('}') && raw.Length > 2)
                 list.Add(new UiArg(kind, 0, raw[1..^1]));
-            else if (kind == ArgKind.Bool && bool.TryParse(raw, out var b))
-                list.Add(new UiArg(kind, b ? 1 : 0, null));
             else if (long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
                 list.Add(new UiArg(kind, n, null));
             else
@@ -78,7 +73,7 @@ public sealed record UiCall(string Addon, string Spec, bool Close, string Source
     /// <summary>"Shop ← [i:0, i:14, i:1, empty]": what's being sent, for the log and step-by-step mode.</summary>
     public string Describe(IReadOnlyDictionary<string, long>? blanks = null)
     {
-        string Value((ArgKind Kind, long Value) v) => v.Kind == ArgKind.Empty ? "empty" : (v.Kind switch { ArgKind.UInt => "u", ArgKind.Bool => "b", _ => "i" }) + ":" + v.Value.ToString(CultureInfo.InvariantCulture);
+        string Value((ArgKind Kind, long Value) v) => v.Kind == ArgKind.Empty ? "empty" : (v.Kind == ArgKind.UInt ? "u" : "i") + ":" + v.Value.ToString(CultureInfo.InvariantCulture);
         string body;
         try
         {
@@ -88,7 +83,7 @@ public sealed record UiCall(string Addon, string Spec, bool Close, string Source
         {
             body = string.Join(", ", Args);
         }
-        return $"{Addon} ← [{body}]{(Close ? " (closes)" : string.Empty)}{(Verified ? string.Empty : " (unconfirmed)")}";
+        return $"{Addon} ← [{body}]{(Close ? " (closes)" : string.Empty)}";
     }
 }
 

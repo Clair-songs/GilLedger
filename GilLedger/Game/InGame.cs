@@ -494,7 +494,7 @@ public static unsafe class InGame
         return true;
     }
 
-    /// <summary>The data centre of your home world ("Light"), or empty.</summary>
+    /// <summary>The data center of your home world ("Light"), or empty.</summary>
     public static string DataCentre() =>
         Services.PlayerState.IsLoaded ? Services.PlayerState.HomeWorld.ValueNullable?.DataCenter.ValueNullable?.Name.ExtractText() ?? string.Empty : string.Empty;
 
@@ -524,10 +524,6 @@ public static unsafe class InGame
     public static uint ItemByName(string name) =>
         itemsByName is { } names && names.TryGetValue(name, out var id) ? id : 0;
 
-    /// <summary>The place name of a territory ("Mist"), or empty.</summary>
-    public static string PlaceName(uint territory) =>
-        Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t) ? t.PlaceName.ValueNullable?.Name.ExtractText() ?? string.Empty : string.Empty;
-
     /// <summary>The territory's own name ("s1h1"), for telling residential wards.</summary>
     public static string TerritoryName(uint territory) =>
         Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t) ? t.Name.ExtractText() : string.Empty;
@@ -551,9 +547,9 @@ public static unsafe class InGame
     /// words may be among them: when the name is there twice, the first is taken to be the search box.
     /// What's opened is checked against the item before anything is bought.
     /// </summary>
-    public static int SearchResultIndex(string name, out List<string> seen)
+    public static int SearchResultIndex(string name)
     {
-        seen = GameUi.TextValues(ErrandTable.ItemSearch).OrderBy(kv => kv.Key)
+        var seen = GameUi.TextValues(ErrandTable.ItemSearch).OrderBy(kv => kv.Key)
             .Select(kv => kv.Value.Trim())
             .Where(t => t.Contains(name, StringComparison.OrdinalIgnoreCase))
             .ToList();

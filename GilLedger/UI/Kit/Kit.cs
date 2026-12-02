@@ -24,21 +24,17 @@ public enum Btn
 
     /// <summary>A toggle that's on: the blue wash and edge.</summary>
     Picked,
-
-    /// <summary>The ink pill: near white, dark words (a second thing that goes ahead, beside the blue one).</summary>
-    Ink,
 }
 
-/// <summary>Control heights, as the site's: 30 compact, 36 default, 44 for the one big call.</summary>
+/// <summary>Control heights, as the site's: 30 compact, 36 default.</summary>
 public enum BtnSize
 {
     Tiny,
     Sm,
     Md,
-    Lg,
 }
 
-/// <summary>The colour of a status pill.</summary>
+/// <summary>The color of a status pill.</summary>
 public enum Tone
 {
     /// <summary>Green: done, sent.</summary>
@@ -149,19 +145,16 @@ public static partial class Kit
     {
         BtnSize.Tiny => (30, 12, 13),
         BtnSize.Sm => (30, 12, 13),
-        BtnSize.Lg => (44, 22, 14),
         _ => (36, 16, 13),
     };
 
-    private static Face FaceOf(Btn style) => Face.SansMedium;
-
     public static float ButtonHeight(BtnSize size) => S(Spec(size).Height);
 
-    public static float ButtonWidth(string label, BtnSize size = BtnSize.Md, Icon? icon = null, Btn style = Btn.Glass)
+    public static float ButtonWidth(string label, BtnSize size = BtnSize.Md, Icon? icon = null)
     {
         var (h, pad, px) = Spec(size);
         if (label.Length == 0) return S(h);
-        var text = Txt.Measure(label, FaceOf(style), px).X;
+        var text = Txt.Measure(label, Face.SansMedium, px).X;
         return S(pad) * 2 + text + (icon != null ? S(16 + 8) : 0);
     }
 
@@ -171,7 +164,7 @@ public static partial class Kit
     {
         var (hCss, padCss, px) = Spec(size);
         var h = height > 0 ? height : S(hCss);
-        var w = width > 0 ? width : label.Length == 0 ? h : ButtonWidth(label, size, icon, style);
+        var w = width > 0 ? width : label.Length == 0 ? h : ButtonWidth(label, size, icon);
         var (clicked, hovered, held) = Hit(id, pos, new Vector2(w, h), disabled);
         if (tip != null && !Blocked && ImGui.IsMouseHoveringRect(pos, pos + new Vector2(w, h)) && ImGui.IsWindowHovered()) Tooltip(tip);
 
@@ -185,11 +178,6 @@ public static partial class Kit
                 fill = held ? Palette.BlueDeep : hovered ? Palette.BlueHover : Palette.Blue;
                 edge = fill;
                 ink = Palette.OnBlue;
-                break;
-            case Btn.Ink:
-                fill = held ? Palette.Soft : hovered ? Palette.White : Palette.Ink;
-                edge = fill;
-                ink = Palette.Ground;
                 break;
             case Btn.Quiet:
                 fill = held ? Palette.LinePicked : hovered ? Palette.LineFaint : Vector4.Zero;
@@ -220,7 +208,7 @@ public static partial class Kit
         if (style == Btn.Glass && held) dl.AddRectFilled(pos, max, Palette.U32(Palette.LinePicked), r);
         if (edge.W > 0) dl.AddRect(pos + new Vector2(0.5f), max - new Vector2(0.5f), Palette.U32(edge), r, ImDrawFlags.None, 1f);
 
-        var face = FaceOf(style);
+        const Face face = Face.SansMedium;
         var iconPx = S(h >= S(40) ? 18 : 16);
         // A label wider than a button of a set width is cut to fit (1.0.0: it ran past the pill and the window).
         if (width > 0 && label.Length > 0)
@@ -240,8 +228,8 @@ public static partial class Kit
     }
 
     /// <summary>A round (or square-pill) button with only an icon; its words are the tooltip, as aria-label is.</summary>
-    public static bool IconButton(string id, Vector2 pos, Icon icon, string tip, float size = 40, Btn style = Btn.Glass, bool disabled = false) =>
-        Button(id, pos, string.Empty, style, BtnSize.Md, icon, S(size), disabled, tip, S(size));
+    public static bool IconButton(string id, Vector2 pos, Icon icon, string tip, float size = 40, Btn style = Btn.Glass) =>
+        Button(id, pos, string.Empty, style, BtnSize.Md, icon, S(size), false, tip, S(size));
 
     // ---------------------------------------------------------------------------------------------
     // Switch, segmented pill, chips, pills.
@@ -306,11 +294,9 @@ public static partial class Kit
     public static float StatusPillWidth(string text) => S(12) * 2 + S(7) + S(8) + Txt.Measure(text, Face.Sans, 12).X;
 
     /// <summary>"Running · step 3 of 7 · 1:04:12": 28 tall, a 7px dot, 12px words, as the site's pill over its title. The live one's dot breathes.</summary>
-    public static float StatusPill(Vector2 pos, string text, Tone tone, bool pulse = false, float maxWidth = 0)
+    public static float StatusPill(Vector2 pos, string text, Tone tone, bool pulse = false)
     {
         var (fill, ink, dot) = ToneColors(tone);
-        var full = StatusPillWidth(text);
-        if (maxWidth > 0 && full > maxWidth) text = Txt.Fit(text, Face.Sans, 12, maxWidth - (full - Txt.Measure(text, Face.Sans, 12).X));
         var w = StatusPillWidth(text);
         var h = S(28);
         var dl = Dl;
@@ -354,23 +340,6 @@ public static partial class Kit
 
     // ---------------------------------------------------------------------------------------------
     // Small things.
-
-    /// <summary>A dye's swatch: a 10px dot in its colour with the 0.34 edge (an empty ring when undyed).</summary>
-    public static void Swatch(ImDrawListPtr dl, Vector2 center, uint? rgb)
-    {
-        var r = S(5);
-        if (rgb is { } v) dl.AddCircleFilled(center, r, Palette.U32(Palette.Hex(v)), 16);
-        dl.AddCircle(center, r - 0.5f, Palette.U32(Palette.LineHover), 16, 1f);
-    }
-
-    /// <summary>A round well with an icon (the blue wash and blue, green for done).</summary>
-    public static void Round(Vector2 pos, float diameter, Icon icon, float iconPx, Vector4 fill, Vector4 ink, float stroke = 1.8f)
-    {
-        var dl = Dl;
-        var c = pos + new Vector2(diameter / 2);
-        dl.AddCircleFilled(c, diameter / 2, Palette.U32(fill), 48);
-        Icons.Draw(dl, icon, c - new Vector2(iconPx / 2), iconPx, ink, stroke);
-    }
 
     /// <summary>A tick box, 18px with a 5px radius: the hover edge, blue with a dark tick when ticked.</summary>
     public static void TickBox(Vector2 pos, bool on, bool hovered)
@@ -479,7 +448,7 @@ public static partial class Kit
 
     /// <summary>
     /// An eyebrow over a title, as the site has them ("Step 3 of 7", "The run in hand"): 12px words in
-    /// grey (or a colour), cut with "…" to fit. Returns its height.
+    /// grey (or a color), cut with "…" to fit. Returns its height.
     /// </summary>
     public static float Eyebrow(Vector2 pos, string text, Vector4? color = null, float maxWidth = 0)
     {

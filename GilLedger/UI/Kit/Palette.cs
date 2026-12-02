@@ -4,7 +4,7 @@ using Dalamud.Bindings.ImGui;
 namespace GilLedger.UI;
 
 /// <summary>
-/// Gil Ledger's colours, as the site has them (its style.css): a black ground, near-black boxes with hairline edges, grey
+/// Gil Ledger's colors, as the site has them (its style.css): a black ground, near-black boxes with hairline edges, grey
 /// words, and one blue for what goes ahead, what's live and what's yours; green for gains and
 /// red for losses, always with a sign or an arrow beside them.
 /// </summary>
@@ -72,12 +72,12 @@ public static class Palette
     /// <summary>Everything drawn is multiplied by this (0.5 for a disabled button, 0.4 for a small control).</summary>
     public static float Opacity { get; set; } = 1f;
 
-    public static Vector4 Hex(uint rgb, float alpha = 1f) =>
-        new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha);
+    public static Vector4 Hex(uint rgb) =>
+        new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
 
     public static Vector4 Rgba(int r, int g, int b, float a) => new(r / 255f, g / 255f, b / 255f, a);
 
-    /// <summary>A translucent colour flattened over an opaque one.</summary>
+    /// <summary>A translucent color flattened over an opaque one.</summary>
     public static Vector4 Over(Vector4 top, Vector4 under) =>
         new(under.X + (top.X - under.X) * top.W, under.Y + (top.Y - under.Y) * top.W, under.Z + (top.Z - under.Z) * top.W, 1f);
 

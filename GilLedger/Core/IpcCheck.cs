@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 
 namespace GilLedger.Session
 {
@@ -38,16 +37,12 @@ namespace GilLedger.Core
             this.log = log;
         }
 
-        /// <summary>The calls that have failed since the last <see cref="Reset"/>.</summary>
-        public IReadOnlyCollection<string> Failed => failed;
-
         /// <summary>Calls it; on any throw, <paramref name="fallback"/> (and the first throw of each call is logged).</summary>
         public T Call<T>(string what, Func<T> call, T fallback)
         {
             try
             {
-                var v = call();
-                return v;
+                return call();
             }
             catch (Exception ex)
             {

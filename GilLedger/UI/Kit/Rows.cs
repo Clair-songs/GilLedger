@@ -132,7 +132,7 @@ public static partial class Kit
     /// The row of fact boxes (Steps · Spent · Elapsed): one rounded box split by
     /// hairlines, each a 12px label over a 15px value. Two to a row when narrow.
     /// </summary>
-    public static void Facts(string id, IReadOnlyList<Fact> facts)
+    public static void Facts(IReadOnlyList<Fact> facts)
     {
         if (facts.Count == 0) return;
         var at = At;

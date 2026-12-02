@@ -72,9 +72,6 @@ public sealed class Pace
     /// <summary>A call this often even with nothing changed (null: only on a change).</summary>
     public TimeSpan? Every { get; set; }
 
-    /// <summary>A call is on its way.</summary>
-    public bool Busy => inFlight;
-
     /// <summary>Something changed that the site should hear about.</summary>
     public void Changed() => changed = true;
 

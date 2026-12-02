@@ -37,7 +37,7 @@ public sealed partial class RunEngine : IDisposable
 
     /// <summary>
     /// How near is near enough to talk to someone or use something when vnavmesh can't get closer (an NPC
-    /// behind a counter): yalms across, centre to centre (as Decorium's plugin 1.0.4).
+    /// behind a counter): yalms across, center to center (as Decorium's plugin 1.0.4).
     /// </summary>
     private const float TalkFrom = 4.5f;
 
@@ -173,7 +173,7 @@ public sealed partial class RunEngine : IDisposable
     /// How many of a line's item your bags hold now, HQ and NQ together, as the site counts a line's need
     /// (a market line wanting HQ buys HQ listings only, so what it adds is HQ).
     /// </summary>
-    private static int Have(RunStepKind kind, RunLine line) => InGame.BagCount(line.Item);
+    private static int Have(RunLine line) => InGame.BagCount(line.Item);
 
     private RunStep? Current => File != null && StepIndex >= 0 && StepIndex < File.Steps.Count ? File.Steps[StepIndex] : null;
 
@@ -185,7 +185,7 @@ public sealed partial class RunEngine : IDisposable
         for (var i = 0; i < File.Steps.Count; i++)
         {
             var s = File.Steps[i];
-            var (done, of) = StepMath.Progress(s, l => Have(s.Kind, l));
+            var (done, of) = StepMath.Progress(s, l => Have(l));
             if (states[i] == StepState.Done) done = Math.Max(done, of);
             list.Add(new ProgressStep(s.Id, states[i], done, of, notes[i]));
         }
@@ -476,7 +476,6 @@ public sealed partial class RunEngine : IDisposable
         guessByHand = null;
         if (queue.State is QueueState.Running or QueueState.AwaitingContinue) queue.Abort("Stopped.");
         Nav.Stop();
-        walkTarget = null;
         if (travelling || Travel.Busy) Travel.Abort();
         travelling = false;
         if (Current?.Kind == RunStepKind.Gather || gatherStarted)
@@ -518,7 +517,7 @@ public sealed partial class RunEngine : IDisposable
         Touch(true);
         // (A market step left on another world still has its way home to go.)
         var away = step.Kind == RunStepKind.Market && visited && InGame.CurrentWorld() != InGame.HomeWorld();
-        if (!away && StepMath.StepDone(step, l => Have(step.Kind, l)))
+        if (!away && StepMath.StepDone(step, l => Have(l)))
         {
             Say(HelperNames.Ledger, $"{StepMath.Label(step, InGame.ItemName)}: your bags have it all already.");
             EndStep();
@@ -531,7 +530,7 @@ public sealed partial class RunEngine : IDisposable
                 BeginGather(step);
                 break;
             case RunStepKind.Craft:
-                BeginCraft(step);
+                BeginCraft();
                 break;
             default:
                 BeginClicks(step);
@@ -544,7 +543,7 @@ public sealed partial class RunEngine : IDisposable
     {
         if (Current is not { } step) return;
         states[StepIndex] = StepState.Done;
-        var (done, of) = StepMath.Progress(step, l => Have(step.Kind, l));
+        var (done, of) = StepMath.Progress(step, l => Have(l));
         Say(HelperNames.Ledger, $"Step {StepIndex + 1} done ({done} of {of}).");
         Doing = null;
         BeginStep(NextFrom(StepIndex + 1));
@@ -667,7 +666,7 @@ public sealed partial class RunEngine : IDisposable
                 TickCraft(step);
                 break;
             default:
-                TickClicks(step);
+                TickClicks();
                 break;
         }
     }
@@ -772,6 +771,4 @@ public sealed partial class RunEngine : IDisposable
         GameUi.Close(ErrandTable.SelectString);
         GameUi.Close(ErrandTable.RetainerList);
     }
-
-    private Vector3? walkTarget;
 }

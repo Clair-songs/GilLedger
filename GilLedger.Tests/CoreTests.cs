@@ -260,7 +260,6 @@ public class PacingTests
         var p = new Pace(TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(30));
         Assert.True(p.Due(T0));
         p.RateLimited(T0.AddSeconds(1), TimeSpan.FromMinutes(2));
-        Assert.False(p.Busy);
         Assert.False(p.Due(T0.AddSeconds(100)));
         Assert.True(p.Due(T0.AddSeconds(121)));
     }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using GilLedger.Core;
 using GilLedger.Session;
 using static GilLedger.UI.Theme;
 
@@ -19,7 +18,7 @@ public sealed partial class MainWindow
 
     private void DrawHelpersTab()
     {
-        Frame.BeginBody("##helpers", null, 18, 24);
+        Frame.BeginBody("##helpers", 18, 24);
 
         Kit.BeginPanel("##helpers-intro", 16, 18, 16, Palette.BlueWash, Palette.BlueEdge);
         var at = Kit.At;
@@ -60,7 +59,7 @@ public sealed partial class MainWindow
         Lines.Para("It sends your jobs and levels, gil and free slots, what you hold, each run's progress and your retainers' sales and listings. Never your chat or anyone else's names.",
             Palette.Muted, 12, 18);
         Kit.Gap(10);
-        Lines.Para("On the market board it buys at or under each line's price from the plan, checks every purchase question against it, and stops before the run's agreed gil. Clicks it hasn't been trusted with wait for Continue (Settings).",
+        Lines.Para("On the market board it buys at or under each line's price from the plan, checks every purchase question against it, and stops before the run's agreed gil. Purchases don't wait for you; retainer clicks it hasn't been trusted with wait for Continue (Settings).",
             Palette.Muted, 12, 18);
         Kit.EndPanel();
 

@@ -70,7 +70,7 @@ public sealed class RunState
     /// <summary>About how long is left, from the site's estimate and how far it's got (null when not known).</summary>
     public TimeSpan? Left { get; init; }
 
-    /// <summary>It's holding for you: a click not yet seen working, or something to do by hand. Resume carries on.</summary>
+    /// <summary>It's holding for you: a click not yet seen working, or something to do by hand. Continue carries on.</summary>
     public bool HeldForYou { get; init; }
 
     /// <summary>

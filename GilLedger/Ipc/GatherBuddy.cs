@@ -32,7 +32,6 @@ public sealed class GatherBuddy
     public const string InternalName = "GatherBuddyReborn";
 
     private readonly IpcGuard guard = Plugins.Guard(HelperNames.GatherBuddy);
-    private readonly ICallGateSubscriber<int> version;
     private readonly ICallGateSubscriber<bool> isEnabled;
     private readonly ICallGateSubscriber<string> statusText;
     private readonly ICallGateSubscriber<bool, object> setEnabled;
@@ -45,7 +44,6 @@ public sealed class GatherBuddy
     public GatherBuddy()
     {
         var pi = Services.PluginInterface;
-        version = pi.GetIpcSubscriber<int>("GatherBuddyReborn.Version");
         isEnabled = pi.GetIpcSubscriber<bool>("GatherBuddyReborn.IsAutoGatherEnabled");
         statusText = pi.GetIpcSubscriber<string>("GatherBuddyReborn.GetAutoGatherStatusText");
         setEnabled = pi.GetIpcSubscriber<bool, object>("GatherBuddyReborn.SetAutoGatherEnabled");
@@ -61,9 +59,6 @@ public sealed class GatherBuddy
     public bool Installed => Plugins.Loaded(InternalName);
 
     public string? PluginVersion => Plugins.Version(InternalName);
-
-    /// <summary>Its IPC's own version (2 upstream, 5 with the lists), or null.</summary>
-    public int? IpcVersion => guard.Call<int?>("Version", () => version.InvokeFunc(), null);
 
     public bool? Enabled => guard.Call<bool?>("IsAutoGatherEnabled", () => isEnabled.InvokeFunc(), null);
 

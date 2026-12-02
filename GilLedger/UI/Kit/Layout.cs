@@ -6,7 +6,7 @@ using static GilLedger.UI.Theme;
 
 namespace GilLedger.UI;
 
-/// <summary>A chip's colour: the outline, green (done, found), blue (live, yours), or red (failed, missing).</summary>
+/// <summary>A chip's color: the outline, green (done, found), blue (live, yours), or red (failed, missing).</summary>
 public enum ChipKind
 {
     Plain,
@@ -18,7 +18,7 @@ public enum ChipKind
 
 /// <summary>
 /// The wider layout's parts, from Glamourie's plugin kit: panes (a region that scrolls on its
-/// own), cards drawn at a rectangle, two columns side by side, chips in their colours and sizes,
+/// own), cards drawn at a rectangle, two columns side by side, chips in their colors and sizes,
 /// small mono labels, links and dots. Columns here are begun and ended rather than given lambdas,
 /// so a frame lays them without making closures.
 /// </summary>
@@ -31,15 +31,15 @@ public static partial class Kit
 
     /// <summary>
     /// A pane at <paramref name="min"/>, <paramref name="size"/> big: its own child window (it scrolls
-    /// when what's in it is taller, unless <paramref name="scroll"/> is false), with padding in CSS
+    /// when what's in it is taller), with padding in CSS
     /// pixels. Lay rows into it as into the window; end it with <see cref="EndPane"/>.
     /// </summary>
-    public static void BeginPane(string id, Vector2 min, Vector2 size, float padX, float padTop, float padBottom, bool scroll = true)
+    public static void BeginPane(string id, Vector2 min, Vector2 size, float padX, float padTop, float padBottom)
     {
         ImGui.SetCursorScreenPos(min);
         size = Vector2.Max(size, new Vector2(S(20)));
-        ImGui.BeginChild(id, size, false, scroll ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-        Frame.Open.Push(false);
+        ImGui.BeginChild(id, size, false, ImGuiWindowFlags.None);
+        Frame.Open++;
         var at = ImGui.GetCursorScreenPos();
         Panes.Push((padBottom, min, size));
         PushBox(at.X + S(padX), ImGui.GetContentRegionAvail().X - S(padX) * 2);
@@ -51,7 +51,7 @@ public static partial class Kit
         var (padBottom, _, _) = Panes.Pop();
         Gap(padBottom);
         PopBox();
-        if (Frame.Open.Count > 0) Frame.Open.Pop();
+        if (Frame.Open > 0) Frame.Open--;
         ImGui.EndChild();
     }
 
@@ -128,7 +128,7 @@ public static partial class Kit
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Chips in colours and sizes.
+    // Chips in colors and sizes.
 
     private static (float H, float Pad, int Px) ChipSpec(int size) => size switch
     {
@@ -143,7 +143,7 @@ public static partial class Kit
         return S(pad) * 2 + (tick ? S(12 + 6) : 0) + Txt.Measure(text, face, px).X;
     }
 
-    /// <summary>A chip (24, 22 or 18 tall) in its colour, with a tick before its words if asked. Returns its width.</summary>
+    /// <summary>A chip (24, 22 or 18 tall) in its color, with a tick before its words if asked. Returns its width.</summary>
     public static float Chip(Vector2 pos, string text, ChipKind kind, bool tick = false, int size = 24, float maxWidth = 0, Face face = Face.Sans)
     {
         var (hc, pad, px) = ChipSpec(size);
@@ -178,7 +178,7 @@ public static partial class Kit
 
     /// <summary>
     /// A small label in spaced capitals ("NOW", "WHILE RUNNING"): Geist Mono 11px, .06em, muted (or a
-    /// colour), as the site's labels. The text is given in capitals already, so nothing is made per frame.
+    /// color), as the site's labels. The text is given in capitals already, so nothing is made per frame.
     /// Returns its width.
     /// </summary>
     public static float Label(Vector2 pos, string caps, Vector4? color = null) => Txt.Spaced(Dl, pos, caps, Face.Mono, 11, color ?? Palette.Muted, 0.06f);
@@ -191,16 +191,7 @@ public static partial class Kit
         Reserve(at, Width, Txt.Natural(Face.Mono, 11));
     }
 
-    /// <summary>Blue words that are a link (ink when pointed at); true when pressed.</summary>
-    public static bool Link(string id, Vector2 pos, string text, int px = 13, Face face = Face.Sans)
-    {
-        var size = Txt.Measure(text, face, px);
-        var (clicked, hovered, _) = Hit(id, pos, size);
-        Txt.Draw(Dl, pos, text, face, px, hovered ? Palette.Ink : Palette.BlueText);
-        return clicked;
-    }
-
-    /// <summary>A dot of a colour, 7px (or another size).</summary>
+    /// <summary>A dot of a color, 7px (or another size).</summary>
     public static void Dot(Vector2 center, Vector4 color, float sizeCss = 7) => Dl.AddCircleFilled(center, S(sizeCss) / 2, Palette.U32(color), 16);
 
     /// <summary>The site's blue coin dot after a gil amount: a small blue disc with a darker rim.</summary>

@@ -5,7 +5,7 @@ namespace GilLedger.Ipc;
 
 /// <summary>
 /// Lifestream (NightmareXIV/Lifestream), through its IPC: teleporting, a city's aethernet, a residential
-/// district's ward, visiting another world on your data centre (Decorium's plugin's wrapper).
+/// district's ward, visiting another world on your data center (Decorium's plugin's wrapper).
 /// Every call is wrapped (<see cref="IpcGuard"/>). Framework thread.
 /// </summary>
 /// <remarks>
@@ -62,7 +62,7 @@ public sealed class Lifestream
 
     /// <summary>
     /// A world visit (or back to your home world). Lifestream's <c>ChangeWorld</c> crosses to another data
-    /// centre too when the world is in one, so callers check <see cref="CanVisit"/> (the same data centre) first.
+    /// center too when the world is in one, so callers check <see cref="CanVisit"/> (the same data center) first.
     /// </summary>
     public bool ChangeWorld(string world) =>
         guard.Call<bool?>("ChangeWorld", () => changeWorld.InvokeFunc(world), null) ?? Command(world);
@@ -71,11 +71,11 @@ public sealed class Lifestream
     public bool? CanVisit(string world) => guard.Call<bool?>("CanVisitSameDC", () => canVisitSameDc.InvokeFunc(world), null);
 
     /// <summary>
-    /// To a ward of a residential district: the city's aetheryte, then its Residential District Aethernet.
+    /// To ward 1 of a residential district: the city's aetheryte, then its Residential District Aethernet.
     /// <paramref name="cityAetheryte"/> is the district's city's aetheryte row (Lifestream's ResidentialAetheryteKind).
     /// </summary>
-    public bool GoToWard(uint world, uint cityAetheryte, int ward = 1, int plot = 1) =>
-        guard.Do("GoToHousingAddress", () => goToAddress.InvokeAction((string.Empty, (int)world, (int)cityAetheryte, ward, 0, plot, 1, false, false, string.Empty)));
+    public bool GoToWard(uint world, uint cityAetheryte) =>
+        guard.Do("GoToHousingAddress", () => goToAddress.InvokeAction((string.Empty, (int)world, (int)cityAetheryte, 1, 0, 1, 1, false, false, string.Empty)));
 
     /// <summary>"/li" and the text, as typed. False when it couldn't be sent.</summary>
     public bool Command(string text) => guard.Do("ExecuteCommand", () => executeCommand.InvokeAction(text));

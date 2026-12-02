@@ -250,11 +250,10 @@ public static class SaleHistory
                 else if (quantity == null && n <= 9999) quantity = n;
             }
             if (price == null || quantity == null || time == null) continue;
-            // The price may come as the whole sale's: the price for one is what the site keeps.
+            // Kept as the window has it: whether that's for one or for the whole sale isn't checked in the game yet.
             var at = DateTimeOffset.FromUnixTimeSeconds(time.Value).UtcDateTime;
             if (at > now.AddDays(1)) continue;
-            var unit = price.Value;
-            rows.Add(new SaleRow(retainer, item, hq, (int)quantity.Value, unit, at));
+            rows.Add(new SaleRow(retainer, item, hq, (int)quantity.Value, price.Value, at));
         }
         return rows;
     }

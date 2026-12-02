@@ -21,7 +21,7 @@ public sealed partial class RunEngine
         // A retainer at a time, the saddlebags last: what each line must bring your bags to follows that order.
         var ordered = StepMath.InOrder(step.Lines.GroupBy(l => l.Retainer ?? string.Empty, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => Saddlebag(g.First()) ? 1 : 0).SelectMany(g => g).ToList());
-        var lines = ordered.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))).ToList();
+        var lines = ordered.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         var byRetainer = lines.Where(l => !Saddlebag(l)).GroupBy(l => l.Retainer ?? string.Empty, StringComparer.OrdinalIgnoreCase).ToList();
         if (byRetainer.Count > 0) Add("Going to a summoning bell", BellSteps);
         foreach (var g in byRetainer)
@@ -41,8 +41,8 @@ public sealed partial class RunEngine
             var line = l;
             Add($"Taking {line.Amount} × {InGame.ItemName(line.Item)} from your saddlebag", () => new List<Step>
             {
-                You($"Take {StepMath.Missing(step.Kind, line, Have(step.Kind, line))} × {InGame.ItemName(line.Item)} out of your saddlebag",
-                    () => StepMath.LineDone(step.Kind, line, Have(step.Kind, line))),
+                You($"Take {StepMath.Missing(step.Kind, line, Have(line))} × {InGame.ItemName(line.Item)} out of your saddlebag",
+                    () => StepMath.LineDone(step.Kind, line, Have(line))),
             });
         }
     }
@@ -53,7 +53,7 @@ public sealed partial class RunEngine
         Add("Going to a summoning bell", BellSteps);
         const string first = "your first retainer";
         Add($"Opening {first}'s bags", () => OpenRetainerSteps(() => InGame.RetainerListKnown ? 0 : -1, first));
-        foreach (var l in step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(step.Kind, l))))
+        foreach (var l in step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))))
         {
             var line = l;
             Add($"Entrusting {InGame.ItemName(line.Item)}", () => EntrustSteps(step, line));
@@ -164,7 +164,7 @@ public sealed partial class RunEngine
                 IsAction = true,
                 Run = () =>
                 {
-                    var missing = StepMath.Missing(step.Kind, line, Have(step.Kind, line));
+                    var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     if (!InGame.RetainerBagsOpen) return StepOutcome.Halt($"{retainer}'s bags closed.");
                     if (InGame.RetainerSlot(line.Item) is not { } slot)
@@ -202,7 +202,7 @@ public sealed partial class RunEngine
                         // The menu closed (by hand?) with nothing taken: opened again, once.
                         if (menuReopened) return StepOutcome.Waiting;
                         menuReopened = true;
-                        if (InGame.RetainerSlot(line.Item) is not { } again) return StepOutcome.Halt("The item's menu closed, and the item isn't in the retainer's bags any more.");
+                        if (InGame.RetainerSlot(line.Item) is not { } again) return StepOutcome.Halt("The item's menu closed, and the item isn't in the retainer's bags anymore.");
                         return InGame.OpenRetainerItemMenu(again.Container, again.Slot) ? StepOutcome.Waiting : StepOutcome.Halt("The item's menu closed.");
                     }
                     var i = InGame.Find(entries, ErrandTable.RetrieveWords, ErrandTable.RetrieveQuantityWords);
@@ -227,7 +227,7 @@ public sealed partial class RunEngine
                     var now = InGame.BagCount(line.Item);
                     if (now <= before) return StepOutcome.Waiting;
                     Say(HelperNames.Ledger, $"Took {now - before} × {name} from {retainer}.");
-                    if (!StepMath.LineDone(step.Kind, line, Have(step.Kind, line))) queue.InsertNext(Once());
+                    if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
                     return StepOutcome.Done;
                 },
                 Timeout = TimeSpan.FromSeconds(12),
@@ -255,7 +255,7 @@ public sealed partial class RunEngine
                 Key = Guess,
                 Run = () =>
                 {
-                    var left = StepMath.Missing(step.Kind, line, Have(step.Kind, line));
+                    var left = StepMath.Missing(step.Kind, line, Have(line));
                     if (left <= 0) return Finished();
                     if (!InGame.RetainerBagsOpen) return StepOutcome.Halt("The retainer's bags closed.");
                     // The biggest stack that fits (entrust takes whole stacks): only bigger ones are left for you.
@@ -313,7 +313,7 @@ public sealed partial class RunEngine
                     var now = InGame.BagCount(line.Item);
                     if (now >= before) return StepOutcome.Waiting;
                     Say(HelperNames.Ledger, $"Entrusted {before - now} × {name}.");
-                    if (!StepMath.LineDone(step.Kind, line, Have(step.Kind, line))) queue.InsertNext(Once());
+                    if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
                     return StepOutcome.Done;
                 },
                 Timeout = TimeSpan.FromSeconds(12),
