@@ -21,8 +21,6 @@ with a small run and a low gil limit, and stay at the keyboard.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
    That page has these steps too.
 
-Don't run it at the same time as Market Ledger: both would take runs and drive the character.
-
 Some versions of GatherBuddy Reborn (7.5.8.9 among them) can't be given a list by another plugin. A gathering step
 then waits for you to paste the list in its Auto-Gather tab (Import from TeamCraft); the run window copies it for you.
 
