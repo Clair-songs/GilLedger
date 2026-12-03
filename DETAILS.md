@@ -147,7 +147,11 @@ Then the plugin watches your bags: done when every line's need is met (auto-gath
 waiting (`IsAutoGatherWaiting`: a timed node's window isn't open) shows as the run *waiting*, with
 the window's Eorzea time when the line has one ("Waiting for Claro Walnut Log's window at 16:00 ET
 (in 4 min)"). **The run waits inside the gather step** for a timed node's window: no other step goes
-meanwhile (the site puts each timed node in a step of its own, so the wait is that node's). Auto-gather
+meanwhile (the site puts timed nodes in steps of their own, one for each zone and window, so the wait is
+theirs). So it waits no longer than it must, gather steps one after another are taken in the order their
+nodes open (`Core/Steps.cs`, `GatherOrder`): a step is begun only when no other gather step of that row,
+not begun yet, opens sooner (an untimed node is open now; on a tie the earlier step goes), and one passed
+over comes back before the run goes past the row (to its crafts). Auto-gather
 waiting with no timed window still to open (GatherBuddy's "No available items to gather": it can't
 gather them at your level, or it counts your retainers' items too, its **Check Retainer Inventories**
 setting with Allagan Tools, while the run counts your bags only) pauses the run after 90 s, saying so;

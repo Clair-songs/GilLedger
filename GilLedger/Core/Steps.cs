@@ -114,6 +114,71 @@ public static class StepMath
     }
 }
 
+/// <summary>
+/// The order gathering steps are taken in. Gather steps one after another need nothing from each other,
+/// so among them the one whose node opens soonest goes first (a step with an untimed node is open now),
+/// and the others wait their turn: no waiting for one window while another is open. Pure, so it's tested.
+/// </summary>
+public static class GatherOrder
+{
+    /// <summary>
+    /// The step to begin instead of <paramref name="index"/>: if it's a gather step, the one of its gather
+    /// steps in a row (itself, or one not begun yet) that opens soonest; on a tie, the earlier one.
+    /// </summary>
+    public static int Soonest(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int index, DateTime utc)
+    {
+        if (index < 0 || index >= steps.Count || steps[index].Kind != RunStepKind.Gather) return index;
+        var (start, end) = Block(steps, index);
+        var best = index;
+        var bestWait = Wait(steps[index], utc);
+        for (var i = start; i <= end; i++)
+        {
+            if (i == index || states[i] != StepState.Waiting) continue;
+            var wait = Wait(steps[i], utc);
+            if (wait < bestWait || (wait == bestWait && i < best)) (best, bestWait) = (i, wait);
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The step after <paramref name="current"/> is through: a gather step passed over for one that opened
+    /// sooner comes first, before the run goes past their row; else the next not done or skipped.
+    /// </summary>
+    public static int After(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int current)
+    {
+        if (current >= 0 && current < steps.Count && steps[current].Kind == RunStepKind.Gather)
+        {
+            var (start, _) = Block(steps, current);
+            for (var i = start; i < current; i++)
+                if (states[i] == StepState.Waiting) return i;
+        }
+        return StepMath.NextStep(states, current + 1);
+    }
+
+    /// <summary>How long until a step's soonest node opens (zero when one is open, or isn't timed).</summary>
+    public static TimeSpan Wait(RunStep step, DateTime utc)
+    {
+        var wait = TimeSpan.MaxValue;
+        foreach (var l in step.Lines)
+        {
+            if (l.Timed is not { } w) return TimeSpan.Zero;
+            var (opens, _, open) = Eorzea.NextWindow(w, utc);
+            var t = open ? TimeSpan.Zero : opens - utc;
+            if (t < wait) wait = t;
+        }
+        return wait == TimeSpan.MaxValue ? TimeSpan.Zero : wait;
+    }
+
+    /// <summary>The gather steps one after another that <paramref name="index"/> is in: first and last.</summary>
+    private static (int Start, int End) Block(IReadOnlyList<RunStep> steps, int index)
+    {
+        int start = index, end = index;
+        while (start > 0 && steps[start - 1].Kind == RunStepKind.Gather) start--;
+        while (end + 1 < steps.Count && steps[end + 1].Kind == RunStepKind.Gather) end++;
+        return (start, end);
+    }
+}
+
 /// <summary>The helpers' names, as the log and the window say them.</summary>
 public static class HelperNames
 {

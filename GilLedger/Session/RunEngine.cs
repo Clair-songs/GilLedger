@@ -410,7 +410,7 @@ public sealed partial class RunEngine : IDisposable
         Message = null;
         HeldForYou = false;
         if (wasPaused) CarryOn();
-        BeginStep(NextFrom(StepIndex + 1));
+        BeginStep(NextAfter());
         Touch(true);
     }
 
@@ -499,6 +499,9 @@ public sealed partial class RunEngine : IDisposable
 
     private int NextFrom(int from) => StepMath.NextStep(states, from);
 
+    /// <summary>The step after the one in hand: a gather step passed over for one that opened sooner comes first.</summary>
+    private int NextAfter() => File == null ? -1 : GatherOrder.After(File.Steps, states, StepIndex);
+
     private void BeginStep(int index)
     {
         if (File == null) return;
@@ -506,6 +509,14 @@ public sealed partial class RunEngine : IDisposable
         {
             Finish();
             return;
+        }
+        // Among gather steps one after another, the one whose node opens soonest goes first.
+        var soonest = GatherOrder.Soonest(File.Steps, states, index, DateTime.UtcNow);
+        if (soonest != index)
+        {
+            if (states[index] == StepState.Running) states[index] = StepState.Waiting;
+            Say(HelperNames.Ledger, $"{StepMath.Label(File.Steps[soonest], InGame.ItemName)} opens sooner: that step first.");
+            index = soonest;
         }
         StepIndex = index;
         var step = File.Steps[index];
@@ -546,7 +557,7 @@ public sealed partial class RunEngine : IDisposable
         var (done, of) = StepMath.Progress(step, l => Have(l));
         Say(HelperNames.Ledger, $"Step {StepIndex + 1} done ({done} of {of}).");
         Doing = null;
-        BeginStep(NextFrom(StepIndex + 1));
+        BeginStep(NextAfter());
     }
 
     /// <summary>
@@ -562,7 +573,7 @@ public sealed partial class RunEngine : IDisposable
         Doing = null;
         Say(HelperNames.Ledger, $"Step {StepIndex + 1} fell short: {why}");
         if (config.ChatMessages) Services.Chat.PrintError($"{StepMath.Label(step, InGame.ItemName)} fell short: {why}", "Gil Ledger");
-        BeginStep(NextFrom(StepIndex + 1));
+        BeginStep(NextAfter());
         Touch(true);
     }
 
