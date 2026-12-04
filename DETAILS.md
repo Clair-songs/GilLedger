@@ -432,6 +432,13 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.7 (2026-12-04)
+
+A helper plugin that is turned off is no longer called "not installed": the Helpers tab says "turned off"
+(or "needs an update") with Turn it on / Update it, which open Dalamud's plugin installer at it; run
+messages say to turn it on in /xlplugins; and the helpers are checked again as soon as a plugin loads or
+unloads.
+
 ### 0.1.6 (2026-12-04)
 
 Code no longer needed removed: the older-site arguments (`SiteArgs`), the holdings totals (`p_items`, which
