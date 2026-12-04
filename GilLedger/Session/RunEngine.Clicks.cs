@@ -87,7 +87,7 @@ public sealed partial class RunEngine
         var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
         StepProblem(step.Kind switch
         {
-            RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed under 3 times the run's price, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.",
+            RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed at or under 3 times the run's price, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.",
             RunStepKind.Vendor => $"Not bought: {words}. Buy them yourself and Resume, or Skip.",
             RunStepKind.Withdraw => $"Not taken: {words}. Take them yourself and Resume, or Skip.",
             _ => $"Still in your bags: {words}. Entrust them yourself and Resume, or Skip.",

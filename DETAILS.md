@@ -478,7 +478,7 @@ The list by hand stays for a version whose code moved; the Helpers tab says whic
 
 A craft step waits until you're no longer gathering (`InGame.Gathering`), closing a node's window left open
 (`UiTable.GatheringWindows`): turning auto-gather off mid-node left the character "gathering", the game refused
-the gear change and Artisan's, and Artisan turned itself off after five errors. Paused after 30 s.
+the gear change and Artisan's crafts, and Artisan turned itself off after five errors. Paused after 30 s.
 
 ### 0.1.15 (2026-12-04)
 

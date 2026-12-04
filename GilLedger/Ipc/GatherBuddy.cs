@@ -5,6 +5,19 @@ using Dalamud.Plugin.Ipc;
 
 namespace GilLedger.Ipc;
 
+/// <summary>How GatherBuddy Reborn's auto-gather lists are reached.</summary>
+public enum ListsWay
+{
+    /// <summary>Its IPC has lists (the fork).</summary>
+    Ipc,
+
+    /// <summary>In its loaded code (<see cref="GatherBuddyDirect"/>).</summary>
+    Direct,
+
+    /// <summary>Neither: each run's list is imported by you.</summary>
+    ByHand,
+}
+
 /// <summary>
 /// GatherBuddy Reborn (FFXIV-CombatReborn/GatherBuddyReborn), through its IPC: its auto-gather, and
 /// (where its IPC has them) its auto-gather lists. Every call is wrapped (<see cref="IpcGuard"/>).
@@ -29,19 +42,6 @@ namespace GilLedger.Ipc;
 /// not, the same is done directly in its loaded code (<see cref="GatherBuddyDirect"/>); and when that fails too
 /// (another version), the list by hand (DETAILS.md, "Gathering").
 /// </remarks>
-/// <summary>How GatherBuddy Reborn's auto-gather lists are reached.</summary>
-public enum ListsWay
-{
-    /// <summary>Its IPC has lists (the fork).</summary>
-    Ipc,
-
-    /// <summary>In its loaded code (<see cref="GatherBuddyDirect"/>).</summary>
-    Direct,
-
-    /// <summary>Neither: each run's list is imported by you.</summary>
-    ByHand,
-}
-
 public sealed class GatherBuddy
 {
     public const string InternalName = "GatherBuddyReborn";
@@ -99,10 +99,13 @@ public sealed class GatherBuddy
     private bool ByIpc => IpcLists != null;
 
     /// <summary>Its auto-gather lists (name → enabled), over IPC or directly; null when neither works (the list goes by hand).</summary>
-    public Dictionary<string, bool>? Lists => IpcLists ?? (Installed ? directGuard.Call<Dictionary<string, bool>?>("its lists", direct.Lists, null) : null);
+    public Dictionary<string, bool>? Lists => IpcLists ?? DirectLists;
+
+    /// <summary>Its lists reached directly, or null.</summary>
+    private Dictionary<string, bool>? DirectLists => Installed ? directGuard.Call<Dictionary<string, bool>?>("its lists", direct.Lists, null) : null;
 
     /// <summary>How its lists are reached: over IPC, directly, or not at all (by hand).</summary>
-    public ListsWay ListsWay => ByIpc ? ListsWay.Ipc : Lists != null ? ListsWay.Direct : ListsWay.ByHand;
+    public ListsWay ListsWay => ByIpc ? ListsWay.Ipc : DirectLists != null ? ListsWay.Direct : ListsWay.ByHand;
 
     /// <summary>Makes (or replaces the items of) a list, off: item → how many to own. How many items it took (-1: it couldn't be asked).</summary>
     public int SetList(string name, Dictionary<uint, uint> items, string description) => ByIpc
