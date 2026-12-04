@@ -435,6 +435,13 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.8 (2026-12-04)
+
+Runs can be deleted from the plugin: a trash icon on each run sent from the site, and Delete on a run
+that ended (Home and Run's Now). Each asks first and deletes the run on your site too
+(`ml_plugin_delete_run`); a run still in hand is stopped first. The confirm card no longer shakes: it
+sits on whole pixels.
+
 ### 0.1.7 (2026-12-04)
 
 A helper plugin that is turned off is no longer called "not installed": the Helpers tab says "turned off"
