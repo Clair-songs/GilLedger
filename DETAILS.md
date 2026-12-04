@@ -463,6 +463,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.17 (2026-12-04)
+
+GatherBuddy Reborn's auto-gather lists are made directly in its loaded code when its IPC has none
+(`Core/GatherBuddyDirect.cs`; see "Gathering"), so a gathering step no longer waits for you to import the list.
+The list by hand stays for a version whose code moved; the Helpers tab says which way it goes.
+
 ### 0.1.16 (2026-12-04)
 
 A craft step waits until you're no longer gathering (`InGame.Gathering`), closing a node's window left open

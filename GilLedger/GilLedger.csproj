@@ -6,7 +6,7 @@
     from GilLedger.json and, in Release, zips the plugin to bin\x64\Release\GilLedger\latest.zip.
   -->
   <PropertyGroup>
-    <Version>0.1.16.0</Version>
+    <Version>0.1.17.0</Version>
     <AssemblyName>GilLedger</AssemblyName>
     <RootNamespace>GilLedger</RootNamespace>
     <Description>Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.</Description>

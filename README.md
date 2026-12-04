@@ -42,7 +42,7 @@ don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.12): a Setup steps button while the plugin isn't linked, gathering that takes the timed node
+Since then (0.1.1 to 0.1.17): GatherBuddy Reborn lists made for each run, a Setup steps button while the plugin isn't linked, gathering that takes the timed node
 opening soonest first, helpers that are turned off told apart from missing ones, deleting runs from the plugin, a
 History tab with Run again, crafting in the job's best gear set, buying at any price, clearer wording, and bug fixes. Each version's notes are at the end of
 [DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to date from the original's.
