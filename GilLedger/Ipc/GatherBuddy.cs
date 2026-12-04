@@ -26,13 +26,32 @@ namespace GilLedger.Ipc;
 /// (<c>AutoGather.Gather.cs</c>: it gathers while <c>GetTotalCount() &lt; Quantity</c>), the same as a run
 /// line's <c>need</c>.</para>
 /// Which one is installed is found by asking <c>GetAutoGatherLists</c>: answered, the lists are used;
-/// not, the fallback (DETAILS.md, "Gathering").
+/// not, the same is done directly in its loaded code (<see cref="GatherBuddyDirect"/>); and when that fails too
+/// (another version), the list by hand (DETAILS.md, "Gathering").
 /// </remarks>
+/// <summary>How GatherBuddy Reborn's auto-gather lists are reached.</summary>
+public enum ListsWay
+{
+    /// <summary>Its IPC has lists (the fork).</summary>
+    Ipc,
+
+    /// <summary>In its loaded code (<see cref="GatherBuddyDirect"/>).</summary>
+    Direct,
+
+    /// <summary>Neither: each run's list is imported by you.</summary>
+    ByHand,
+}
+
 public sealed class GatherBuddy
 {
     public const string InternalName = "GatherBuddyReborn";
 
     private readonly IpcGuard guard = Plugins.Guard(HelperNames.GatherBuddy);
+
+    /// <summary>Its lists reached directly; a failure there is logged as a warning (the run falls back to the list by hand).</summary>
+    private readonly GatherBuddyDirect direct = new();
+
+    private readonly IpcGuard directGuard = new($"{HelperNames.GatherBuddy} (lists, directly)", (ex, what) => Services.Log.Warning(ex, what));
     private readonly ICallGateSubscriber<bool> isEnabled;
     private readonly ICallGateSubscriber<string> statusText;
     private readonly ICallGateSubscriber<bool, object> setEnabled;
@@ -55,7 +74,7 @@ public sealed class GatherBuddy
         deleteList = pi.GetIpcSubscriber<string, bool>("GatherBuddyReborn.DeleteAutoGatherList");
     }
 
-    public static string Calls => "SetAutoGatherEnabled · IsAutoGatherEnabled · IsAutoGatherWaiting · GetAutoGatherStatusText; lists: GetAutoGatherLists · SetAutoGatherList · SetAutoGatherListEnabled · DeleteAutoGatherList";
+    public static string Calls => "SetAutoGatherEnabled · IsAutoGatherEnabled · IsAutoGatherWaiting · GetAutoGatherStatusText; lists: GetAutoGatherLists · SetAutoGatherList · SetAutoGatherListEnabled · DeleteAutoGatherList, else its AutoGatherListsManager directly";
 
     public bool Installed => Plugins.Loaded(InternalName);
 
@@ -74,25 +93,35 @@ public sealed class GatherBuddy
     /// <summary>What auto-gather says it's doing ("Gathering...", "Teleporting..."), or null.</summary>
     public string? Status => guard.Call<string?>("GetAutoGatherStatusText", () => statusText.InvokeFunc(), null);
 
-    /// <summary>Its auto-gather lists (name → enabled), or null when its IPC has no lists (upstream, so far).</summary>
-    public Dictionary<string, bool>? Lists => guard.Call<Dictionary<string, bool>?>("GetAutoGatherLists", () => getLists.InvokeFunc(), null);
+    /// <summary>Its lists over IPC (name → enabled), or null when its IPC has none (upstream, so far).</summary>
+    private Dictionary<string, bool>? IpcLists => guard.Call<Dictionary<string, bool>?>("GetAutoGatherLists", () => getLists.InvokeFunc(), null);
 
-    /// <summary>Its IPC takes lists.</summary>
-    public bool HasLists => Lists != null;
+    private bool ByIpc => IpcLists != null;
 
-    /// <summary>Makes (or replaces the items of) a list: item → how many to own. How many items it took (-1: it couldn't be asked).</summary>
-    public int SetList(string name, Dictionary<uint, uint> items, string description) =>
-        guard.Call("SetAutoGatherList", () => setList.InvokeFunc(name, items, description), -1);
+    /// <summary>Its auto-gather lists (name → enabled), over IPC or directly; null when neither works (the list goes by hand).</summary>
+    public Dictionary<string, bool>? Lists => IpcLists ?? (Installed ? directGuard.Call<Dictionary<string, bool>?>("its lists", direct.Lists, null) : null);
+
+    /// <summary>How its lists are reached: over IPC, directly, or not at all (by hand).</summary>
+    public ListsWay ListsWay => ByIpc ? ListsWay.Ipc : Lists != null ? ListsWay.Direct : ListsWay.ByHand;
+
+    /// <summary>Makes (or replaces the items of) a list, off: item → how many to own. How many items it took (-1: it couldn't be asked).</summary>
+    public int SetList(string name, Dictionary<uint, uint> items, string description) => ByIpc
+        ? guard.Call("SetAutoGatherList", () => setList.InvokeFunc(name, items, description), -1)
+        : directGuard.Call("making a list", () => direct.SetList(name, items, description), -1);
 
     /// <summary>Whether the list now has that state (false: not found, refused by its checks, or not asked).</summary>
-    public bool SetListEnabled(string name, bool enabled) =>
-        guard.Call("SetAutoGatherListEnabled", () => setListEnabled.InvokeFunc(name, enabled), false);
+    public bool SetListEnabled(string name, bool enabled) => ByIpc
+        ? guard.Call("SetAutoGatherListEnabled", () => setListEnabled.InvokeFunc(name, enabled), false)
+        : directGuard.Call("turning a list on or off", () => direct.SetListEnabled(name, enabled), false);
 
-    public bool DeleteList(string name) => guard.Call("DeleteAutoGatherList", () => deleteList.InvokeFunc(name), false);
+    public bool DeleteList(string name) => ByIpc
+        ? guard.Call("DeleteAutoGatherList", () => deleteList.InvokeFunc(name), false)
+        : directGuard.Call("deleting a list", () => direct.DeleteList(name), false);
 
     public (int Answered, int Asked) Probe()
     {
         guard.Reset();
+        directGuard.Reset();
         var answered = 0;
         if (Enabled != null) answered++;
         if (Waiting != null) answered++;

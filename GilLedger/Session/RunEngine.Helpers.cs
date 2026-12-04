@@ -15,7 +15,7 @@ public sealed partial class RunEngine
 
     private bool gatherStarted;
 
-    /// <summary>Waiting for you to put the list into GatherBuddy Reborn by hand (its IPC has no lists).</summary>
+    /// <summary>Waiting for you to put the list into GatherBuddy Reborn by hand (its lists couldn't be reached).</summary>
     private bool gatherHeld;
 
     /// <summary>The list made in GatherBuddy Reborn for this run, and the lists of yours it turned off meanwhile.</summary>
@@ -88,15 +88,16 @@ public sealed partial class RunEngine
             // (-1: it didn't take the call after all: the way by hand, below.)
         }
 
-        // No lists over its IPC (upstream, so far): the list is handed to you to import, then auto-gather is turned on.
+        // Its lists couldn't be reached (no list IPC, and directly failed: another version): the list is handed to you
+        // to import, then auto-gather is turned on.
         CopyText = GatherList.Teamcraft(lines.Select(l => (InGame.ItemName(l.Item), l.Need)));
         gatherHeld = true;
         Status = RunStatus.Waiting;
         HeldForYou = true;
-        Message = "GatherBuddy Reborn can't take a list from another plugin yet. Copy this list, and in GatherBuddy Reborn's Auto-Gather tab "
+        Message = "GatherBuddy Reborn couldn't be given the list (this version of it is new to Gil Ledger). Copy this list, and in GatherBuddy Reborn's Auto-Gather tab "
                   + "make a new list, press \"Import from TeamCraft\", and leave only that list on. Then press Continue, and auto-gather is turned on for you.";
         Doing = $"Waiting for you · {HelperNames.GatherBuddy}";
-        Say(HelperNames.Ledger, "GatherBuddy Reborn has no list IPC: the list is ready to copy and import by hand.");
+        Say(HelperNames.Ledger, "GatherBuddy Reborn's lists couldn't be reached (see /xllog): the list is ready to copy and import by hand.");
         Touch(true);
     }
 

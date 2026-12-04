@@ -377,12 +377,13 @@ public sealed class LedgerSession : IDisposable
         var g = engine.GatherBuddy;
         var gState = g.State;
         var gFound = gState == HelperState.Running;
-        var lists = gFound && g.HasLists;
+        var lists = gFound ? g.ListsWay : ListsWay.ByHand;
         list.Add(Make(HelperNames.GatherBuddy, GatherBuddy.InternalName, true, gState, g.PluginVersion, gFound ? g.Probe() : (0, 1),
             "Gathers each run's materials with auto-gather, timed nodes and all; the plugin watches your bags.",
             !gFound ? null
-            : lists ? "Its IPC takes lists: each run gets its own auto-gather list (your own lists are turned off meanwhile, and back on after)."
-            : "Lists over IPC aren't in GatherBuddy Reborn yet: for each gathering step you import the run's list (Import from TeamCraft), then the plugin turns auto-gather on and watches your bags.",
+            : lists == ListsWay.Ipc ? "Its IPC takes lists: each run gets its own auto-gather list (your own lists are turned off meanwhile, and back on after)."
+            : lists == ListsWay.Direct ? "Its IPC has no lists, so the plugin makes each run's auto-gather list in GatherBuddy Reborn directly (your own lists are turned off meanwhile, and back on after). Should an update of it change that, the run asks you to import the list instead."
+            : "Its lists couldn't be reached (its IPC has none, and directly didn't work: see /xllog): for each gathering step you import the run's list (Import from TeamCraft), then the plugin turns auto-gather on and watches your bags.",
             "https://github.com/FFXIV-CombatReborn/GatherBuddyReborn", GatherBuddy.Calls));
 
         var n = engine.Nav;

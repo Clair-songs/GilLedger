@@ -140,8 +140,15 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   turns the run's on (`SetAutoGatherListEnabled`; GatherBuddy's own perception and bait checks may
   refuse, and the run pauses saying so), then auto-gather on (`SetAutoGatherEnabled(true)`). When the
   run ends the list is deleted and your lists are turned back on.
-- **Without** (upstream GatherBuddy Reborn today, IpcVersion 2: auto-gather on/off and its status, no
-  lists): the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
+- **Directly** (upstream GatherBuddy Reborn today, IpcVersion 2: auto-gather on/off and its status, no
+  lists; its maintainers turned list IPC down in pull request 638 and mean to add their own): the same is
+  done in its loaded code (`Core/GatherBuddyDirect.cs`), through the methods its Auto-Gather tab's buttons
+  use, so its saving and its perception and bait checks run as they do for you: `GatherBuddy.AutoGather`
+  (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
+  items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
+  leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026).
+- **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
+  the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
   leave only it on, and press Continue; the plugin turns auto-gather on. The Helpers tab says which way
   it's going. (Its `/gather` commands only mark a node and teleport; they don't gather a count, so
@@ -245,6 +252,7 @@ The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 | --- | --- | --- |
 | Artisan (`Artisan`) | `Artisan.CraftItem` (ushort recipe, int amount), `Artisan.IsBusy` → bool, `Artisan.IsListRunning` → bool, `Artisan.GetEnduranceStatus` → bool, `Artisan.SetEnduranceStatus` (bool), `Artisan.GetStopRequest` → bool | `Artisan/IPC/IPC.cs`, `IPC.Init`, lines 41–52 (commit a6118e6). `SetStopRequest` (line 49) exists and isn't used (above). |
 | GatherBuddy Reborn (`GatherBuddyReborn`) | `GatherBuddyReborn.Version` → int, `.IsAutoGatherEnabled` → bool, `.SetAutoGatherEnabled` (bool), `.IsAutoGatherWaiting` → bool, `.GetAutoGatherStatusText` → string | `GatherBuddy/Plugin/GatherBuddyIpc.cs` (published by its EzIPC, `Plugin/EzIpc.cs`, prefix its InternalName; upstream main, commit a204f2f) |
+| … lists directly (no IPC) | its `GatherBuddy.AutoGather` → `_plugin` → `AutoGatherListsManager` (`Lists`, `AddList`, `ToggleList`, `DeleteList`), `AutoGatherList` (`Name`, `Description`, `Enabled`, `Add`), `GatherBuddy.GameData` (`Gatherables`, `Fishes`) | `GatherBuddy/GatherBuddy.cs`, `AutoGather/AutoGather.cs`, `AutoGather/Lists/AutoGatherListsManager*.cs`, `AutoGather/Lists/AutoGatherList.cs`, `GatherBuddy.GameData/GameData.cs` (upstream main, commit 24f24fd = 7.5.8.9), and the names checked in its built DLL |
 | … with list IPC | `.GetAutoGatherLists` → Dictionary&lt;string, bool&gt;, `.SetAutoGatherList` (string, Dictionary&lt;uint, uint&gt;, string?) → int, `.SetAutoGatherListEnabled` (string, bool) → bool, `.DeleteAutoGatherList` (string) → bool | the same file on HenryBaylis/GatherBuddyReborn `feature/autogather-list-ipc` (commit 240b220), and `AutoGather/Lists/AutoGatherListsManager.External.cs`. (Upstream's EzIPC publishes functions of at most one argument; the fork's, up to four, which these need.) |
 | vnavmesh (`vnavmesh`) | `vnavmesh.Nav.IsReady`, `.SimpleMove.PathfindAndMoveTo` (Vector3, bool) → bool, `.SimpleMove.PathfindAndMoveCloseTo` (Vector3, bool, float range) → bool (an older vnavmesh without it: walked to the spot), `.SimpleMove.PathfindInProgress`, `.Query.Mesh.NearestPointReachable` (Vector3, float, float) → Vector3?, `.Path.IsRunning`, `.Path.Stop`, `.Nav.PathfindCancelAll` (only while a path is being worked out: it reloads the mesh) | `vnavmesh/IPCProvider.cs`, lines 17, 25, 37, 42–43, 53–55 (commit 6fc8072; master, November 2026) |
 | Lifestream (`Lifestream`) | `Lifestream.Teleport` (uint, byte) → bool, `.ChangeWorld` (string) → bool, `.CanVisitSameDC` (string) → bool, `.GoToHousingAddress` (AddressBookEntryTuple), `.IsBusy` → bool, `.Abort`, `.ExecuteCommand` (string; the "/li" fallback, only when the call itself isn't there: an answer of false is a no) | `Lifestream/IPC/IPCProvider.cs`, lines 35, 59, 65, 71, 78, 102, 139, 241 (commit b363201); the tuple in `Lifestream/Data/AddressBookEntry.cs` |

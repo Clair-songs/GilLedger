@@ -21,8 +21,9 @@ with a small run and a low gil limit, and stay at the keyboard.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
    That page has these steps too.
 
-Some versions of GatherBuddy Reborn (7.5.8.9 among them) can't be given a list by another plugin. A gathering step
-then waits for you to paste the list in its Auto-Gather tab (Import from TeamCraft); the run window copies it for you.
+GatherBuddy Reborn has no way yet for another plugin to give it a list, so Gil Ledger makes each run's auto-gather list
+in it directly (checked with 7.5.8.9). Should a later version change that, a gathering step waits for you to paste the
+list in its Auto-Gather tab (Import from TeamCraft) instead; the run window copies it for you.
 
 ## What it tells the site
 
