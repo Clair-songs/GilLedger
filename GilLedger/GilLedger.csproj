@@ -15,6 +15,11 @@
     <IsPackable>false</IsPackable>
     <!-- Lets the project build (for checking) on Linux and macOS too; it only runs in the game on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!--
+      Always bin\x64\<Configuration>, the dev plugin's path: building the solution (platform x64) put it there,
+      building this project alone put it in bin\<Configuration>, which the game never loaded.
+    -->
+    <OutputPath>bin\x64\$(Configuration)\</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>
