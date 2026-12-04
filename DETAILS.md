@@ -452,6 +452,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.15 (2026-12-04)
+
+At any price a market line still never buys over 3 times its `maxPrice` for one (`MarketRule.AnyPriceTop`,
+`AnyPriceTimes`), so a joke listing is left alone; the HUD, Helpers, the "Not bought" message and the
+description say so.
+
 ### 0.1.14 (2026-12-04)
 
 Home's notice is red only for a problem (`NoticeIsProblem`), not for "Making … again" or a run sent to
