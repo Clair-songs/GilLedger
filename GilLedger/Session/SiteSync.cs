@@ -28,6 +28,8 @@ namespace GilLedger.Session;
 /// as the plugin unloads) is queued until the site takes it, so starting another never loses it.</item>
 /// <item><c>ml_plugin_sales</c> and <c>ml_plugin_listings</c>: a retainer's sales and listings, read while
 /// their windows are open, each sent once.</item>
+/// <item><c>ml_plugin_history</c>: the runs that ended (the History tab), while it's open: at once, then
+/// every minute, and soon after a run ends.</item>
 /// <item><c>ml_plugin_delete_run</c>: a run deleted from Home (<see cref="Delete"/>): one waiting, or the one
 /// that ended here.</item>
 /// </list>
@@ -54,6 +56,31 @@ public sealed class SiteSync : IDisposable
     private readonly Pace update = new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(15));
     private readonly Pace salesPace = new(TimeSpan.FromSeconds(20));
     private readonly Pace listingsPace = new(TimeSpan.FromSeconds(8));
+    private readonly Pace historyPace = new(TimeSpan.FromSeconds(10));
+
+    /// <summary>The runs that ended, newest first, as the site last said (empty until asked).</summary>
+    public IReadOnlyList<PastRun> History { get; private set; } = Array.Empty<PastRun>();
+
+    /// <summary>When the history came, or null while it hasn't.</summary>
+    public DateTime? HistoryAt { get; private set; }
+
+    /// <summary>Why the last ask for the history didn't go, or null.</summary>
+    public string? HistoryProblem { get; private set; }
+
+    /// <summary>When the History tab was last drawn: the history is asked for only while it's looked at.</summary>
+    private DateTime historyWatchedAt = DateTime.MinValue;
+
+    /// <summary>The History tab is open (each frame).</summary>
+    public void WatchHistory()
+    {
+        var now = DateTime.UtcNow;
+        // Opened again after a while: asked anew.
+        if (now - historyWatchedAt > TimeSpan.FromSeconds(30)) historyPace.Changed();
+        historyWatchedAt = now;
+    }
+
+    /// <summary>Asked again now (Refresh), or soon after something changed it (a run ended, one deleted).</summary>
+    public void HistoryChanged() => historyPace.Changed();
 
     /// <summary>How long a kind of call waits after the site says "too often".</summary>
     private static readonly TimeSpan RateWait = TimeSpan.FromMinutes(2);
@@ -153,6 +180,10 @@ public sealed class SiteSync : IDisposable
         offRetryAt = null;
         updatesRefused = null;
         Waiting = Array.Empty<(Guid, string, DateTime, RunFile)>();
+        History = Array.Empty<PastRun>();
+        HistoryAt = null;
+        HistoryProblem = null;
+        historyPace.Reset();
         Link = site.Linked ? new LinkState.Linking() : (LinkState)new LinkState.Unlinked();
         if (site.Linked)
         {
@@ -218,6 +249,26 @@ public sealed class SiteSync : IDisposable
         else if (held != null && update.Due(now)) SendUpdate(held);
         if (Character is { } who && salesWaiting.Count > 0 && salesPace.Due(now)) SendSales(who.Key);
         if (Character is { } me && listingsWaiting.Count > 0 && listingsPace.Due(now)) SendListings(me.Key);
+        var watching = now - historyWatchedAt < TimeSpan.FromSeconds(2);
+        historyPace.Every = watching ? TimeSpan.FromMinutes(1) : null;
+        if (watching && historyPace.Due(now)) AskHistory();
+    }
+
+    private void AskHistory()
+    {
+        Call("ml_plugin_history", new JsonObject { ["p_limit"] = 30 }, historyPace, r =>
+        {
+            if (!r.Ok)
+            {
+                HistoryProblem = r.Why ?? "The site didn't answer.";
+                Version++;
+                return;
+            }
+            History = PastRun.List(Body(r));
+            HistoryAt = DateTime.UtcNow;
+            HistoryProblem = null;
+            Version++;
+        });
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -558,6 +609,8 @@ public sealed class SiteSync : IDisposable
             // The next last word, or the run in hand's progress this call went before.
             if (finals.Count > 0 || engine.Active) update.Changed();
             if (r.Ok || r.Hint == "run") FinalTaken?.Invoke(f.Id, f.Status);
+            // A run ended: the history has one more.
+            if (r.Ok) historyPace.Changed();
         });
     }
 
@@ -681,6 +734,7 @@ public sealed class SiteSync : IDisposable
                     deleted.Add(id);
                     finals.RemoveAll(f => f.Id == id);
                     Waiting = Waiting.Where(w => w.Id != id).ToList();
+                    History = History.Where(h => h.Id != id).ToList();
                     Version++;
                     inbox.Changed();
                 }

@@ -387,6 +387,29 @@ public class HelperTests
     }
 
     [Fact]
+    public void TheHistoryIsReadFromTheSite()
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse("""
+            { "runs": [
+              { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Spinning wheel", "status": "stopped", "steps": 3, "steps_done": 1,
+                "spent": 2000, "max_gil": 3307, "started_at": "2026-12-04T11:01:46.000Z", "ended_at": "2026-12-04T11:13:46.123456+00:00",
+                "message": "Stopped by you.", "character": "Y'shtola" },
+              { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "", "status": "done", "steps": 1, "spent": null, "max_gil": null },
+              { "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "name": "Still going", "status": "running" },
+              { "id": "not an id", "status": "done" }
+            ] }
+            """);
+        var runs = PastRun.List(body);
+        Assert.Equal(2, runs.Count);
+        Assert.Equal(RunStatus.Stopped, runs[0].Status);
+        Assert.Equal((1, 3, 2000L, 3307L), (runs[0].StepsDone, runs[0].Steps, runs[0].Spent, runs[0].MaxGil));
+        Assert.Equal(TimeSpan.FromMinutes(12), TimeSpan.FromSeconds(Math.Round(runs[0].Took!.Value.TotalSeconds)));
+        Assert.Equal("Y'shtola", runs[0].Character);
+        Assert.Equal(("A run", 0L, (TimeSpan?)null), (runs[1].Name, runs[1].Spent, runs[1].Took));
+        Assert.Empty(PastRun.List(null));
+    }
+
+    [Fact]
     public void TheGearSetWithTheHighestItemLevelIsWorn()
     {
         Assert.Null(GearChoice.Best(Array.Empty<GearSet>()));

@@ -118,6 +118,21 @@ public sealed class LedgerSession : IDisposable
 
     public IReadOnlyList<HelperStatus> Helpers { get; private set; } = Array.Empty<HelperStatus>();
 
+    /// <summary>The runs that ended, newest first, from the site (asked for while the History tab is open).</summary>
+    public IReadOnlyList<PastRun> History => sync.History;
+
+    /// <summary>When the history came from the site, or null while it hasn't.</summary>
+    public DateTime? HistoryAt => sync.HistoryAt;
+
+    /// <summary>Why the history couldn't be had, or null.</summary>
+    public string? HistoryProblem => sync.HistoryProblem;
+
+    /// <summary>The History tab is being drawn (each frame): the history is kept fresh meanwhile.</summary>
+    public void WatchHistory() => sync.WatchHistory();
+
+    /// <summary>The history asked for again now.</summary>
+    public void RefreshHistory() => sync.HistoryChanged();
+
     public CharacterSnapshot? Character => sync.Character;
 
     /// <summary>
@@ -257,7 +272,7 @@ public sealed class LedgerSession : IDisposable
             Notify("Another run is being deleted. Wait a moment.");
             return;
         }
-        var name = ended?.Name ?? sync.Waiting.FirstOrDefault(w => w.Id == runId).Name ?? "The run";
+        var name = ended?.Name ?? sync.Waiting.FirstOrDefault(w => w.Id == runId).Name ?? sync.History.FirstOrDefault(h => h.Id == runId)?.Name ?? "The run";
         Deleting = runId;
         notice = $"Deleting \"{name}\"…";
         Changed?.Invoke();

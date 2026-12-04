@@ -13,14 +13,15 @@ public enum MainTab
 {
     Home,
     Run,
+    History,
     Helpers,
     Settings,
 }
 
 /// <summary>
-/// The plugin's window, in the look of Koko's plugins and Gil Ledger's blue. Four tabs: Home (the
+/// The plugin's window, in the look of Koko's plugins and Gil Ledger's blue. Five tabs: Home (the
 /// link, the run in hand with its buttons, the runs sent from the site), Run (the steps, the log and
-/// what it's doing now), Helpers (the plugins it drives and how each answers) and Settings (the
+/// what it's doing now), History (the runs that ended, from the site), Helpers (the plugins it drives and how each answers) and Settings (the
 /// account and how a run behaves). Everything it shows is read from <see cref="LedgerSession"/>
 /// each frame; what you press goes back to it after the frame's drawing is done.
 /// </summary>
@@ -106,6 +107,9 @@ public sealed partial class MainWindow : Window, IDisposable
                         case MainTab.Run:
                             DrawRunTab();
                             break;
+                        case MainTab.History:
+                            DrawHistoryTab();
+                            break;
                         case MainTab.Helpers:
                             DrawHelpersTab();
                             break;
@@ -158,7 +162,7 @@ public sealed partial class MainWindow : Window, IDisposable
     // ---------------------------------------------------------------------------------------------
     // The header: the coins, the name, the link on the right, the tabs under them.
 
-    private readonly TabSpec[] tabs = { new("Home"), new("Run"), new("Helpers"), new("Settings") };
+    private readonly TabSpec[] tabs = { new("Home"), new("Run"), new("History"), new("Helpers"), new("Settings") };
     private int tabsInbox = -1;
     private int tabsRunStep = -2;
     private int tabsHelpers = -1;
@@ -187,7 +191,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (missing != tabsHelpers)
         {
             tabsHelpers = missing;
-            tabs[2] = new TabSpec("Helpers", missing > 0 ? $"{missing} missing" : null);
+            tabs[(int)MainTab.Helpers] = new TabSpec("Helpers", missing > 0 ? $"{missing} missing" : null);
         }
     }
 

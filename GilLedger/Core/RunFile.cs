@@ -480,6 +480,35 @@ public sealed record ActiveRun(Guid Id, RunStatus? Status, string? Command, RunF
     public string? TakenKey { get; init; }
 }
 
+/// <summary>
+/// A run that ended, as the site keeps it (<c>ml_plugin_history</c>'s <c>runs</c>: <c>id</c>, <c>name</c>,
+/// <c>status</c>, <c>steps</c>, <c>steps_done</c>, <c>spent</c>, <c>max_gil</c>, <c>started_at</c>,
+/// <c>ended_at</c>, <c>message</c>, <c>character</c>): the History tab's rows.
+/// </summary>
+public sealed record PastRun(Guid Id, string Name, RunStatus Status, int Steps, int StepsDone, long Spent, long MaxGil,
+    DateTime? StartedAt, DateTime? EndedAt, string? Message, string? Character)
+{
+    /// <summary>The runs in the site's answer, in its order (newest first); one that can't be read, or isn't finished, is left out.</summary>
+    public static List<PastRun> List(JsonNode? body)
+    {
+        var list = new List<PastRun>();
+        if (body is not JsonObject o || o["runs"] is not JsonArray runs) return list;
+        foreach (var n in runs)
+        {
+            if (n is not JsonObject r || !Guid.TryParse(JsonRead.Str(r, "id"), out var id)) continue;
+            if (RunWords.Status(JsonRead.Str(r, "status")) is not { } status || !RunWords.Finished(status)) continue;
+            list.Add(new PastRun(id, JsonRead.Str(r, "name") is { Length: > 0 } name ? name : "A run", status,
+                Math.Max(0, JsonRead.Int(r, "steps") ?? 0), Math.Max(0, JsonRead.Int(r, "steps_done") ?? 0),
+                Math.Max(0, JsonRead.Long(r, "spent") ?? 0), Math.Max(0, JsonRead.Long(r, "max_gil") ?? 0),
+                JsonRead.Time(r, "started_at"), JsonRead.Time(r, "ended_at"), JsonRead.Str(r, "message"), JsonRead.Str(r, "character")));
+        }
+        return list;
+    }
+
+    /// <summary>From its start to its end, when both are known.</summary>
+    public TimeSpan? Took => StartedAt is { } s && EndedAt is { } e && e > s ? e - s : null;
+}
+
 /// <summary>Small readers for the site's JSON: a missing or wrongly typed value is null, never a throw.</summary>
 public static class JsonRead
 {
