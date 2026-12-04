@@ -451,6 +451,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.14 (2026-12-04)
+
+Home's notice is red only for a problem (`NoticeIsProblem`), not for "Making … again" or a run sent to
+Home. Run again lets go when making the run throws (logged), so it can be pressed again. `GatherOrder`
+has its summary back.
+
 ### 0.1.13 (2026-12-04)
 
 A listing your market ceiling stops is said to be stopped by the ceiling (`MarketRule.ByCeiling`), not by
