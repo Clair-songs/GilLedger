@@ -25,6 +25,14 @@ public static class PlayerReader
         return list;
     }
 
+    /// <summary>A job's ClassJob row by its abbreviation ("CRP"), or 0.</summary>
+    public static uint JobId(string? abbreviation)
+    {
+        foreach (var (abbr, row) in JobRows())
+            if (string.Equals(abbr, abbreviation, StringComparison.OrdinalIgnoreCase)) return row.RowId;
+        return 0;
+    }
+
     /// <summary>Each crafting and gathering job's level ("CRP" → 100); a job not unlocked is left out.</summary>
     public static Dictionary<string, int> JobLevels()
     {

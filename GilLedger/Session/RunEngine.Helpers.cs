@@ -252,6 +252,15 @@ public sealed partial class RunEngine
     // Crafting: Artisan's Endurance mode for the syntheses left, watched through your bags.
 
     private bool craftStarted;
+
+    /// <summary>The craft's gear set is settled (put on, or left to Artisan).</summary>
+    private bool gearDone;
+
+    /// <summary>The gear set asked for and since when (the game changes a moment later), or null.</summary>
+    private (GearSet Set, uint Job, DateTime At)? gearAsked;
+
+    /// <summary>How long the game may take to put a gear set on before Artisan is left to choose.</summary>
+    private static readonly TimeSpan GearWait = TimeSpan.FromSeconds(5);
     private bool craftSeenBusy;
     private DateTime craftAskedAt;
     private DateTime craftBegan;
@@ -275,7 +284,48 @@ public sealed partial class RunEngine
         craftSilentSince = null;
         craftDoneAt = null;
         craftBegan = DateTime.UtcNow;
+        gearDone = false;
+        gearAsked = null;
         if (!Artisan.Installed) StepProblem(HelperCheck.StepProblem(HelperNames.Artisan, Artisan.State));
+    }
+
+    /// <summary>
+    /// Puts on the craft job's gear set with the highest item level, and waits for the game to (true once
+    /// settled). A job with no set, or a set the game didn't put on, is left to Artisan, and the log says so.
+    /// </summary>
+    private bool WearBestGear(RunStep step, DateTime now)
+    {
+        if (gearAsked is { } asked)
+        {
+            if (InGame.CurrentGearSet() == asked.Set.Id && InGame.CurrentJob() == asked.Job)
+            {
+                gearAsked = null;
+                gearDone = true;
+                return true;
+            }
+            if (now - asked.At < GearWait) return false;
+            Say(HelperNames.Ledger, $"Gear set {asked.Set.Id + 1} didn't go on (a duty, combat, or a window open?): Artisan picks the {step.Job} set.");
+            gearAsked = null;
+            gearDone = true;
+            return true;
+        }
+        gearDone = true;
+        var job = PlayerReader.JobId(step.Job);
+        var sets = InGame.GearSets(job);
+        if (GearChoice.Best(sets) is not { } best)
+        {
+            if (job != 0) Say(HelperNames.Ledger, $"No saved gear set for {step.Job}: Artisan picks what to wear.");
+            return true;
+        }
+        if (InGame.CurrentGearSet() == best.Id && InGame.CurrentJob() == job) return true;
+        InGame.EquipGearSet(best.Id);
+        Say(HelperNames.Ledger, $"Putting on gear set {best.Id + 1} \"{best.Name}\" (item level {best.ItemLevel}) for {step.Job}"
+            + (sets.Count > 1 ? $": the highest of your {sets.Count} {step.Job} sets." : "."));
+        gearDone = false;
+        gearAsked = (best, job, now);
+        Doing = $"Putting on the {step.Job} gear set · {HelperNames.Ledger}";
+        Touch();
+        return false;
     }
 
     private void TickCraft(RunStep step)
@@ -322,6 +372,8 @@ public sealed partial class RunEngine
                 EndStep();
                 return;
             }
+            // The job's gear set with the highest item level first: Artisan, already on the job, keeps it.
+            if (!gearDone && !WearBestGear(step, now)) return;
             if (!Artisan.Craft((ushort)step.Recipe, crafts))
             {
                 StepProblem("Artisan didn't take the craft (another version?). Check it in Helpers, then Resume.");

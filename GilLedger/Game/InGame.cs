@@ -10,6 +10,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using GilLedger.Automation;
 using Lumina.Excel.Sheets;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
@@ -524,6 +525,42 @@ public static unsafe class InGame
         var p = InfoProxyItemSearch.Instance();
         return p == null ? 0 : p->SearchItemId;
     }
+
+    /// <summary>
+    /// The saved gear sets for a job (its ClassJob row), with their item level as saved; a set missing its
+    /// main hand (the tool) is left out, as the game won't wear it.
+    /// </summary>
+    public static List<GilLedger.Core.GearSet> GearSets(uint classJob)
+    {
+        var list = new List<GilLedger.Core.GearSet>();
+        var m = RaptureGearsetModule.Instance();
+        if (m == null || classJob == 0) return list;
+        for (var i = 0; i < 100; i++)
+        {
+            if (!m->IsValidGearset(i)) continue;
+            var g = m->GetGearset(i);
+            if (g == null || g->ClassJob != classJob || g->Flags.HasFlag(RaptureGearsetModule.GearsetFlag.MainHandMissing)) continue;
+            list.Add(new GilLedger.Core.GearSet(i, g->NameString, g->ItemLevel));
+        }
+        return list;
+    }
+
+    /// <summary>The gear set being worn (its number from 0), or -1.</summary>
+    public static int CurrentGearSet()
+    {
+        var m = RaptureGearsetModule.Instance();
+        return m == null ? -1 : m->CurrentGearsetIndex;
+    }
+
+    /// <summary>Asks the game to put on a gear set (it changes a moment later, or not at all: a duty, combat, a craft).</summary>
+    public static void EquipGearSet(int id)
+    {
+        var m = RaptureGearsetModule.Instance();
+        if (m != null && m->IsValidGearset(id)) m->EquipGearset(id);
+    }
+
+    /// <summary>The job you're on (its ClassJob row), or 0.</summary>
+    public static uint CurrentJob() => Services.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
 
     /// <summary>
     /// Where the item is among the board's search results, by its ID in the game's list of them (every

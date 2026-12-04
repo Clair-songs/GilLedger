@@ -162,8 +162,11 @@ change. (GatherBuddy counts normal quality only; the run counts HQ too, so it ma
 
 ### Crafting (`RunEngine.Helpers.cs`, `Ipc/Artisan.cs`)
 
-Auto-gather off first; Artisan idle first (`IsBusy`, waited for up to 3 minutes). Then
-`Artisan.CraftItem(recipe, syntheses left)`, which selects the recipe and starts its Endurance mode
+Auto-gather off first; Artisan idle first (`IsBusy`, waited for up to 3 minutes). Then the job's saved
+gear set with the highest item level is put on (`GearChoice.Best`, from `RaptureGearsetModule`, a set
+missing its main hand left out; among equals the lowest number), waited for up to 5 s, so Artisan,
+already on the job, keeps it; no set, or one that didn't go on, is left to Artisan and said in the log.
+Then `Artisan.CraftItem(recipe, syntheses left)`, which selects the recipe and starts its Endurance mode
 for that many. Watched through your bags; Artisan going idle for 4 s with the line short ends the step
 as fallen short (above); Artisan busy for 10 minutes without one more made (stuck on a window) pauses
 the run. Pausing or stopping uses `SetEnduranceStatus(false)` (the craft under way

@@ -119,6 +119,23 @@ public static class StepMath
 /// so among them the one whose node opens soonest goes first (a step with an untimed node is open now),
 /// and the others wait their turn: no waiting for one window while another is open. Pure, so it's tested.
 /// </summary>
+/// <summary>A saved gear set: its number (from 0; the game shows it plus 1), its name and its item level as saved.</summary>
+public readonly record struct GearSet(int Id, string Name, int ItemLevel);
+
+/// <summary>Which of a job's gear sets to wear for its crafts. Pure, so it's tested.</summary>
+public static class GearChoice
+{
+    /// <summary>The highest item level; among equals, the lowest number. Null when there's none.</summary>
+    public static GearSet? Best(IEnumerable<GearSet> sets)
+    {
+        GearSet? best = null;
+        foreach (var s in sets)
+            if (best is not { } b || s.ItemLevel > b.ItemLevel || (s.ItemLevel == b.ItemLevel && s.Id < b.Id))
+                best = s;
+        return best;
+    }
+}
+
 public static class GatherOrder
 {
     /// <summary>

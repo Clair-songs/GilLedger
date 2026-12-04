@@ -387,6 +387,16 @@ public class HelperTests
     }
 
     [Fact]
+    public void TheGearSetWithTheHighestItemLevelIsWorn()
+    {
+        Assert.Null(GearChoice.Best(Array.Empty<GearSet>()));
+        var sets = new[] { new GearSet(2, "CRP old", 640), new GearSet(9, "CRP", 710), new GearSet(14, "CRP spare", 690) };
+        Assert.Equal(9, GearChoice.Best(sets)!.Value.Id);
+        // Equal item levels: the lowest number, whatever the order.
+        Assert.Equal(3, GearChoice.Best(new[] { new GearSet(7, "b", 700), new GearSet(3, "a", 700) })!.Value.Id);
+    }
+
+    [Fact]
     public void AHelperTurnedOffIsNotCalledMissing()
     {
         Assert.Equal(HelperState.Missing, HelperCheck.StateOf(false, false, false));
