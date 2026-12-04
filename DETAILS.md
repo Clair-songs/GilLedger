@@ -463,6 +463,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.19 (2026-12-04)
+
+Review fixes: the "Not bought" message at any price says "at or under 3 times the run's price"; `ListsWay` asks
+GatherBuddy Reborn's IPC once (`DirectLists`); `InGame.Gathering`/`Moving` and the `GatherBuddy` class have their
+own doc comments again.
+
 ### 0.1.18 (2026-12-04)
 
 The site moved to https://clair-gilledger.vercel.app (`SiteLink.SiteUrl`): Open the site, the token page and run links
