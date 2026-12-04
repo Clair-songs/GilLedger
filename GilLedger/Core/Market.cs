@@ -41,11 +41,16 @@ public static class MarketRule
     public static long MarketLeft(long maxGil, long spent, long ceiling, long marketSpent) =>
         Math.Max(0, Math.Min(maxGil - spent, ceiling > 0 ? ceiling - marketSpent : long.MaxValue));
 
+    /// <summary>Your market ceiling, not the run's gil, is what leaves <see cref="MarketLeft"/> (always so at any price).</summary>
+    public static bool ByCeiling(long maxGil, long spent, long ceiling, long marketSpent) =>
+        ceiling > 0 && ceiling - marketSpent < maxGil - spent;
+
     /// <summary>Why a listing isn't bought, or null when it may be.</summary>
     /// <param name="stillWanted">How many the line still needs in your bags.</param>
     /// <param name="lineGilLeft">What's left of the line's budget (<see cref="LineBudget"/> less what it spent).</param>
     /// <param name="runGilLeft">What's left of the run's gil and your ceiling (<see cref="MarketLeft"/>).</param>
-    public static string? WhyNot(uint unitPrice, int quantity, uint totalTax, long maxPrice, int stillWanted, long lineGilLeft, long runGilLeft, long gilOnHand, bool hqWanted = false, bool hq = false)
+    /// <param name="byCeiling">Your ceiling is what leaves <paramref name="runGilLeft"/> (<see cref="ByCeiling"/>).</param>
+    public static string? WhyNot(uint unitPrice, int quantity, uint totalTax, long maxPrice, int stillWanted, long lineGilLeft, long runGilLeft, long gilOnHand, bool hqWanted = false, bool hq = false, bool byCeiling = false)
     {
         if (quantity <= 0) return "nothing listed";
         if (stillWanted <= 0) return "enough already";
@@ -53,7 +58,9 @@ public static class MarketRule
         if (unitPrice > maxPrice) return $"{unitPrice:N0} gil each is more than the {maxPrice:N0} the run allows";
         var cost = Cost(unitPrice, quantity, totalTax);
         if (cost > lineGilLeft) return $"{cost:N0} gil for {quantity} is more than the {lineGilLeft:N0} gil left for this line";
-        if (cost > runGilLeft) return $"{cost:N0} gil would go past the gil agreed for the run ({runGilLeft:N0} left)";
+        if (cost > runGilLeft) return byCeiling
+            ? $"{cost:N0} gil would go past your market ceiling in Settings ({runGilLeft:N0} left)"
+            : $"{cost:N0} gil would go past the gil agreed for the run ({runGilLeft:N0} left)";
         if (cost > gilOnHand) return $"{cost:N0} gil is more than you have ({gilOnHand:N0})";
         return null;
     }

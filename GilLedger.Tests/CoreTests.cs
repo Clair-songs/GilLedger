@@ -143,6 +143,7 @@ public class MarketRuleTests
         Assert.Contains("the run allows", MarketRule.WhyNot(1151, 5, 0, 1150, 10, 100_000, 100_000, 100_000));
         Assert.Contains("left for this line", MarketRule.WhyNot(1000, 99, 0, 1150, 10, 20_000, 1_000_000, 1_000_000));
         Assert.Contains("gil agreed", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000));
+        Assert.Contains("market ceiling", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000, byCeiling: true));
         Assert.Contains("more than you have", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 100_000, 4000));
         Assert.Equal("enough already", MarketRule.WhyNot(1000, 5, 0, 1150, 0, 100_000, 100_000, 100_000));
         // HQ only when the line asks for it.
@@ -156,6 +157,10 @@ public class MarketRuleTests
         Assert.Equal(30_000, MarketRule.MarketLeft(52_000, 22_000, 0, 10_000));
         Assert.Equal(5_000, MarketRule.MarketLeft(52_000, 22_000, 15_000, 10_000));
         Assert.Equal(0, MarketRule.MarketLeft(10_000, 22_000, 0, 0));
+        Assert.False(MarketRule.ByCeiling(52_000, 22_000, 0, 10_000));
+        Assert.True(MarketRule.ByCeiling(52_000, 22_000, 15_000, 10_000));
+        Assert.False(MarketRule.ByCeiling(52_000, 22_000, 100_000, 10_000));
+        Assert.True(MarketRule.ByCeiling(long.MaxValue / 4, 22_000, 100_000, 10_000));
         Assert.Null(MarketRule.VendorWhyNot(120, 20, 52_000, 0, 10_000));
         Assert.NotNull(MarketRule.VendorWhyNot(120, 20, 2_000, 0, 10_000));
         Assert.NotNull(MarketRule.VendorWhyNot(120, 20, 52_000, 0, 1_000));

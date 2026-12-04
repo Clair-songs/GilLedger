@@ -434,11 +434,12 @@ public sealed partial class RunEngine
                     gone = false;
                     var gil = InGame.Gil();
                     var runLeft = MarketRule.MarketLeft(GilCap, Spent, config.MarketCeiling, MarketSpent);
+                    var byCeiling = MarketRule.ByCeiling(GilCap, Spent, config.MarketCeiling, MarketSpent);
                     string? firstWhy = null;
                     foreach (var l in listings.OrderBy(l => l.UnitPrice))
                     {
                         if (tried.Contains(l.ListingId)) continue;
-                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, budget - lineSpent.GetValueOrDefault(line), runLeft, gil, line.Hq, l.Hq);
+                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, budget - lineSpent.GetValueOrDefault(line), runLeft, gil, line.Hq, l.Hq, byCeiling);
                         if (why != null)
                         {
                             firstWhy ??= why;
