@@ -455,6 +455,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.16 (2026-12-04)
+
+A craft step waits until you're no longer gathering (`InGame.Gathering`), closing a node's window left open
+(`UiTable.GatheringWindows`): turning auto-gather off mid-node left the character "gathering", the game refused
+the gear change and Artisan's, and Artisan turned itself off after five errors. Paused after 30 s.
+
 ### 0.1.15 (2026-12-04)
 
 At any price a market line still never buys over 3 times its `maxPrice` for one (`MarketRule.AnyPriceTop`,
