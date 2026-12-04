@@ -265,7 +265,7 @@ public sealed partial class RunEngine
                     n = Math.Min(missing, Math.Min(MaxPerPurchase, stack));
                     if (MarketRule.VendorWhyNot(v.Price, n, MaxGil, Spent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
-                    if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slots, {config.KeepFreeSlots} kept free).");
+                    if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free).");
                     var row = InGame.ShopRow(v.ShopId, line.Item);
                     if (row < 0)
                     {
@@ -440,7 +440,7 @@ public sealed partial class RunEngine
                         var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                         if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(l.Hq ? 0 : InGame.NqCount(line.Item), l.Quantity, InGame.StackSize(line.Item)))
                         {
-                            firstWhy ??= $"your bags have {Math.Max(0, room)} free slots past the {config.KeepFreeSlots} kept free";
+                            firstWhy ??= $"your bags have {Math.Max(0, room)} free slot{(Math.Max(0, room) == 1 ? string.Empty : "s")} past the {config.KeepFreeSlots} kept free";
                             continue;
                         }
                         cost = MarketRule.Cost(l.UnitPrice, l.Quantity, l.TotalTax);

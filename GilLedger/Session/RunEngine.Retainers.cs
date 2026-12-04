@@ -174,7 +174,7 @@ public sealed partial class RunEngine
                     }
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), slot.Quantity, stack))
-                        return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slots, {config.KeepFreeSlots} kept free): the stack of {slot.Quantity} needs more.");
+                        return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free): the stack of {slot.Quantity} needs more.");
                     before = InGame.BagCount(line.Item);
                     menuReopened = false;
                     guessByHand = () => InGame.BagCount(line.Item) > before;

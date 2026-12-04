@@ -137,7 +137,7 @@ public sealed partial class RunEngine
         var free = InGame.FreeSlots();
         if (free == 0 || (config.KeepFreeSlots > 0 && free < config.KeepFreeSlots && free < slotsAtStepStart))
         {
-            StepProblem($"Your bags are nearly full ({free} free slots). Make room, then Resume.");
+            StepProblem($"Your bags are nearly full ({free} free slot{(free == 1 ? string.Empty : "s")}). Make room, then Resume.");
             return;
         }
 

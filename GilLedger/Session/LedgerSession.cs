@@ -277,7 +277,7 @@ public sealed class LedgerSession : IDisposable
         var rFound = r.Installed;
         list.Add(Make(HelperNames.AutoRetainer, AutoRetainer.InternalName, false, rFound, r.Version, rFound ? r.Probe() : (0, 1),
             "Held while a run goes, so it doesn't open retainers meanwhile; names your retainers.",
-            "It has no IPC to take things from retainers or give them: the plugin does that at the bell itself.",
+            "It has no IPC to take things from retainers or give things to them: the plugin does that at the bell itself.",
             "https://github.com/PunishXIV/AutoRetainer", AutoRetainer.Calls));
 
         var t = allagan;

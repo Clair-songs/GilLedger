@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         var ceiling = ceilingValue.Get(config.MarketCeiling, static g => g <= 0 ? "Off" : Ui.Gil(g));
         var cd = StepperRow(i++, "##set-ceiling", "Market ceiling", "The most the market may spend in one run, whatever was agreed", ceiling,
             step > 0, step < Ceilings.Length - 1,
-            "Each line of a run has its own most it may pay for one (the site's price plus a little), and a run never spends past the gil you agreed to when you sent it. This is a ceiling of your own on top: no run spends more than this on the market board, all together. Off leaves it to the run.");
+            "Each line of a run has its own top price for one (the site's price plus a little), and a run never spends past the gil you agreed to when you sent it. This is a ceiling of your own on top: no run spends more than this on the market board, all together. Off leaves it to the run.");
         if (cd != 0)
         {
             config.MarketCeiling = Ceilings[Math.Clamp(step + cd, 0, Ceilings.Length - 1)];
@@ -161,7 +161,7 @@ public sealed partial class MainWindow
         var refused = link is LinkState.Refused r ? r.Why : null;
         var why = tokenProblem ?? refused ?? "Not linked yet. Make a token on the site (under The plugin) and paste it here.";
         var pos = SetRow(index, name, why, width, S(36), true,
-            "Linking lets runs come here from the site, and the plugin report its progress. The token is made on the site, shown once, and can be revoked there.",
+            "Linking lets runs come here from the site and lets the plugin report its progress. The token is made on the site, shown once, and can be revoked there.",
             false, Icon.Link, tokenProblem != null || refused != null ? Palette.Loss : null);
         // Narrow, the buttons go under the field.
         var fieldW = MathF.Max(S(160), width - linkW - getW - S(16));

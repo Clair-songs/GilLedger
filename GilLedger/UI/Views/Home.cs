@@ -76,7 +76,7 @@ public sealed partial class MainWindow
                 tab = MainTab.Settings;
             var getW = Kit.ButtonWidth(get, BtnSize.Tiny, Icon.ExternalLink);
             if (Kit.Button("##home-link-get", row.Next(getW, Kit.ButtonHeight(BtnSize.Tiny)), get, Btn.Glass, BtnSize.Tiny, Icon.ExternalLink,
-                    0, false, "Opens the site's page The plugin: what to set up, and where tokens are made"))
+                    0, false, "Opens the site's \"The plugin\" page: what to set up, and where tokens are made"))
                 Dalamud.Utility.Util.OpenLink(Ui.TokensUrl);
             row.End();
         }

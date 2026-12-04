@@ -339,7 +339,7 @@ public sealed partial class MainWindow
             config.PauseOnTell = !config.PauseOnTell;
             config.Save();
         }
-        var slotsWords = keepSlotsWords.Get(config.KeepFreeSlots, static n => n > 0 ? $"Pause under {n} free slots" : "Never pause for bag space");
+        var slotsWords = keepSlotsWords.Get(config.KeepFreeSlots, static n => n > 0 ? $"Pause under {n} free slot{(n == 1 ? string.Empty : "s")}" : "Never pause for bag space");
         if (TickRow("##while-slots", slotsWords, config.KeepFreeSlots > 0, "Change how many in Settings"))
             tab = MainTab.Settings;
         if (TickRow("##while-trust", "Trust the new clicks", config.TrustClicks,
