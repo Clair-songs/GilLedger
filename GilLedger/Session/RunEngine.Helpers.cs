@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GilLedger.Core;
+using GilLedger.Automation;
 using GilLedger.Game;
 
 namespace GilLedger.Session;
@@ -270,6 +271,10 @@ public sealed partial class RunEngine
     private DateTime? craftSilentSince;
 
     private DateTime? craftDoneAt;
+
+    /// <summary>Since when the craft has waited for you to stop gathering, and when the node's window was last closed.</summary>
+    private DateTime? craftGatheringSince;
+    private DateTime craftGatherClosedAt;
     private int craftLastDone;
     private DateTime craftProgressAt;
 
@@ -283,6 +288,7 @@ public sealed partial class RunEngine
         craftIdleSince = null;
         craftSilentSince = null;
         craftDoneAt = null;
+        craftGatheringSince = null;
         craftBegan = DateTime.UtcNow;
         gearDone = false;
         gearAsked = null;
@@ -372,6 +378,31 @@ public sealed partial class RunEngine
                 EndStep();
                 return;
             }
+            // Still at a node (auto-gather is turned off once your bags have enough, maybe with its window open):
+            // the game refuses gear changes and crafts then ("while gathering"), and Artisan turns itself off after
+            // a few refusals. So the node's window is closed first, and the craft waits for it.
+            if (InGame.Gathering)
+            {
+                craftGatheringSince ??= now;
+                if (now - craftGatheringSince.Value > TimeSpan.FromSeconds(30))
+                {
+                    StepProblem("You're still gathering (a node's window is open?): close it, then Resume.");
+                    return;
+                }
+                if (now - craftGatheringSince.Value > TimeSpan.FromSeconds(1) && now - craftGatherClosedAt > TimeSpan.FromSeconds(2))
+                {
+                    craftGatherClosedAt = now;
+                    foreach (var w in UiTable.GatheringWindows) GameUi.Close(w);
+                }
+                var waiting = $"Waiting for gathering to end before crafting · {HelperNames.Ledger}";
+                if (Doing != waiting)
+                {
+                    Doing = waiting;
+                    Touch();
+                }
+                return;
+            }
+            craftGatheringSince = null;
             // The job's gear set with the highest item level first: Artisan, already on the job, keeps it.
             if (!gearDone && !WearBestGear(step, now)) return;
             if (!Artisan.Craft((ushort)step.Recipe, crafts))
@@ -430,6 +461,6 @@ public sealed partial class RunEngine
             return;
         }
         if (craftSeenBusy && now - craftIdleSince.Value > TimeSpan.FromSeconds(4))
-            FailStep($"Artisan stopped with {done} of {of} × {name} made (out of materials, or a craft failed).");
+            FailStep($"Artisan stopped with {done} of {of} × {name} made (out of materials, a craft failed, or Artisan turned itself off after the game refused it: see the chat).");
     }
 }

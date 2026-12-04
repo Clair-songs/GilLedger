@@ -165,7 +165,10 @@ change. (GatherBuddy counts normal quality only; the run counts HQ too, so it ma
 
 ### Crafting (`RunEngine.Helpers.cs`, `Ipc/Artisan.cs`)
 
-Auto-gather off first; Artisan idle first (`IsBusy`, waited for up to 3 minutes). Then the job's saved
+Auto-gather off first; Artisan idle first (`IsBusy`, waited for up to 3 minutes); and no longer
+gathering (`InGame.Gathering`: auto-gather turned off with a node's window open leaves you "gathering",
+when the game refuses gear changes and crafts, and Artisan turns itself off after five refusals), the
+node's window closed for you, the run paused when you're still gathering after 30 s. Then the job's saved
 gear set with the highest item level is put on (`GearChoice.Best`, from `RaptureGearsetModule`, a set
 missing its main hand left out; among equals the lowest number), waited for up to 5 s, so Artisan,
 already on the job, keeps it; no set, or one that didn't go on, is left to Artisan and said in the log.

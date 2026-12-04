@@ -15,6 +15,9 @@ public static class UiTable
     /// <summary>The game's yes/no box. [ECommons]</summary>
     public const string YesNo = "SelectYesno";
 
+    /// <summary>A gathering node's windows (normal, and collectables): while one is open you're "gathering", and the game takes no gear change or craft.</summary>
+    public static readonly string[] GatheringWindows = { "Gathering", "GatheringMasterpiece" };
+
     /// <summary>The bag windows, whichever layout you use; an item menu is opened "from" the open one.</summary>
     public static readonly string[] BagWindows = { "Inventory", "InventoryLarge", "InventoryExpansion" };
 

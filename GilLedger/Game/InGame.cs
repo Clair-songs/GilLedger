@@ -182,6 +182,9 @@ public static unsafe class InGame
     }
 
     /// <summary>Between zones, teleporting, or casting (a teleport's cast).</summary>
+    /// <summary>At a gathering node (its window open, or a gathering action under way): no gear change or craft then.</summary>
+    public static bool Gathering => Services.Condition[ConditionFlag.Gathering] || Services.Condition[ConditionFlag.ExecutingGatheringAction];
+
     public static bool Moving => Services.Condition[ConditionFlag.BetweenAreas] || Services.Condition[ConditionFlag.BetweenAreas51]
                                  || Services.Condition[ConditionFlag.Casting] || Services.Condition[ConditionFlag.Jumping61]
                                  || Services.Condition[ConditionFlag.WaitingToVisitOtherWorld];
