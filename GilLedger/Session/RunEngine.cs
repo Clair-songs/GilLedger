@@ -64,7 +64,9 @@ public sealed partial class RunEngine : IDisposable
         queue.ActionGap = TimeSpan.FromMilliseconds(300);
         queue.Trace += (step, what) =>
         {
-            if (what != "start" && what != "done") Say(HelperNames.Ledger, $"✕ {what}");
+            // Why the steps ended (stopped, a step that failed or timed out), and the step it was on.
+            if (what != "start" && what != "done")
+                Say(HelperNames.Ledger, step.Label == "end" ? what : $"{what} (at: {step.Label})");
         };
         queue.Timed += (step, took) =>
         {

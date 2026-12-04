@@ -526,6 +526,22 @@ public static unsafe class InGame
     }
 
     /// <summary>
+    /// Where the item is among the board's search results, by its ID in the game's list of them (every
+    /// result of the page, in view or not; its index is the row to open), and how many results there are;
+    /// (-1, 0) while none have come.
+    /// </summary>
+    public static (int Row, int Count) SearchResultRow(uint itemId)
+    {
+        var a = AgentItemSearch.Instance();
+        if (a == null || !a->ListingPageLoaded) return (-1, 0);
+        var ids = a->ListingPageItemIds;
+        var count = (int)Math.Min(a->ListingPageItemCount, (uint)ids.Length);
+        for (var i = 0; i < count; i++)
+            if (ids[i] == itemId) return (i, count);
+        return (-1, count);
+    }
+
+    /// <summary>
     /// Where <paramref name="name"/> is among the board's search results, as the search's window holds
     /// them (its text values, in order, that read like the name searched for), or -1. The search's own
     /// words may be among them: when the name is there twice, the first is taken to be the search box.

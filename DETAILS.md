@@ -208,8 +208,11 @@ it, `NearestPointReachable`; a walk not moving for 12 s is asked again), the plu
 **The market**: lines grouped by world (yours, and "any", first); for another world, Lifestream's
 world visit from Limsa's aetheryte, and back to your home world after. Only a world Lifestream says is
 on your data centre (`CanVisitSameDC`) is visited: its `ChangeWorld` would cross data centres too. Limsa's boards, the board
-searched by the item's name (`ItemSearch` [i:9, …, s:name, s:name, …]), its listings opened and
-checked to be that item's, read as the game receives them (Dalamud's market board service,
+searched by the item's name (`ItemSearch` [i:9, …, s:name, s:name, …]), its row found by its ID in
+the game's results (`AgentItemSearch.ListingPageItemIds`; a row is opened by its number, in view or
+not), else by its name in the window, else the first dozen results tried one by one; its listings
+opened and checked to be that item's (when they can't be, you're asked to open them and the log says
+why), read as the game receives them (Dalamud's market board service,
 `Game/BoardListings.cs`), and bought cheapest first while `MarketRule.WhyNot` allows (`Core/Market.cs`,
 tested), each purchase's question checked to name the listing's cost (`BoardQuestionMatches`). A
 listing gone before the question came is passed for the next, three times at most.

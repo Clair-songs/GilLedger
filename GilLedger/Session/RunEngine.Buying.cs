@@ -541,14 +541,20 @@ public sealed partial class RunEngine
     /// <summary>How long a board search's results take to come (the server's, so not a pace).</summary>
     private static readonly TimeSpan BoardResultsWait = TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>The most results tried one by one when the item isn't found among them by its ID or its name.</summary>
+    private const int RowsToTry = 12;
+
     /// <summary>
-    /// Opens an item's listings: the board searched for its name (as typing it does), its row found in
-    /// the results, and opened; what opens is checked to be that item's before anything is bought.
-    /// Whatever doesn't work is left to you (search and open it).
+    /// Searches the board for the item and opens its listings. Its row among the results is found by its ID in
+    /// the game's list of them (any row, in view or not: a row is opened by its number, never by scrolling),
+    /// else by its name in the window; else the results are tried one by one. Whatever opens is checked to be
+    /// the item. When it can't be opened, you're asked to, and the log says why.
     /// </summary>
     private List<Step> SearchSteps(uint itemId, string name)
     {
         var index = -1;
+        var byId = false;
+        var rows = 0;
         var picks = 0;
         var searches = 1;
         var pickedAt = DateTime.MinValue;
@@ -556,11 +562,29 @@ public sealed partial class RunEngine
         DateTime? searchedAt = null;
         bool Opened() => GameUi.IsOpen(ErrandTable.ItemSearchResult)
                          && (InGame.Listings(itemId) != null || (DateTime.UtcNow - BoardListings.AskedAt(itemId)).TotalSeconds > 10);
-        Step YouOpen(string what)
+        Step YouOpen(string what, string why)
         {
             BoardListings.Expect(itemId);
+            Say(HelperNames.Ledger, $"{why}: {what[..1].ToLowerInvariant()}{what[1..]} {name} and open its listings yourself, and the run goes on.");
             return You($"{what} {name} and open its listings", Opened);
         }
+        // The item's row: by its ID in the game's results (how many there are kept too), else by its name.
+        bool FindRow()
+        {
+            var (row, count) = InGame.SearchResultRow(itemId);
+            if (count > 0) rows = count;
+            byId = row >= 0;
+            if (byId)
+            {
+                index = row;
+                return true;
+            }
+            var named = InGame.SearchResultIndex(name);
+            if (named < 0) return false;
+            index = named;
+            return true;
+        }
+        string NotAmong() => rows > 0 ? $"{name} wasn't found among the board's {rows} results" : $"{name} wasn't found among the board's results";
         return new List<Step>
         {
             Step.Act("Close the last item's listings", () =>
@@ -579,7 +603,7 @@ public sealed partial class RunEngine
                     if (name.Length == 0 || GameUi.IsOpen(ErrandTable.ItemSearchResult)
                         || !GameUi.FireValues(ErrandTable.ItemSearch, true, ErrandTable.SearchByWords, null, null, name, name, null, null, null))
                     {
-                        queue.InsertNext(new[] { YouOpen("Search the board for") });
+                        queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
                         return StepOutcome.Done;
                     }
                     searchedAt = DateTime.UtcNow;
@@ -592,10 +616,9 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (Opened() || searchedAt == null) return StepOutcome.Done;
-                    index = InGame.SearchResultIndex(name);
-                    if (index >= 0) return StepOutcome.Done;
+                    if (FindRow()) return StepOutcome.Done;
                     if (DateTime.UtcNow - searchedAt.Value < BoardResultsWait) return StepOutcome.Waiting;
-                    // Searched by its full name, the item is the first result; whose listings open is checked next.
+                    // Neither its ID nor its name among them: the results are tried from the first.
                     index = 0;
                     return StepOutcome.Done;
                 },
@@ -610,7 +633,7 @@ public sealed partial class RunEngine
                     if (index < 0) index = 0;
                     BoardListings.Expect(itemId);
                     if (!GameUi.Fire(ErrandTable.SearchResultPick, UiCallValues.Of(("index", index))))
-                        queue.InsertNext(new[] { YouOpen("Search the board for") });
+                        queue.InsertNext(new[] { YouOpen("Search the board for", "The board's results couldn't be clicked") });
                     pickedAt = DateTime.UtcNow;
                     picks = 1;
                     return StepOutcome.Done;
@@ -630,9 +653,23 @@ public sealed partial class RunEngine
                     if (wrong)
                     {
                         GameUi.Close(ErrandTable.ItemSearchResult);
+                        if (!byId)
+                        {
+                            // Not known by its ID: the next result, up to a dozen (or as many as there are).
+                            if (index + 1 < Math.Min(RowsToTry, rows > 0 ? rows : RowsToTry))
+                            {
+                                index++;
+                                picks = 0;
+                                pickedAt = now + TimeSpan.FromMilliseconds(600);
+                                return StepOutcome.Waiting;
+                            }
+                            queue.InsertNext(new[] { YouOpen("In the board's results, find", NotAmong()) });
+                            return StepOutcome.Done;
+                        }
+                        // Its row by its ID was another item's: the results changed under it, so they're searched again.
                         if (searches >= 3)
                         {
-                            queue.InsertNext(new[] { YouOpen("In the board's results, find") });
+                            queue.InsertNext(new[] { YouOpen("In the board's results, find", $"Another item opened in place of {name}, {searches} times") });
                             return StepOutcome.Done;
                         }
                         redoAt = now + TimeSpan.FromMilliseconds(600);
@@ -644,9 +681,11 @@ public sealed partial class RunEngine
                         searches++;
                         if (!GameUi.FireValues(ErrandTable.ItemSearch, true, ErrandTable.SearchByWords, null, null, name, name, null, null, null))
                         {
-                            queue.InsertNext(new[] { YouOpen("Search the board for") });
+                            queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
                             return StepOutcome.Done;
                         }
+                        // Its row is found again in the new results before the next pick.
+                        index = -1;
                         pickedAt = now + BoardResultsWait;
                         picks = 0;
                         return StepOutcome.Waiting;
@@ -656,6 +695,7 @@ public sealed partial class RunEngine
                     if (now < pickedAt + TimeSpan.FromMilliseconds(picks == 0 ? 0 : 1200)) return StepOutcome.Waiting;
                     if (picks < 3 && GameUi.IsOpen(ErrandTable.ItemSearch))
                     {
+                        if (index < 0 && !FindRow()) index = 0;
                         BoardListings.Expect(itemId);
                         GameUi.Fire(ErrandTable.SearchResultPick, UiCallValues.Of(("index", index)));
                         picks++;
@@ -667,10 +707,10 @@ public sealed partial class RunEngine
                         redoAt = now;
                         return StepOutcome.Waiting;
                     }
-                    queue.InsertNext(new[] { YouOpen("In the board's results, find") });
+                    queue.InsertNext(new[] { YouOpen("In the board's results, find", $"{name}'s listings didn't open") });
                     return StepOutcome.Done;
                 },
-                Timeout = TimeSpan.FromSeconds(30),
+                Timeout = TimeSpan.FromSeconds(60),
                 TimeoutMessage = $"{name}'s listings didn't come.",
             },
         };
