@@ -12,7 +12,8 @@ namespace GilLedger.Session;
 /// Buying (Decorium's plugin's errand buying): at gil shops, the line's price; on the market
 /// board, the cheapest listings at or under the line's <c>maxPrice</c> (<see cref="MarketRule"/>). Never
 /// past the gil agreed for the run (<c>maxGil</c>), your market ceiling or your gil, and never into the
-/// bag slots you keep free. Every purchase question the game asks is checked against what was chosen
+/// bag slots you keep free (a run sent at any price, <see cref="RunFile.AnyPrice"/>, skips the line's price
+/// and the gil agreed). Every purchase question the game asks is checked against what was chosen
 /// (the price, and the item's name at a shop) before it's answered yes; anything else is said no to.
 /// </summary>
 public sealed partial class RunEngine

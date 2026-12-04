@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace GilLedger.Core;
 
 /// <summary>One place things are held: your bags, the crystals, the saddlebags, a retainer, your currencies.</summary>
-/// <param name="Kind">"bags", "crystals", "saddlebag", "retainer" or "currency", as types.ts has it.</param>
+/// <param name="Kind">"bags", "crystals", "saddlebag", "retainer" or "currency", as the site has it.</param>
 public sealed record Place(string Name, string Kind, IReadOnlyDictionary<uint, int> Items);
 
 /// <summary>What a character holds, as the site takes it (<c>ml_plugin_holdings</c>). Pure, so it's tested.</summary>
@@ -99,7 +99,7 @@ public static class Holdings
 /// </summary>
 public static class Currencies
 {
-    /// <summary>The place's kind, as types.ts and <c>ml_plugin_holdings</c> have it.</summary>
+    /// <summary>The place's kind, as <c>ml_plugin_holdings</c> has it.</summary>
     public const string Kind = "currency";
 
     /// <summary>The place's name.</summary>

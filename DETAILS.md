@@ -41,7 +41,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 
 ## A run (`Core/RunFile.cs`)
 
-The run file mirrors types.ts exactly, in camelCase JSON: `format` "market-ledger-run", `version`
+The run file is the site's (`public/app.js` writes it from `public/planner.js`'s plan), in camelCase JSON: `format` "market-ledger-run", `version`
 1, `id` (the site's uuid), `name`, `createdAt`, `character`, `targets`, `maxGil`, `steps`,
 `estimate`, and `anyPrice` (true only when ticked: buy past `maxGil` and each line's price). Each step has an `id` and a `kind`:
 
@@ -114,14 +114,14 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   code fails the run (everything let go of first), rather than trying again every frame. A tell pauses it (Settings → Pause on a tell, on by default; who sent it is never said to the site). Bags: no
   purchase or retrieve that would eat into the slots you keep free (Settings, 5 by default), and
   gathering pauses when your bags come down to them. Before each purchase: your gil, the run's gil
-  left (`maxGil` less everything spent), your market ceiling (Settings, 0: none), the line's own
-  gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes); after it,
+  left (`maxGil` less everything spent; no limit at any price), your market ceiling (Settings, 0: none), the line's own
+  gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price); after it,
   what was really spent (a listing dearer than shown pauses the run). A run paused before a purchase is
   seen to come counts it once its item or its gil shows, and buys nothing more until that's known (10 s at
   most). A purchase is counted at no less
-  than its price even while the game hasn't taken the gil off yet. (The site's `maxGil` is the lines'
-  amounts at `maxPrice` without the board's 5%, so a run buying everything at its very `maxPrice` runs
-  out a little early: the safe side.)
+  than its price even while the game hasn't taken the gil off yet. (The site's `maxGil` includes the board's 5%:
+  a run made by hand agrees its lines' amounts at `maxPrice` with tax, unless you set your own; a
+  planned run agrees its estimate plus 15%.)
 - **The site's commands** (pause, resume, skip, stop), from `ml_plugin_run_update`'s answer (the
   site hands each over once), are obeyed when Settings → Let the site pause and stop is on; when it's
   off, the next progress's `message` says the command was left. A run the site refuses progress for as
@@ -365,14 +365,14 @@ namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it an
   drawn), and Now, the numbers and the switches that matter while it runs. Under 700px wide, the
   right column goes under the left.
 - **History**: the runs that ended, from the site (the last 30, newest first): each one's name, Done,
-  Stopped or Failed, when it ended, its steps done, what it spent of the gil agreed, how long it took
+  Stopped or Failed, when it ended, its steps done, what it spent of the gil agreed (or at any price), how long it took
   and who ran it, and why for one that didn't finish; Run again, Open on your site, and Delete (asked
   first). Run again makes a new run with the same steps, each amount counted from what your bags hold
   now (so log in first), and sends it to Home, where you Start it.
   Refresh asks at once; the tab asks by itself every minute while it's open.
 - **Helpers**: each plugin, needed or optional, what it's asked (and its IPC calls), found with its
   version and whether its IPC answers, its note, Get it when missing; Check again.
-- **Settings**: the account (the token typed in a password field, checked to be `mlp_` and 47
+- **Settings**: the account (the token typed in a password field, checked to be `mlp_` and 43
   letters before it's kept; once linked only `mlp_••••` and its last four are shown; Unlink asks
   first), while running (the steppers keep free slots at 0–60 and the market ceiling to its steps)
   and the HUD.
@@ -387,7 +387,7 @@ new one waits, or for 30 seconds after a run ends (Done, or Stopped / Failed wit
 away), when Settings → Show the HUD allows it; Dalamud hides it, as every plugin window, in
 cutscenes, in gpose and with the game's UI hidden. It holds the step, a strip with a segment per
 step, the step's count and what it's doing, step n / of and the time, Pause or Resume, and the way
-to the main window (Run). On the market it shows the gil spent of what was agreed. Continue when
+to the main window (Run). On the market it shows the gil spent of what was agreed (or "any price"). Continue when
 the run is held for you, Copy the list when there's text to paste. When a run arrives from the site
 it asks "A new run from your site" with Start now and After this run (or Not now when nothing
 is in hand); Start now over a run in hand asks there first ("… is stopped where it is (the site is

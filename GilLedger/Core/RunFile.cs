@@ -7,11 +7,11 @@ using System.Text.Json.Nodes;
 
 namespace GilLedger.Core;
 
-// The run file: what the plugin does, step by step, as the site plans it. It mirrors the site's
-// `src/features/market-ledger/model/types.ts` (RunFile, RunStep, RunLine, RunProgress, RunStatus) in
-// camelCase JSON: change both together.
+// The run file: what the plugin does, step by step, as the site plans it. The site's `public/app.js`
+// writes it (from `public/planner.js`'s plan) and `supabase/schema.sql` checks it, in camelCase JSON:
+// change them together.
 
-/// <summary>Where a run is, as the site and the plugin say it (<c>RunStatus</c> in types.ts).</summary>
+/// <summary>Where a run is, as the site and the plugin say it.</summary>
 public enum RunStatus
 {
     Draft,
@@ -27,7 +27,7 @@ public enum RunStatus
     Failed,
 }
 
-/// <summary>Where one step is (<c>StepState</c> in types.ts).</summary>
+/// <summary>Where one step is.</summary>
 public enum StepState
 {
     Waiting,
@@ -37,7 +37,7 @@ public enum StepState
     Failed,
 }
 
-/// <summary>What the site asks of a run in hand (<c>RunCommand</c> in types.ts).</summary>
+/// <summary>What the site asks of a run in hand.</summary>
 public enum RunCommand
 {
     Pause,
@@ -57,7 +57,7 @@ public enum RunStepKind
     Entrust,
 }
 
-/// <summary>The words the JSON uses for the enums above (lower case, as types.ts has them).</summary>
+/// <summary>The words the JSON uses for the enums above (lower case, as the site has them).</summary>
 public static class RunWords
 {
     public static string Of(RunStatus s) => s.ToString().ToLowerInvariant();
@@ -147,7 +147,7 @@ public sealed record RunEstimate(double SellFor, double Spend, double Tax, doubl
     public static RunEstimate None { get; } = new(0, 0, 0, 0, 0, 0);
 }
 
-/// <summary>A run as the site sends it (<c>RunFile</c> in types.ts).</summary>
+/// <summary>A run as the site sends it.</summary>
 public sealed record RunFile(
     string Id,
     string Name,
@@ -383,7 +383,7 @@ public sealed record ProgressStep(string Id, StepState State, int Done, int Of, 
 public sealed record ProgressLog(DateTime At, string Who, string Text);
 
 /// <summary>
-/// What the plugin says about a run as it goes (<c>RunProgress</c> in types.ts), sent with
+/// What the plugin says about a run as it goes, sent with
 /// <c>ml_plugin_run_update</c>. Times are UTC, written as ISO 8601.
 /// </summary>
 public sealed record RunProgress(
