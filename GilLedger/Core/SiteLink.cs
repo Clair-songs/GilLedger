@@ -21,7 +21,7 @@ public static class SiteLink
     public const string PublishableKey = "sb_publishable_fUXneMRdHwm7d-R1CyKI6g_Umy4GYTs";
 
     /// <summary>The site's address, without a slash at the end.</summary>
-    public const string SiteUrl = "https://gilledgersite-dyr3.vercel.app";
+    public const string SiteUrl = "https://clair-gilledger.vercel.app";
 
     /// <summary>Where a token is made: the site's page The plugin.</summary>
     public const string TokensUrl = SiteUrl + "/#/plugin";

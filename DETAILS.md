@@ -463,6 +463,11 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.18 (2026-12-04)
+
+The site moved to https://clair-gilledger.vercel.app (`SiteLink.SiteUrl`): Open the site, the token page and run links
+go there. The old address sends you on to it, and the link token stays the same.
+
 ### 0.1.17 (2026-12-04)
 
 GatherBuddy Reborn's auto-gather lists are made directly in its loaded code when its IPC has none
