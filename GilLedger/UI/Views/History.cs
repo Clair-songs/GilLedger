@@ -137,7 +137,7 @@ public sealed partial class MainWindow
         var parts = new List<string>();
         if (run.EndedAt is { } ended) parts.Add($"Ended {Ui.When(ended)}");
         if (run.Steps > 0) parts.Add($"{Math.Min(run.StepsDone, run.Steps)} of {Ui.Plural(run.Steps, "step", "steps")}");
-        parts.Add(run.MaxGil > 0 ? $"{Ui.Gil(run.Spent)} of {Ui.Gil(run.MaxGil)} gil" : run.Spent > 0 ? $"{Ui.Gil(run.Spent)} gil" : "no gil spent");
+        parts.Add(run.AnyPrice ? $"{Ui.Gil(run.Spent)} gil at any price" : run.MaxGil > 0 ? $"{Ui.Gil(run.Spent)} of {Ui.Gil(run.MaxGil)} gil" : run.Spent > 0 ? $"{Ui.Gil(run.Spent)} gil" : "no gil spent");
         if (run.Took is { } took) parts.Add(Ui.Minutes((long)took.TotalMinutes));
         if (!string.IsNullOrEmpty(run.Character)) parts.Add(run.Character);
         return historyLines[run.Id] = string.Join(" · ", parts);

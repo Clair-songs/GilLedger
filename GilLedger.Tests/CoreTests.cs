@@ -394,7 +394,7 @@ public class HelperTests
               { "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "name": "Spinning wheel", "status": "stopped", "steps": 3, "steps_done": 1,
                 "spent": 2000, "max_gil": 3307, "started_at": "2026-12-04T11:01:46.000Z", "ended_at": "2026-12-04T11:13:46.123456+00:00",
                 "message": "Stopped by you.", "character": "Y'shtola" },
-              { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "", "status": "done", "steps": 1, "spent": null, "max_gil": null },
+              { "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "name": "", "status": "done", "steps": 1, "spent": null, "max_gil": null, "any_price": true },
               { "id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc", "name": "Still going", "status": "running" },
               { "id": "not an id", "status": "done" }
             ] }
@@ -406,6 +406,7 @@ public class HelperTests
         Assert.Equal(TimeSpan.FromMinutes(12), TimeSpan.FromSeconds(Math.Round(runs[0].Took!.Value.TotalSeconds)));
         Assert.Equal("Y'shtola", runs[0].Character);
         Assert.Equal(("A run", 0L, (TimeSpan?)null), (runs[1].Name, runs[1].Spent, runs[1].Took));
+        Assert.Equal((false, true), (runs[0].AnyPrice, runs[1].AnyPrice));
         Assert.Empty(PastRun.List(null));
     }
 

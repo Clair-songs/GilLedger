@@ -497,6 +497,9 @@ public sealed record ActiveRun(Guid Id, RunStatus? Status, string? Command, RunF
 public sealed record PastRun(Guid Id, string Name, RunStatus Status, int Steps, int StepsDone, long Spent, long MaxGil,
     DateTime? StartedAt, DateTime? EndedAt, string? Message, string? Character)
 {
+    /// <summary>It was sent to buy at any price (<c>any_price</c>): what it spent isn't against <see cref="MaxGil"/>.</summary>
+    public bool AnyPrice { get; init; }
+
     /// <summary>The runs in the site's answer, in its order (newest first); one that can't be read, or isn't finished, is left out.</summary>
     public static List<PastRun> List(JsonNode? body)
     {
@@ -509,7 +512,8 @@ public sealed record PastRun(Guid Id, string Name, RunStatus Status, int Steps, 
             list.Add(new PastRun(id, JsonRead.Str(r, "name") is { Length: > 0 } name ? name : "A run", status,
                 Math.Max(0, JsonRead.Int(r, "steps") ?? 0), Math.Max(0, JsonRead.Int(r, "steps_done") ?? 0),
                 Math.Max(0, JsonRead.Long(r, "spent") ?? 0), Math.Max(0, JsonRead.Long(r, "max_gil") ?? 0),
-                JsonRead.Time(r, "started_at"), JsonRead.Time(r, "ended_at"), JsonRead.Str(r, "message"), JsonRead.Str(r, "character")));
+                JsonRead.Time(r, "started_at"), JsonRead.Time(r, "ended_at"), JsonRead.Str(r, "message"), JsonRead.Str(r, "character"))
+            { AnyPrice = JsonRead.Bool(r, "any_price") });
         }
         return list;
     }
