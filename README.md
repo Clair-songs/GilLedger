@@ -30,7 +30,7 @@ Your character's name and world, job levels, gil, what you hold (bags, crystals,
 them), your retainers' listings and sales, and how a run is going. Anyone with your token can act as your plugin, so
 don't share it.
 
-## What was changed (2026-12-02)
+## What was changed from Market Ledger
 
 - Renamed to Gil Ledger (internal name `GilLedger`), with its own settings, so it can be told apart from Market
   Ledger. Commands: `/gilledger` and `/gledger`.
@@ -41,8 +41,9 @@ don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-[DETAILS.md](DETAILS.md) is the original's reference, unchanged except for a note at the top, so the addresses and page
-names in it are the original's.
+Since then (0.1.1 to 0.1.5): a Setup steps button while the plugin isn't linked, gathering that takes the timed node
+opening soonest first, clearer wording, and bug fixes. Each version's notes are at the end of
+[DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to date from the original's.
 
 ## Building
 

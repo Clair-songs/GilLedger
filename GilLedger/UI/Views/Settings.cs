@@ -37,8 +37,8 @@ public sealed partial class MainWindow
         Kit.BeginPanel("##set-account", 0, 0, 0, Palette.Card, Palette.Line, Palette.RadiusMd);
         DrawAccountRow(0);
         if (ButtonRow(1, "##set-site", "Your Gil Ledger site", "Plan runs and send them here, see your holdings and sales", "Open", Btn.Glass, false, null,
-                Ui.SiteUrl, Icon.ExternalLink))
-            Dalamud.Utility.Util.OpenLink(Ui.SiteUrl);
+                SiteLink.SiteUrl, Icon.ExternalLink))
+            Dalamud.Utility.Util.OpenLink(SiteLink.SiteUrl);
         Kit.EndPanel();
         Kit.Gap(10);
         Lines.Para("Anyone with the token can send runs to this plugin and read what it reports, so keep it to yourself. Revoke it on the site if it gets out.", Palette.Faint, 12, 18);
@@ -178,7 +178,7 @@ public sealed partial class MainWindow
         if (Kit.Button("##set-link", new Vector2(bx, by), linkLabel, Btn.Primary, BtnSize.Md, null, 0, tokenDraft.Trim().Length == 0))
             LinkToken();
         if (Kit.Button("##set-get", new Vector2(bx + linkW + S(8), by), get, Btn.Glass, BtnSize.Md, Icon.ExternalLink))
-            Dalamud.Utility.Util.OpenLink(Ui.TokensUrl);
+            Dalamud.Utility.Util.OpenLink(SiteLink.TokensUrl);
         if (stacked) Kit.Reserve(new Vector2(Kit.Left, pos.Y + S(36)), Kit.Width, S(8) + S(36) + S(13));
     }
 

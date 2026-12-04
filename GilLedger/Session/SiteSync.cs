@@ -76,9 +76,6 @@ public sealed class SiteSync : IDisposable
 
     private readonly record struct Final(Guid Id, string RunId, RunStatus Status, JsonObject? Progress, string? Key);
 
-    /// <summary>The site's newer optional arguments, left out of a function's calls once an older site says it doesn't know them.</summary>
-    private readonly SiteArgs siteArgs = new();
-
     /// <summary>Each waiting run's <c>sent_at</c> as the site wrote it (said back, to the microsecond, when it's taken).</summary>
     private readonly Dictionary<Guid, string> sentAtWords = new();
 
@@ -302,15 +299,12 @@ public sealed class SiteSync : IDisposable
     private void Call(string function, JsonObject args, Pace pace, Action<RpcResult> then)
     {
         var gen = generation;
-        var sent = siteArgs.For(function, args);
-        site.Call(function, sent).ContinueWith(t =>
+        site.Call(function, args).ContinueWith(t =>
         {
             var r = t.Status == TaskStatus.RanToCompletion ? t.Result : new RpcResult(false, null, "The call failed.", Unreachable: true);
             answers.Enqueue(() =>
             {
                 if (gen != generation) return;
-                // An older site, without the newer arguments: they're left out from now on (the call goes again after the backoff).
-                if (siteArgs.Learn(function, sent, r)) Services.Log.Information($"Gil Ledger: the site's {function} is an older one; calling it without the newer arguments.");
                 if (r.Hint == "rate") pace.RateLimited(DateTime.UtcNow, RateWait);
                 else pace.Done(r.Ok, DateTime.UtcNow);
                 if (!r.Ok)
@@ -381,8 +375,7 @@ public sealed class SiteSync : IDisposable
         var args = new JsonObject
         {
             ["p_key"] = c.Key,
-            // The materials only: the currencies' place is sent in p_places, never added here.
-            ["p_items"] = SiteLink.Counts(Holdings.Total(places)),
+            // Each place with its items (the site adds them up itself, leaving the currencies' place out).
             ["p_places"] = Holdings.PlacesJson(places),
         };
         Call("ml_plugin_holdings", args, holdingsPace, r =>
@@ -591,7 +584,7 @@ public sealed class SiteSync : IDisposable
             if (left <= TimeSpan.FromMilliseconds(100)) break;
             try
             {
-                var task = site.Call("ml_plugin_run_update", siteArgs.For("ml_plugin_run_update", FinalArgs(f)), left);
+                var task = site.Call("ml_plugin_run_update", FinalArgs(f), left);
                 if (!task.Wait(left)) break;
                 if (task.Result.Ok) finals.Remove(f);
             }
@@ -630,16 +623,13 @@ public sealed class SiteSync : IDisposable
         // The sending this is (a run sent again since is refused), and who carries it out.
         if (sentAtWords.TryGetValue(file.Guid, out var sentAt)) args["p_sent_at"] = sentAt;
         if (Character?.Key is { Length: > 0 } key) args["p_key"] = key;
-        var sent = siteArgs.For("ml_plugin_run_update", args);
         var gen = generation;
-        site.Call("ml_plugin_run_update", sent).ContinueWith(t =>
+        site.Call("ml_plugin_run_update", args).ContinueWith(t =>
         {
             var r = t.Status == TaskStatus.RanToCompletion ? t.Result : new RpcResult(false, null, "The call failed.", Unreachable: true);
             answers.Enqueue(() =>
             {
                 claiming = false;
-                if (siteArgs.Learn("ml_plugin_run_update", sent, r))
-                    r = new RpcResult(false, null, "The site is an older one: press Start again.");
                 if (gen != generation) r = new RpcResult(false, null, "The link changed meanwhile: try again.");
                 else if (r.TokenRefused || r.Hint == "off")
                 {

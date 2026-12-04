@@ -390,16 +390,13 @@ public class HelperTests
 public class LedgerTests
 {
     [Fact]
-    public void HoldingsAddUpPlaceByPlace()
+    public void HoldingsAreSentPlaceByPlace()
     {
         var places = new[]
         {
             new Place("Bags", "bags", new Dictionary<uint, int> { [5] = 60, [44051] = 3 }),
             new Place("Mimi", "retainer", new Dictionary<uint, int> { [5] = 240 }),
         };
-        var total = Holdings.Total(places);
-        Assert.Equal(300, total[5]);
-        Assert.Equal(3, total[44051]);
         var json = Holdings.PlacesJson(places);
         Assert.Equal("retainer", json[1]!["kind"]!.GetValue<string>());
         Assert.Equal(240, json[1]!["items"]!["5"]!.GetValue<int>());
@@ -444,21 +441,20 @@ public class LedgerTests
     }
 
     [Fact]
-    public void CurrenciesAreNeverInTheTotals()
+    public void CurrenciesAreAPlaceApartFromTheBags()
     {
-        // Bicolor Gemstones held as a currency and (made up) as an item in the bags: only the bags count.
+        // Bicolor Gemstones held as a currency and (made up) as an item in the bags: each stays in its own place.
         var places = new[]
         {
             new Place("Bags", "bags", new Dictionary<uint, int> { [5] = 60, [Currencies.BicolorGemstones] = 2 }),
             Currencies.Place(new (uint, long)[] { (Currencies.BicolorGemstones, 500), (28, 1400), (Currencies.Gil, 9) }),
             new Place("Mimi", "retainer", new Dictionary<uint, int> { [5] = 240 }),
         };
-        var total = Holdings.Total(places);
-        Assert.Equal(300, total[5]);
-        Assert.Equal(2, total[Currencies.BicolorGemstones]);
-        Assert.False(total.ContainsKey(28));
-        Assert.False(total.ContainsKey(Currencies.Gil));
-        Assert.Equal(3, Holdings.PlacesJson(places).Count);
+        var json = Holdings.PlacesJson(places);
+        Assert.Equal(3, json.Count);
+        Assert.Equal(2, json[0]!["items"]![Currencies.BicolorGemstones.ToString()]!.GetValue<int>());
+        Assert.Equal(500, json[1]!["items"]![Currencies.BicolorGemstones.ToString()]!.GetValue<int>());
+        Assert.Null(json[1]!["items"]![Currencies.Gil.ToString()]);
     }
 
     [Fact]
@@ -473,8 +469,6 @@ public class LedgerTests
         // A scrip turn-in: the site hears of it.
         Assert.NotEqual(Holdings.Fingerprint(Held(3999)), Holdings.Fingerprint(Held(3000)));
         Assert.NotEqual(Holdings.Fingerprint(Held(3999)), Holdings.Fingerprint(Held(0)));
-        // The bags' total is the same either way.
-        Assert.Equal(Holdings.Total(Held(3999)), Holdings.Total(Held(3000)));
     }
 
     [Fact]

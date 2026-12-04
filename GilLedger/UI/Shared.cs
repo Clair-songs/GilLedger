@@ -8,16 +8,10 @@ using GilLedger.Session;
 namespace GilLedger.UI;
 
 /// <summary>
-/// What both windows share: the fonts (made by the first window, let go with the last), the site's
-/// addresses, the words for statuses and numbers, and each helper's tint in the log.
+/// What both windows share: the fonts (made by the first window, let go with the last), the words for statuses and numbers, and each helper's tint in the log.
 /// </summary>
 internal static class Ui
 {
-    public const string SiteUrl = SiteLink.SiteUrl;
-    public const string TokensUrl = SiteLink.TokensUrl;
-
-    public static string RunUrl(string id) => SiteLink.RunUrl(id);
-
     // ---------------------------------------------------------------------------------------------
     // Fonts: both windows draw with the same handles, so they're made once.
 

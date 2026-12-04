@@ -11,7 +11,6 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using GilLedger.Automation;
-using GilLedger.Core;
 using Lumina.Excel.Sheets;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
@@ -353,25 +352,7 @@ public static unsafe class InGame
     // Retainers.
 
     /// <summary>A slot in the open retainer's bags holding the item (the biggest stack first), or null.</summary>
-    public static (InventoryType Container, int Slot, int Quantity)? RetainerSlot(uint itemId)
-    {
-        var mgr = InventoryManager.Instance();
-        if (mgr == null) return null;
-        (InventoryType, int, int)? best = null;
-        foreach (var t in RetainerPages)
-        {
-            var c = mgr->GetInventoryContainer(t);
-            if (c == null || !c->IsLoaded) continue;
-            for (var i = 0; i < c->Size; i++)
-            {
-                var item = c->GetInventorySlot(i);
-                if (item == null || item->IsEmpty() || item->GetBaseItemId() != itemId) continue;
-                var q = (int)item->GetQuantity();
-                if (best == null || q > best.Value.Item3) best = (t, i, q);
-            }
-        }
-        return best;
-    }
+    public static (InventoryType Container, int Slot, int Quantity)? RetainerSlot(uint itemId) => BiggestStack(RetainerPages, itemId);
 
     /// <summary>Opens the item menu on a slot of the retainer's bags, owned by its open bag window.</summary>
     public static bool OpenRetainerItemMenu(InventoryType container, int slot)
@@ -452,12 +433,15 @@ public static unsafe class InGame
     }
 
     /// <summary>A slot in your bags holding the item (the biggest stack of at most <paramref name="most"/>, of the quality asked), or null.</summary>
-    public static (InventoryType Container, int Slot, int Quantity)? BagSlot(uint itemId, bool? hq = null, int most = int.MaxValue)
+    public static (InventoryType Container, int Slot, int Quantity)? BagSlot(uint itemId, bool? hq = null, int most = int.MaxValue) => BiggestStack(Bags, itemId, hq, most);
+
+    /// <summary>The biggest stack of the item in these containers (at most <paramref name="most"/>, of the quality asked), or null.</summary>
+    private static (InventoryType Container, int Slot, int Quantity)? BiggestStack(InventoryType[] containers, uint itemId, bool? hq = null, int most = int.MaxValue)
     {
         var mgr = InventoryManager.Instance();
         if (mgr == null) return null;
         (InventoryType, int, int)? best = null;
-        foreach (var t in Bags)
+        foreach (var t in containers)
         {
             var c = mgr->GetInventoryContainer(t);
             if (c == null || !c->IsLoaded) continue;

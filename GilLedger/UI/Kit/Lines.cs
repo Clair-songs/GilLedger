@@ -15,9 +15,10 @@ public static class Lines
 {
     private static readonly Dictionary<(string Text, int Width, Face Face, int Px), string[]> Cache = new();
 
-    /// <summary>The lines of <paramref name="text"/> in <paramref name="width"/> screen pixels.</summary>
+    /// <summary>The font generation the cache was made with: a rebuild of the fonts empties it.</summary>
     private static int cachedFor = -1;
 
+    /// <summary>The lines of <paramref name="text"/> in <paramref name="width"/> screen pixels.</summary>
     public static string[] Of(string text, float width, Face face, int px)
     {
         // Until the faces are built a push gives Dalamud's default font: lines broken with it aren't

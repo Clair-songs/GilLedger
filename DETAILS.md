@@ -1,11 +1,11 @@
-> From the original Market Ledger plugin. Here the project is named GilLedger, and the command is /gilledger.
+# Gil Ledger (Dalamud plugin): the details
 
-# Market Ledger (Dalamud plugin): the details
-
-How the plugin works, where things are, and why. The site's side (the planner that writes a run,
-the database functions, the pages) is in kokos-tools' DETAILS.md, under Market Ledger; the shapes
-both sides share are the site's `src/features/market-ledger/model/types.ts` and this plugin's
-`MarketLedger/Core/RunFile.cs`.
+How the plugin works, where things are, and why. It began as koko's Market Ledger 0.1.2 (AGPL-3.0),
+and most of what's here is its reference, brought up to date for Gil Ledger. The site's side (the
+planner that writes a run, the database functions, the pages) is the Gil Ledger site: `public/planner.js`
+writes a run, `supabase/schema.sql` has the database functions; the run's shape is this plugin's
+`GilLedger/Core/RunFile.cs`. The protocol keeps the original's names on purpose ("market-ledger-run",
+`ml_plugin_…`, `mlp_` tokens, the "market-ledger:" key).
 
 ## The idea
 
@@ -31,10 +31,11 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   chosen before it's answered. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
-- **Nothing of it has been tried in the game yet.** It compiles against Dalamud 15 and its Core is
-  unit-tested; the clicks come from Decorium's plugin, where they were recorded working, but
-  this plugin's runs are new. The clicks not yet seen working anywhere (opening a retainer's item
-  menu, entrusting) hold the run until you press Resume, until you turn on **Trust the new clicks**.
+- **Little of it has been tried in the game yet.** It loads, links to the site and takes runs; buying,
+  crafting, gathering and retainer steps have hardly been run. It compiles against Dalamud 15 and its
+  Core is unit-tested; the clicks come from Decorium's plugin, where they were recorded working. The
+  clicks not yet seen working anywhere (opening a retainer's item menu, entrusting) hold the run until
+  you press Continue, until you turn on **Trust the new clicks**.
 
 ## A run (`Core/RunFile.cs`)
 
@@ -95,11 +96,11 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
     retainer, buying one line…), each part small actions in a `StepQueue` (`Core/StepQueue.cs`, from
     Decorium): every wait has a timeout, every click is logged, at least 0.3 s between clicks.
     When the parts are through and a line is still short, the run pauses and says what's short.
-- **Pause** (you, the site, `/ledger pause`, or anything unexpected) stops whatever the step started
+- **Pause** (you, the site, `/gilledger pause`, or anything unexpected) stops whatever the step started
   (walking, travel, auto-gather, Artisan's Endurance) and closes the windows it opened; **Resume**
   starts the step again from your bags. While the run **waits for you** (a click not yet seen working,
-  a list to import into GatherBuddy Reborn, something to do by hand), Resume (the window's Continue,
-  the HUD's, or `/ledger resume`, all in the game) is the go-ahead; the site's resume isn't (it's said
+  a list to import into GatherBuddy Reborn, something to do by hand), Continue (the window's or
+  the HUD's) or `/gilledger resume`, all in the game, is the go-ahead; the site's resume isn't (it's said
   in the progress): what's held is held for someone watching the game.
   **Skip** marks the step skipped and goes on. **Stop** ends the run and lets go of everything.
 - **A craft that falls short** (Artisan stops with fewer made than needed, or makes none: the site
@@ -131,7 +132,7 @@ how many to own in all (`AutoGather.Gather.cs`: it gathers while `GetTotalCount(
 is what a run line's `need` is. What its IPC offers decides how the list gets there:
 
 - **With list IPC** (the fork HenryBaylis/GatherBuddyReborn, branch `feature/autogather-list-ipc`, its
-  IpcVersion 5; found by asking `GetAutoGatherLists`): the plugin makes a list for the run ("Market
+  IpcVersion 5; found by asking `GetAutoGatherLists`): the plugin makes a list for the run ("Gil
   Ledger · <run>", `SetAutoGatherList` with item → need), turns your own enabled lists off meanwhile,
   turns the run's on (`SetAutoGatherListEnabled`; GatherBuddy's own perception and bait checks may
   refuse, and the run pauses saying so), then auto-gather on (`SetAutoGatherEnabled(true)`). When the
@@ -139,7 +140,7 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
 - **Without** (upstream GatherBuddy Reborn today, IpcVersion 2: auto-gather on/off and its status, no
   lists): the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
-  leave only it on, and press Resume; the plugin turns auto-gather on. The Helpers tab says which way
+  leave only it on, and press Continue; the plugin turns auto-gather on. The Helpers tab says which way
   it's going. (Its `/gather` commands only mark a node and teleport; they don't gather a count, so
   they're not used.)
 
@@ -235,26 +236,24 @@ The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 
 ## The site (`Core/SiteRpc.cs`, `Core/SiteLink.cs`, `Session/SiteSync.cs`)
 
-Linked with a token from the site (Settings → Market Ledger → The plugin): "mlp_" and 43 letters,
+Linked with a token from the site (its page The plugin): "mlp_" and 43 letters,
 kept in the plugin's settings, never logged, sent only in the body of a POST to
-`https://upjcxjuuzxujqddtwehn.supabase.co/rest/v1/rpc/<function>` with the site's publishable key (as
-Raid Planner's plugin does). Only `ml_plugin_[a-z_]+` functions are ever called. A refusal is shown in
+`https://fezxrqpvwjujxpkmwynb.supabase.co/rest/v1/rpc/<function>` (`Core/SiteLink.cs`) with the site's
+publishable key (as Raid Planner's plugin does). Only `ml_plugin_[a-z_]+` functions are ever called. A refusal is shown in
 the site's own words when its hint is one written for players (`token`, `off`, `rate`, `size`, `run`,
 `data`); `token` turns the link to Refused until you link again, `off` too but it's tried again every
 10 minutes (and on linking again, even with the same token); `rate` holds that kind of call for 2
-minutes; `run` on the run in hand's update stops sending its progress and stops the run here (it was
+minutes (the Gil Ledger site sends neither `off` nor `rate` today; the plugin still understands them); `run` on the run in hand's update stops sending its progress and stops the run here (it was
 stopped or deleted on the site); sales or listings refused as `data` or `size` aren't sent again. Calls run off the framework
 thread, one of each kind at a time, waiting longer after each failure (5 s doubling to 5 minutes), and
-paced under the site's hourly limits for a person (hello 240, holdings 240, inbox 1,800, run_update
-3,600 and 100 more for finishes, sales 240, listings 480): at most 180, 30, 600, 1,800, 180 and 450 an
-hour (and a few more run updates besides: taking a run, and the last word on unloading). The site's
-newer optional arguments (`p_known`, `p_sent_at`, `p_key`) are sent; a site that answers 404 for them
-(an older one) has that function called without them from then on (`Core/RunFile.cs`, `SiteArgs`).
+paced as the original was under its site's hourly limits: at most 180 hellos, 30 holdings, 600 inboxes,
+1,800 run updates, 180 sales and 450 listings an hour (and a few more run updates besides: taking a
+run, and the last word on unloading). The Gil Ledger site has no hourly limits of its own.
 
 | function | when | what |
 | --- | --- | --- |
 | `ml_plugin_hello` (p_character) | logging in, another character, every 10 minutes | `{ key, name, world, dc, jobs, gil, freeSlots }`; its `account` is shown as linked |
-| `ml_plugin_holdings` (p_key, p_items, p_places) | when what you hold changes, at most every 2 minutes | totals, and each place `{ place, kind, items }`: Bags, Crystals, Currencies (kind `currency`: your currencies' balances, gil left out), Saddlebag (as last seen), each retainer (as last seen open, else Allagan Tools' count; 12 at most, the ones seen most lately). The totals (`p_items`) are the materials only: the currencies are never added to them. A currency changing (a scrip turn-in, say) is a change like any other (looked for every 10 s, sent at most every 2 minutes) |
+| `ml_plugin_holdings` (p_key, p_places) | when what you hold changes, at most every 2 minutes | each place `{ place, kind, items }`: Bags, Crystals, Currencies (kind `currency`: your currencies' balances, gil left out), Saddlebag (as last seen), each retainer (as last seen open, else Allagan Tools' count; 12 at most, the ones seen most lately). The site adds the places up itself, the currencies apart (up to 0.1.5 the plugin sent totals too, `p_items`; the site takes and ignores them). A currency changing (a scrip turn-in, say) is a change like any other (looked for every 10 s, sent at most every 2 minutes) |
 | `ml_plugin_inbox` (p_known) | every 30 s; every 6 s while a run is in hand | `p_known`: the ids of the runs whose files the plugin has (in hand, and waiting), whose `run` and `progress` the site then leaves out (the files kept from before are used). The runs sent (read and checked: one that can't be read is logged and left out; one this plugin has had in hand isn't offered again; each one's `sent_at` kept as the site wrote it); a pending command it shows for the run in hand makes the next run update go at once; the first after loading, its `active` runs (`ActiveRun`: id, name, status, command, run, progress, `taken_key`), to pick up the one this install had in hand (carried on only by the character in `taken_key`) |
 | `ml_plugin_run_update` (p_run, p_status, p_progress, p_sent_at, p_key) | taking a run (it sends "accepted", the claim, before it starts, with `p_sent_at`, the inbox's `sent_at` for the sending it has, so a run sent again since is refused); each change (at most every 2 s); every 15 s while running and at least every 45 s in every other status while a run is held (the site takes a plugin silent for 2 minutes to be gone: its Stop then finishes the run, and another plugin may take it over); each run's last word (done, stopped, failed; paused on unloading) | `p_key` on every call: the character carrying the run out (the site holds a run for one plugin and character; another's word on it is refused with `run`, and the run then stops here). `RunProgress`, the status never `sent` or `draft`; its answer's `command` (handed over once there) is obeyed. Last words are queued by run (`SiteSync.QueueFinal`) and sent before the run in hand's progress, again after a failure, until the site takes each (or refuses it as `run`, `data` or `size`): starting another run never loses the one put aside. On unloading what's queued goes at once, waited for 2 s at most |
 | `ml_plugin_sales` (p_key, p_sales) | a retainer's sale history window read with new sales | `[{ retainer, item, hq, quantity, price, at }]`, at most 500 a call, each sale once (by its key) |
@@ -279,8 +278,8 @@ is dropped when another logs in.
 
 **Your currencies** (`Game/HoldingsReader.cs`, `ReadCurrencies`; the place is built by `Currencies.Place`
 in `Core/Ledger.cs`): read with your bags (every 10 s), sent as the place `{ place: "Currencies", kind:
-"currency", items: { "<currency item id>": amount } }`, never in the totals (`Holdings.Total` skips the
-kind). Read from (FFXIVClientStructs, `FFXIVClientStructs/FFXIV/Client/Game/`):
+"currency", items: { "<currency item id>": amount } }`, a place of its own that the site keeps apart from the
+materials. Read from (FFXIVClientStructs, `FFXIVClientStructs/FFXIV/Client/Game/`):
 
 - the **Currency container**, `InventoryManager.GetInventoryContainer(InventoryType.Currency)`
   (`InventoryType.cs:11`, 2000; `InventoryManager.cs:58`), every slot (`GetBaseItemId`, `GetQuantity`):
@@ -331,15 +330,15 @@ each frame on the framework thread (where `Tick` runs too); what you press is qu
 frame's drawing.
 
 Both are drawn with the house kit of Koko's plugins (`UI/Kit`, from Raid Planner's plugin with
-Glamourie's layout parts) in black and blue. The kit stays in the namespace `MarketLedger.UI`: a
-namespace `MarketLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it and fail to compile.
+Glamourie's layout parts) in black and blue. The kit stays in the namespace `GilLedger.UI`: a
+namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it and fail to compile.
 
-**The main window** (`MainWindow`; `/ledger`, Dalamud's open button opens Home, its cog Settings):
+**The main window** (`MainWindow`; `/gilledger`, Dalamud's open button opens Home, its cog Settings):
 
 - **Home**: the link (a blue box with Paste a token and Get a token while unlinked or refused), who
   you're playing (name, world, gil, free slots), the run in hand (step, name, what it's doing, a bar
   for the whole run, steps / elapsed / left / spent of the agreed gil, its message, and Continue when
-  it's held for you, Pause or Resume, Skip step, Stop, Open on kokos-tools.com), why the last Start
+  it's held for you, Pause or Resume, Skip step, Stop, Open on your site), why the last Start
   didn't (`Notice`), and the runs sent from the site, each with Start now and, while a run is in hand,
   After this run. A run that was stopped or failed (by you, by the site, or deleted there) shows its
   reason in a red box, here and in Run's Now.
@@ -366,7 +365,7 @@ cutscenes, in gpose and with the game's UI hidden. It holds the step, a strip wi
 step, the step's count and what it's doing, step n / of and the time, Pause or Resume, and the way
 to the main window (Run). On the market it shows the gil spent of what was agreed. Continue when
 the run is held for you, Copy the list when there's text to paste. When a run arrives from the site
-it asks "A new run from kokos-tools.com" with Start now and After this run (or Not now when nothing
+it asks "A new run from your site" with Start now and After this run (or Not now when nothing
 is in hand); Start now over a run in hand asks there first ("… is stopped where it is (the site is
 told), and this one starts") with Keep going and Stop it and start.
 
@@ -383,17 +382,18 @@ would otherwise throw the first time its icon is drawn).
 Token; Pause on a tell (on); Keep free bag slots (5); Market ceiling (0: only the run's gil); Trust
 the new clicks (off); Hold AutoRetainer (on); Show the HUD (on); Let the site pause and stop (on);
 Say pauses and stops in chat (on). The character key's salt. The site's id of the run in hand
-(`RunInHand`, empty when none), to pick it up again after a reload. No migration: Version 1, fields
+(`RunInHand`, empty when none), to pick it up again after a reload, and what each of its market lines
+has spent (`LineSpent`), so a line's own budget holds across a reload too. No migration: Version 1, fields
 only added (a missing one is its default).
 
 ## Commands
 
-`/ledger` (or `/marketledger`) opens the window; `/ledger stop`, `/ledger pause`, `/ledger resume`;
-`/ledger settings`.
+`/gilledger` (or `/gledger`) opens the window; `/gilledger stop`, `/gilledger pause`, `/gilledger resume`;
+`/gilledger settings`.
 
 ## Layout
 
-- `Core/`: game-free, unit-tested (`MarketLedger.Tests` compiles these files directly, without
+- `Core/`: game-free, unit-tested (`GilLedger.Tests` compiles these files directly, without
   Dalamud): the run file and progress, the counts, the market rule, pacing, the site's calls and
   token, holdings (currencies too) and sales, the IPC guard, Eorzea time, the step queue and window calls.
 - `Game/`: reading and doing in the game (bags, retainers, vendors, the board's listings, the
@@ -409,29 +409,55 @@ only added (a missing one is its default).
 ## Developing
 
 ```sh
-dotnet test MarketLedger.Tests/MarketLedger.Tests.csproj   # anywhere .NET 10 is
-dotnet build MarketLedger.sln -c Release                   # needs Dalamud (DALAMUD_HOME, or XIVLauncher's dev folder)
-# → MarketLedger/bin/x64/Release/MarketLedger/latest.zip
+dotnet test GilLedger.Tests/GilLedger.Tests.csproj    # anywhere .NET 10 is
+dotnet build GilLedger.sln -c Release                 # needs Dalamud (DALAMUD_HOME, or XIVLauncher's dev folder)
+# → GilLedger/bin/x64/Release/GilLedger.dll (a dev plugin), GilLedger/bin/x64/Release/GilLedger/latest.zip
 ```
 
-CI (`.github/workflows/build.yml`) downloads the current Dalamud, runs the tests and builds on every
-push; `release.yml` releases a tag (see `docs/PUBLISHING.md`). `repo.json` is `[]` until the first
-release, which makes its entry.
+There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, builds with
+`--no-incremental` (or the zip keeps the old version), copies the build's `latest.zip` to
+`plugins/GilLedger/latest.zip`, and updates `pluginmaster.json` (`AssemblyVersion`, `LastUpdate`,
+`Changelog`); Dalamud reads both from the repository's main branch.
 
 ## Not yet
 
 - Repricing your listings stays a suggestion on the site.
-- A run picked up again after the plugin reloads needs the site's inbox to send its `run` and
-  `progress` in `active` (the hardening migration does); a site that doesn't has such a run reported
-  stopped.
-- What a market line had spent before a reload isn't known line by line: the run's `maxGil` (with
-  all it had spent) still holds, each line's own budget starts again.
 - Words are matched in English only (menus, objects' names, the sale history's item names).
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
 
-### 0.1.2
+### 0.1.5 (2026-12-04)
+
+Grammar fixes in the plugin's messages: "1 free slot" (not "1 free slots") when your bags are nearly
+full, and clearer wording in Settings and on the Helpers tab.
+
+### 0.1.4 (2026-12-03)
+
+The run log says "1 step" (not "1 steps") and "no gil agreed" for a run that buys nothing.
+
+### 0.1.3 (2026-12-03)
+
+Gathering waits less: among gather steps one after another, the one whose timed node opens soonest goes
+first, and any passed over are gathered before the crafting starts (`GatherOrder`).
+
+### 0.1.2 (2026-12-02)
+
+Texts no longer say purchases wait for Continue, start notices clear by themselves, dismissed retainers
+are dropped from your holdings, and walking up to NPCs recovers after an error. Clearer wording, and
+unused code removed.
+
+### 0.1.1 (2026-12-02)
+
+The home page's Setup steps button opens the steps on the site until the plugin is linked.
+
+### 0.1.0 (2026-12-02)
+
+The first Gil Ledger: Market Ledger 0.1.2 renamed, linked to the Gil Ledger site instead of
+kokos-tools.com, spending counted across pauses, tell senders' names kept off the site, market listings
+read faster, black and blue.
+
+### Market Ledger 0.1.2 (koko's)
 
 Vendors behind a counter: vnavmesh walks up to them from the front (its path ends within reach), and one
 it can't get right up to is talked to from within 4.5 yalms, after a walk to the nearest floor that
@@ -439,7 +465,7 @@ reaches them; the run used to walk at them twice and stop. A summoning bell or a
 rail likewise. A walk that hasn't moved for 12 s is stopped and asked again. The same walk as
 Decorium's plugin 1.0.4.
 
-### 0.1.0
+### Market Ledger 0.1.0 (koko's)
 
 The first version: runs from the site carried out step by step with Artisan, GatherBuddy Reborn,
 Lifestream and vnavmesh; retainers, vendors and the market board by the plugin's own clicks; your

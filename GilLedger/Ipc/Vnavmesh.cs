@@ -1,4 +1,3 @@
-using System;
 using System.Numerics;
 using GilLedger.Core;
 using Dalamud.Plugin.Ipc;

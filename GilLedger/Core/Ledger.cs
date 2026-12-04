@@ -14,22 +14,6 @@ public sealed record Place(string Name, string Kind, IReadOnlyDictionary<uint, i
 /// <summary>What a character holds, as the site takes it (<c>ml_plugin_holdings</c>). Pure, so it's tested.</summary>
 public static class Holdings
 {
-    /// <summary>
-    /// Every place's items together (HQ counted with NQ, as read): the materials. The currencies' place
-    /// (<see cref="Currencies.Kind"/>) is left out: they aren't materials, and the site values them apart.
-    /// </summary>
-    public static Dictionary<uint, int> Total(IEnumerable<Place> places)
-    {
-        var total = new Dictionary<uint, int>();
-        foreach (var p in places)
-        {
-            if (p.Kind == Currencies.Kind) continue;
-            foreach (var (id, n) in p.Items)
-                if (n > 0) total[id] = total.GetValueOrDefault(id) + n;
-        }
-        return total;
-    }
-
     /// <summary><c>p_places</c>: each place, its kind and its items.</summary>
     public static JsonArray PlacesJson(IEnumerable<Place> places) =>
         new(places.Select(p => (JsonNode)new JsonObject
@@ -111,7 +95,7 @@ public static class Holdings
 /// items: { currency item id: amount } }</c>): scrips, tomestones, Grand Company seals, MGP, Wolf Marks,
 /// hunt seals, Bicolor Gemstones, allied societies' currencies and the like, read by
 /// <c>Game/HoldingsReader.cs</c> from the game's Currency container, its <c>CurrencyManager</c> and
-/// <c>InventoryManager</c>'s own counters. Never added to the totals (<see cref="Holdings.Total"/>). Pure, so it's tested.
+/// <c>InventoryManager</c>'s own counters. Not materials: the site keeps this place apart. Pure, so it's tested.
 /// </summary>
 public static class Currencies
 {

@@ -77,7 +77,7 @@ public sealed partial class MainWindow
             var getW = Kit.ButtonWidth(get, BtnSize.Tiny, Icon.ExternalLink);
             if (Kit.Button("##home-link-get", row.Next(getW, Kit.ButtonHeight(BtnSize.Tiny)), get, Btn.Glass, BtnSize.Tiny, Icon.ExternalLink,
                     0, false, "Opens the site's \"The plugin\" page: what to set up, and where tokens are made"))
-                Dalamud.Utility.Util.OpenLink(Ui.TokensUrl);
+                Dalamud.Utility.Util.OpenLink(SiteLink.TokensUrl);
             row.End();
         }
         Kit.EndPanel();
@@ -140,7 +140,7 @@ public sealed partial class MainWindow
         Kit.Reserve(at, w, MathF.Max(S(36), nameH + S(2) + h));
         Kit.Gap(12);
         if (Kit.Button("##home-site", Kit.At, "Plan a run on your site", Btn.Glass, BtnSize.Tiny, Icon.ExternalLink))
-            Dalamud.Utility.Util.OpenLink(Ui.SiteUrl);
+            Dalamud.Utility.Util.OpenLink(SiteLink.SiteUrl);
         Kit.Reserve(Kit.At, w, Kit.ButtonHeight(BtnSize.Tiny));
         Kit.EndPanel();
     }
@@ -331,7 +331,7 @@ public sealed partial class MainWindow
         {
             const string open = "Open on your site";
             if (Kit.Button(Ids.Of("##run-open", where), row.Next(Kit.ButtonWidth(open, BtnSize.Tiny, Icon.ExternalLink), h), open, Btn.Quiet, BtnSize.Tiny, Icon.ExternalLink))
-                Dalamud.Utility.Util.OpenLink(Ui.RunUrl(run.File.Id));
+                Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.File.Id));
         }
         row.End();
     }
@@ -380,7 +380,7 @@ public sealed partial class MainWindow
             var x = at.X + w - S(10);
             x -= bh;
             if (Kit.IconButton(Ids.Of("##inbox-open", i), new Vector2(x, by), Icon.ExternalLink, "Open it on your site", 30, Btn.Quiet))
-                Dalamud.Utility.Util.OpenLink(Ui.RunUrl(run.Id.ToString()));
+                Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.Id.ToString()));
             const string start = "Start now";
             var sw = Kit.ButtonWidth(start, BtnSize.Tiny, Icon.Play);
             x -= S(8) + sw;

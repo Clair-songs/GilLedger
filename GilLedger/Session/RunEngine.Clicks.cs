@@ -228,24 +228,13 @@ public sealed partial class RunEngine
                 {
                     if (InGame.Territory == territory) return StepOutcome.Done;
                     if (aetheryte == 0) return StepOutcome.Halt($"No aetheryte for {where} is known.");
-                    var now = DateTime.UtcNow;
-                    if (firstTry == DateTime.MinValue) firstTry = now;
-                    // Lifestream says no while it (or you) is still busy: asked again every 2 s for 20 s.
-                    if (InGame.Settled && !Travel.Busy && now - lastTry > TimeSpan.FromSeconds(2))
+                    return AskToGo(ref firstTry, ref lastTry, () =>
                     {
-                        lastTry = now;
-                        travelling = true;
                         Doing = $"On the way to {where} · {HelperNames.Lifestream}";
-                        if (Travel.Teleport(aetheryte))
-                        {
-                            Say(HelperNames.Lifestream, $"Teleporting to {where}.");
-                            return StepOutcome.Done;
-                        }
-                        travelling = false;
-                    }
-                    return now - firstTry > TimeSpan.FromSeconds(20)
-                        ? StepOutcome.Halt($"Lifestream wouldn't teleport to {where} (asked for 20 s; is it installed and up to date?).")
-                        : StepOutcome.Waiting;
+                        if (!Travel.Teleport(aetheryte)) return false;
+                        Say(HelperNames.Lifestream, $"Teleporting to {where}.");
+                        return true;
+                    }, $"Lifestream wouldn't teleport to {where} (asked for 20 s; is it installed and up to date?).");
                 },
                 Timeout = TimeSpan.FromSeconds(25),
             },
@@ -285,18 +274,7 @@ public sealed partial class RunEngine
                 {
                     if (There()) return StepOutcome.Done;
                     if (city == 0) return StepOutcome.Halt($"No way to {name} is known.");
-                    var now = DateTime.UtcNow;
-                    if (firstTry == DateTime.MinValue) firstTry = now;
-                    if (InGame.Settled && !Travel.Busy && now - lastTry > TimeSpan.FromSeconds(2))
-                    {
-                        lastTry = now;
-                        travelling = true;
-                        if (Ask()) return StepOutcome.Done;
-                        travelling = false;
-                    }
-                    return now - firstTry > TimeSpan.FromSeconds(20)
-                        ? StepOutcome.Halt($"Lifestream wouldn't go to {name} (asked for 20 s; is it installed and up to date?).")
-                        : StepOutcome.Waiting;
+                    return AskToGo(ref firstTry, ref lastTry, Ask, $"Lifestream wouldn't go to {name} (asked for 20 s; is it installed and up to date?).");
                 },
                 Timeout = TimeSpan.FromSeconds(25),
             },
@@ -369,6 +347,24 @@ public sealed partial class RunEngine
     }
 
     /// <summary>
+    /// The first ask for a trip. Lifestream says no while it (or you) is still busy: asked again every 2 s,
+    /// for 20 s, then <paramref name="refused"/>. Done once it's on the way.
+    /// </summary>
+    private StepOutcome AskToGo(ref DateTime firstTry, ref DateTime lastTry, Func<bool> ask, string refused)
+    {
+        var now = DateTime.UtcNow;
+        if (firstTry == DateTime.MinValue) firstTry = now;
+        if (InGame.Settled && !Travel.Busy && now - lastTry > TimeSpan.FromSeconds(2))
+        {
+            lastTry = now;
+            travelling = true;
+            if (ask()) return StepOutcome.Done;
+            travelling = false;
+        }
+        return now - firstTry > TimeSpan.FromSeconds(20) ? StepOutcome.Halt(refused) : StepOutcome.Waiting;
+    }
+
+    /// <summary>
     /// Travel asked for that never started (settled, Lifestream idle and still not there
     /// <paramref name="afterSeconds"/> s after): asked again, twice, then stopped. Null: carry on waiting.
     /// </summary>
@@ -386,11 +382,11 @@ public sealed partial class RunEngine
         return null;
     }
 
-    /// <summary>Walks (vnavmesh) to within <paramref name="within"/> yalms of a spot, found when the walk starts.</summary>
-    /// <param name="talkFrom">
-    /// When vnavmesh can't get that close (an NPC behind a counter, a board behind a rail), stopping within this
-    /// many yalms across (and 2.5 up or down) is close enough to talk to it or use it from.
-    /// </param>
+    /// <summary>
+    /// Walks (vnavmesh) to within <paramref name="within"/> yalms of a spot, found when the walk starts. When
+    /// vnavmesh can't get that close (an NPC behind a counter, a board behind a rail), stopping within
+    /// <see cref="TalkFrom"/> yalms across (and 2.5 up or down) is close enough to talk to it or use it from.
+    /// </summary>
     private List<Step> WalkSteps(string what, Func<Vector3?> where, float within = Reach)
     {
         var started = DateTime.MinValue;

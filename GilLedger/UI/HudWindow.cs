@@ -218,7 +218,7 @@ public sealed class HudWindow : Window, IDisposable
         if (Kit.IconButton("##hud-open", new Vector2(bx, at.Y), Icon.ExternalLink, "Open the run window", 28, Btn.Quiet))
         {
             if (OpenMain != null) later.Add(OpenMain);
-            else Dalamud.Utility.Util.OpenLink(Ui.RunUrl(run.File.Id));
+            else Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.File.Id));
         }
         bx -= rowH + S(4);
         var paused = run.Status is RunStatus.Paused or RunStatus.Accepted;
@@ -306,7 +306,7 @@ public sealed class HudWindow : Window, IDisposable
         if (Kit.IconButton("##hud-ended-open", new Vector2(bx, at.Y), Icon.ExternalLink, "Open the run window", 28, Btn.Quiet))
         {
             if (OpenMain != null) later.Add(OpenMain);
-            else Dalamud.Utility.Util.OpenLink(Ui.RunUrl(end.Id));
+            else Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(end.Id));
         }
         var x = at.X + tile + S(8);
         x += Txt.Line(dl, new Vector2(x, at.Y), Ui.StatusWord(end.Status), Face.SansSemibold, 14, tint, 28);
