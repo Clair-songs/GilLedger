@@ -218,9 +218,14 @@ listing gone before the question came is passed for the next, three times at mos
 
 One wrapper per plugin; every call goes through `IpcGuard` (`Core/IpcCheck.cs`, tested): not
 installed, another version's signature or a throw mean "can't", and each call's first failure is
-logged once (at debug). The Helpers tab shows each: installed (Dalamud's installed plugins, by
-internal name), its version, and how its IPC answered (`HelperIpc`: No, Partly, Ok, from a probe of
-its read-only calls); checked when the plugin loads, every 30 s while no run goes, and on "Check again".
+logged once (at debug). The Helpers tab shows each: where it stands in Dalamud's list of installed
+plugins, by internal name (`HelperState`: not installed, turned off (or it didn't load), needing an
+update (outdated, banned or retired), or running; `Ipc/Plugins.cs`), its version, and how its IPC
+answered (`HelperIpc`: No, Partly, Ok, from a probe of its read-only calls). One not running has a
+button: Get it (its page) when missing, else Turn it on or Update it (Dalamud's plugin installer, searched
+to it); the run's messages say the same ("Artisan is turned off (or didn't load): turn it on in
+/xlplugins…"). Checked when the plugin loads, every 30 s while no run goes, on "Check again", and
+whenever Dalamud loads or unloads a plugin (`ActivePluginsChanged`).
 
 The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 

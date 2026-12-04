@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Dalamud.Interface;
 using GilLedger.Session;
 using static GilLedger.UI.Theme;
 
@@ -14,7 +15,7 @@ namespace GilLedger.UI;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private readonly Dictionary<(string Name, string? Version, HelperIpc Ipc, bool Found), string> helperChips = new();
+    private readonly Dictionary<(string Name, string? Version, HelperIpc Ipc, HelperState State), string> helperChips = new();
 
     private void DrawHelpersTab()
     {
@@ -135,14 +136,19 @@ public sealed partial class MainWindow
             var cx = at.X + w - pad - chipW;
             Kit.Chip(new Vector2(cx, top), text, kind, kind == ChipKind.Ok, 24, chipW, Face.Mono);
             var rightH = S(24);
-            // Not installed: the way to get it (its repository or page).
-            if (!hs.Found && !string.IsNullOrEmpty(hs.Url))
+            // Not running: the way to fix it. Missing: its repository or page. Turned off, or held back for an
+            // update: Dalamud's plugin installer, searched to it.
+            if (hs.State != HelperState.Running && (hs.State != HelperState.Missing || !string.IsNullOrEmpty(hs.Url)))
             {
-                const string getIt = "Get it";
-                var url = hs.Url;
-                if (Kit.Button(Ids.Of("##helper-get", i), new Vector2(cx, top + S(24) + S(8)), getIt, hs.Needed ? Btn.Primary : Btn.Glass, BtnSize.Tiny,
-                        Icon.ExternalLink, 0, false, url))
-                    Dalamud.Utility.Util.OpenLink(url);
+                var (label, icon, tip) = hs.State switch
+                {
+                    HelperState.Off => ("Turn it on", Icon.Play, $"Opens Dalamud's plugin installer at {hs.Name}: turn it on there"),
+                    HelperState.Outdated => ("Update it", Icon.Refresh, $"Opens Dalamud's plugin installer at {hs.Name}: update it there"),
+                    _ => ("Get it", Icon.ExternalLink, hs.Url),
+                };
+                if (Kit.Button(Ids.Of("##helper-get", i), new Vector2(cx, top + S(24) + S(8)), label, hs.Needed ? Btn.Primary : Btn.Glass, BtnSize.Tiny,
+                        icon, 0, false, tip))
+                    OpenFix(hs);
                 rightH += S(8) + Kit.ButtonHeight(BtnSize.Tiny);
             }
 
@@ -151,7 +157,15 @@ public sealed partial class MainWindow
         Kit.EndPanel();
     }
 
-    /// <summary>"4.0.5.21 · IPC ok", "7.5.6.0 · partly", "not installed": the words made once per state.</summary>
+    /// <summary>Its page (missing), or Dalamud's plugin installer searched to it (turned off, or to update).</summary>
+    private static void OpenFix(HelperStatus hs)
+    {
+        if (hs.State == HelperState.Missing) Dalamud.Utility.Util.OpenLink(hs.Url);
+        else Services.PluginInterface.OpenPluginInstallerTo(
+            hs.State == HelperState.Outdated ? PluginInstallerOpenKind.UpdateablePlugins : PluginInstallerOpenKind.InstalledPlugins, hs.Name);
+    }
+
+    /// <summary>"4.0.5.21 · IPC ok", "7.5.6.0 · partly", "not installed", "turned off": the words made once per state.</summary>
     private (string Text, ChipKind Kind) HelperChip(HelperStatus hs)
     {
         var kind = !hs.Found ? hs.Needed ? ChipKind.Bad : ChipKind.Plain
@@ -161,11 +175,13 @@ public sealed partial class MainWindow
                 HelperIpc.Partly => ChipKind.Blue,
                 _ => ChipKind.Bad,
             };
-        var key = (hs.Name, hs.Version, hs.Ipc, hs.Found);
+        var key = (hs.Name, hs.Version, hs.Ipc, hs.State);
         if (helperChips.TryGetValue(key, out var text)) return (text, kind);
         if (helperChips.Count > 64) helperChips.Clear();
         var v = string.IsNullOrEmpty(hs.Version) ? null : hs.Version;
-        text = !hs.Found ? "not installed"
+        text = hs.State == HelperState.Off ? "turned off"
+            : hs.State == HelperState.Outdated ? "needs an update"
+            : !hs.Found ? "not installed"
             : hs.Ipc switch
             {
                 HelperIpc.Ok => v != null ? $"{v} · IPC ok" : "IPC ok",

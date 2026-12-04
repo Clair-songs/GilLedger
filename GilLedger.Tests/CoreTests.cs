@@ -385,6 +385,22 @@ public class HelperTests
         Assert.Equal(HelperIpc.Partly, HelperCheck.Judge(true, 2, 3));
         Assert.Equal(HelperIpc.Ok, HelperCheck.Judge(true, 3, 3));
     }
+
+    [Fact]
+    public void AHelperTurnedOffIsNotCalledMissing()
+    {
+        Assert.Equal(HelperState.Missing, HelperCheck.StateOf(false, false, false));
+        Assert.Equal(HelperState.Off, HelperCheck.StateOf(true, false, false));
+        Assert.Equal(HelperState.Outdated, HelperCheck.StateOf(true, false, true));
+        // Loaded is loaded, whatever else Dalamud says of it.
+        Assert.Equal(HelperState.Running, HelperCheck.StateOf(true, true, true));
+
+        Assert.Equal("Artisan isn't installed: install it, then Resume; or Skip this step.", HelperCheck.StepProblem("Artisan", HelperState.Missing));
+        Assert.Equal("Artisan is turned off (or didn't load): turn it on in /xlplugins, then Resume; or Skip this step.", HelperCheck.StepProblem("Artisan", HelperState.Off));
+        Assert.Equal("Artisan needs an update: update it in /xlplugins, then Resume; or Skip this step.", HelperCheck.StepProblem("Artisan", HelperState.Outdated));
+        Assert.Equal("turn vnavmesh on in /xlplugins", HelperCheck.Fix("vnavmesh", HelperState.Off));
+        Assert.Equal("install Lifestream", HelperCheck.Fix("Lifestream", HelperState.Missing));
+    }
 }
 
 public class LedgerTests

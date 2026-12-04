@@ -1,5 +1,6 @@
 using System.Numerics;
 using GilLedger.Core;
+using GilLedger.Session;
 using Dalamud.Plugin.Ipc;
 
 namespace GilLedger.Ipc;
@@ -49,6 +50,9 @@ public sealed class Vnavmesh
     public static string Calls => "Nav.IsReady · SimpleMove.PathfindAndMoveTo · SimpleMove.PathfindAndMoveCloseTo · SimpleMove.PathfindInProgress · Query.Mesh.NearestPointReachable · Path.IsRunning · Path.Stop";
 
     public bool Installed => Plugins.Loaded(InternalName);
+
+    /// <summary>Missing, turned off, held back for an update, or running.</summary>
+    public HelperState State => Plugins.State(InternalName);
 
     public string? Version => Plugins.Version(InternalName);
 

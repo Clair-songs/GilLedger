@@ -94,6 +94,9 @@ public sealed record HelperStatus(string Name, bool Needed, bool Found, string? 
     /// <summary>Its internal name in Dalamud's list.</summary>
     public string InternalName { get; init; } = string.Empty;
 
+    /// <summary>Missing, turned off, held back for an update, or running (<see cref="Found"/>).</summary>
+    public HelperState State { get; init; } = HelperState.Missing;
+
     /// <summary>Where to get it.</summary>
     public string Url { get; init; } = string.Empty;
 

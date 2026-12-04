@@ -35,7 +35,7 @@ public sealed partial class RunEngine
         segment = -1;
         if (!Nav.Installed || !Travel.Installed)
         {
-            StepProblem($"{(Nav.Installed ? "Lifestream" : "vnavmesh")} isn't installed (or is turned off): install it, then Resume; or Skip this step.");
+            StepProblem(Nav.Installed ? HelperCheck.StepProblem(HelperNames.Lifestream, Travel.State) : HelperCheck.StepProblem(HelperNames.Vnavmesh, Nav.State));
             return;
         }
         // One helper at a time: gathering and crafting have stopped before the plugin's own clicks.

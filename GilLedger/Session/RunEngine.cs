@@ -216,12 +216,12 @@ public sealed partial class RunEngine : IDisposable
         if (OtherCharacter(file) is { } who) return who;
         if (InGame.Blocked(false) is { } why) return why;
         var kinds = file.Steps.Select(s => s.Kind).ToHashSet();
-        if (kinds.Contains(RunStepKind.Craft) && !Artisan.Installed) return "The run crafts: install Artisan first.";
-        if (kinds.Contains(RunStepKind.Gather) && !GatherBuddy.Installed) return "The run gathers: install GatherBuddy Reborn first.";
+        if (kinds.Contains(RunStepKind.Craft) && !Artisan.Installed) return $"The run crafts: {HelperCheck.Fix(HelperNames.Artisan, Artisan.State)} first.";
+        if (kinds.Contains(RunStepKind.Gather) && !GatherBuddy.Installed) return $"The run gathers: {HelperCheck.Fix(HelperNames.GatherBuddy, GatherBuddy.State)} first.";
         if (kinds.Overlaps(new[] { RunStepKind.Vendor, RunStepKind.Market, RunStepKind.Withdraw, RunStepKind.Entrust }))
         {
-            if (!Nav.Installed) return "The run walks to vendors, bells and boards: install vnavmesh first.";
-            if (!Travel.Installed) return "The run travels: install Lifestream first.";
+            if (!Nav.Installed) return $"The run walks to vendors, bells and boards: {HelperCheck.Fix(HelperNames.Vnavmesh, Nav.State)} first.";
+            if (!Travel.Installed) return $"The run travels: {HelperCheck.Fix(HelperNames.Lifestream, Travel.State)} first.";
         }
         return null;
     }

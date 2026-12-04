@@ -44,7 +44,7 @@ public sealed partial class RunEngine
         gatherBegan = DateTime.UtcNow;
         if (!GatherBuddy.Installed)
         {
-            StepProblem("GatherBuddy Reborn isn't installed (or is turned off): install it, then Resume; or Skip this step.");
+            StepProblem(HelperCheck.StepProblem(HelperNames.GatherBuddy, GatherBuddy.State));
             return;
         }
         var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
@@ -275,7 +275,7 @@ public sealed partial class RunEngine
         craftSilentSince = null;
         craftDoneAt = null;
         craftBegan = DateTime.UtcNow;
-        if (!Artisan.Installed) StepProblem("Artisan isn't installed (or is turned off): install it, then Resume; or Skip this step.");
+        if (!Artisan.Installed) StepProblem(HelperCheck.StepProblem(HelperNames.Artisan, Artisan.State));
     }
 
     private void TickCraft(RunStep step)

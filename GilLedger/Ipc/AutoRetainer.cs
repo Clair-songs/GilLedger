@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using GilLedger.Core;
+using GilLedger.Session;
 using Dalamud.Plugin.Ipc;
 
 namespace GilLedger.Ipc;
@@ -45,6 +46,9 @@ public sealed class AutoRetainer
     public static string Calls => "GetSuppressed · SetSuppressed · PluginState.IsBusy · GetOfflineCharacterData";
 
     public bool Installed => Plugins.Loaded(InternalName);
+
+    /// <summary>Missing, turned off, held back for an update, or running.</summary>
+    public HelperState State => Plugins.State(InternalName);
 
     public string? Version => Plugins.Version(InternalName);
 

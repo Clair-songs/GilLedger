@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Dalamud.Game.Text;
+using Dalamud.Plugin;
 using GilLedger.Core;
 using GilLedger.Game;
 using GilLedger.Ipc;
@@ -40,8 +41,14 @@ public sealed class LedgerSession : IDisposable
         InGame.WarmUpNames();
         BoardListings.Hook();
         Services.Chat.ChatMessage += OnChat;
+        Services.PluginInterface.ActivePluginsChanged += OnPluginsChanged;
         CheckHelpers();
     }
+
+    /// <summary>Set when Dalamud loads or unloads a plugin (on any thread): the helpers are checked again next frame.</summary>
+    private volatile bool pluginsChanged;
+
+    private void OnPluginsChanged(IActivePluginsChangedEventArgs args) => pluginsChanged = true;
 
     // ---------------------------------------------------------------------------------------------
     // What the windows read.
@@ -242,19 +249,24 @@ public sealed class LedgerSession : IDisposable
     public void CheckHelpers()
     {
         var list = new List<HelperStatus>();
-        HelperStatus Make(string name, string internalName, bool needed, bool found, string? version, (int Answered, int Asked) probe, string what, string? note, string url, string calls) =>
-            new(name, needed, found, version, HelperCheck.Judge(found, probe.Answered, probe.Asked), what, note) { InternalName = internalName, Url = url, Calls = calls };
+        HelperStatus Make(string name, string internalName, bool needed, HelperState state, string? version, (int Answered, int Asked) probe, string what, string? note, string url, string calls)
+        {
+            var found = state == HelperState.Running;
+            return new(name, needed, found, version, HelperCheck.Judge(found, probe.Answered, probe.Asked), what, note) { InternalName = internalName, Url = url, Calls = calls, State = state };
+        }
 
         var a = engine.Artisan;
-        var aFound = a.Installed;
-        list.Add(Make(HelperNames.Artisan, Artisan.InternalName, true, aFound, a.Version, aFound ? a.Probe() : (0, 1),
+        var aState = a.State;
+        var aFound = aState == HelperState.Running;
+        list.Add(Make(HelperNames.Artisan, Artisan.InternalName, true, aState, a.Version, aFound ? a.Probe() : (0, 1),
             "Crafts each recipe the set number of times (its Endurance mode); the plugin watches your bags.",
             null, "https://github.com/PunishXIV/Artisan", Artisan.Calls));
 
         var g = engine.GatherBuddy;
-        var gFound = g.Installed;
+        var gState = g.State;
+        var gFound = gState == HelperState.Running;
         var lists = gFound && g.HasLists;
-        list.Add(Make(HelperNames.GatherBuddy, GatherBuddy.InternalName, true, gFound, g.PluginVersion, gFound ? g.Probe() : (0, 1),
+        list.Add(Make(HelperNames.GatherBuddy, GatherBuddy.InternalName, true, gState, g.PluginVersion, gFound ? g.Probe() : (0, 1),
             "Gathers each run's materials with auto-gather, timed nodes and all; the plugin watches your bags.",
             !gFound ? null
             : lists ? "Its IPC takes lists: each run gets its own auto-gather list (your own lists are turned off meanwhile, and back on after)."
@@ -262,27 +274,31 @@ public sealed class LedgerSession : IDisposable
             "https://github.com/FFXIV-CombatReborn/GatherBuddyReborn", GatherBuddy.Calls));
 
         var n = engine.Nav;
-        var nFound = n.Installed;
-        list.Add(Make(HelperNames.Vnavmesh, Vnavmesh.InternalName, true, nFound, n.Version, nFound ? n.Probe() : (0, 1),
+        var nState = n.State;
+        var nFound = nState == HelperState.Running;
+        list.Add(Make(HelperNames.Vnavmesh, Vnavmesh.InternalName, true, nState, n.Version, nFound ? n.Probe() : (0, 1),
             "Walks to vendors, bells and market boards (GatherBuddy Reborn walks with it too).",
             null, "https://github.com/awgil/ffxiv_navmesh", Vnavmesh.Calls));
 
         var l = engine.Travel;
-        var lFound = l.Installed;
-        list.Add(Make(HelperNames.Lifestream, Lifestream.InternalName, true, lFound, l.Version, lFound ? l.Probe() : (0, 1),
+        var lState = l.State;
+        var lFound = lState == HelperState.Running;
+        list.Add(Make(HelperNames.Lifestream, Lifestream.InternalName, true, lState, l.Version, lFound ? l.Probe() : (0, 1),
             "Teleports, the aethernet, and other worlds' market boards (and back home).",
             null, "https://github.com/NightmareXIV/Lifestream", Lifestream.Calls));
 
         var r = engine.AutoRetainer;
-        var rFound = r.Installed;
-        list.Add(Make(HelperNames.AutoRetainer, AutoRetainer.InternalName, false, rFound, r.Version, rFound ? r.Probe() : (0, 1),
+        var rState = r.State;
+        var rFound = rState == HelperState.Running;
+        list.Add(Make(HelperNames.AutoRetainer, AutoRetainer.InternalName, false, rState, r.Version, rFound ? r.Probe() : (0, 1),
             "Held while a run goes, so it doesn't open retainers meanwhile; names your retainers.",
             "It has no IPC to take things from retainers or give things to them: the plugin does that at the bell itself.",
             "https://github.com/PunishXIV/AutoRetainer", AutoRetainer.Calls));
 
         var t = allagan;
-        var tFound = t.Installed;
-        list.Add(Make(HelperNames.AllaganTools, AllaganTools.InternalName, false, tFound, t.Version, tFound ? t.Probe() : (0, 1),
+        var tState = t.State;
+        var tFound = tState == HelperState.Running;
+        list.Add(Make(HelperNames.AllaganTools, AllaganTools.InternalName, false, tState, t.Version, tFound ? t.Probe() : (0, 1),
             "What your retainers hold, without opening each, so the site plans around it.",
             null, "https://github.com/Critical-Impact/InventoryTools", AllaganTools.Calls));
 
@@ -314,7 +330,14 @@ public sealed class LedgerSession : IDisposable
         Safely(engine.Tick, "Gil Ledger's run failed");
         Safely(sync.Tick, "Gil Ledger couldn't keep in step with the site");
         Safely(StartLater, "Gil Ledger couldn't start the next run");
-        if (DateTime.UtcNow - helpersAt > TimeSpan.FromSeconds(30) && !engine.Active) CheckHelpers();
+        if (pluginsChanged)
+        {
+            // A helper turned on, off, installed or updated: said at once, not at the next 30 s check.
+            pluginsChanged = false;
+            Plugins.Forget();
+            CheckHelpers();
+        }
+        else if (DateTime.UtcNow - helpersAt > TimeSpan.FromSeconds(30) && !engine.Active) CheckHelpers();
         if (engine.Version != engineSeen || sync.Version != syncSeen)
         {
             engineSeen = engine.Version;
@@ -373,6 +396,7 @@ public sealed class LedgerSession : IDisposable
     public void Dispose()
     {
         Safely(() => Services.Chat.ChatMessage -= OnChat, "Gil Ledger couldn't stop listening to chat");
+        Safely(() => Services.PluginInterface.ActivePluginsChanged -= OnPluginsChanged, "Gil Ledger couldn't stop listening for plugins");
         // A run in hand is left paused ("The plugin was unloaded."), and the site hears so (2 s at most): it's
         // picked up again when the plugin loads.
         Safely(() =>
