@@ -19,6 +19,12 @@ public sealed partial class RunEngine
 {
     private long MaxGil => File?.MaxGil ?? 0;
 
+    /// <summary>The run buys at any price (<see cref="RunFile.AnyPrice"/>): its gil and prices don't stop a purchase.</summary>
+    private bool AnyPrice => File?.AnyPrice == true;
+
+    /// <summary>The most the run may spend: its gil agreed, or no end at any price (your gil still is one).</summary>
+    private long GilCap => AnyPrice ? long.MaxValue / 4 : MaxGil;
+
     /// <summary>Counts a purchase's gil, against the run's (and, on the market, its line's) budget.</summary>
     private void Count(RunLine line, bool market, long gil)
     {
@@ -261,9 +267,9 @@ public sealed partial class RunEngine
                     var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     if (!GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
-                    if (v.Price > price) return StepOutcome.Halt($"{v.NpcName} sells {name} for {v.Price:N0} gil, more than the run's {price:N0}.");
+                    if (!AnyPrice && v.Price > price) return StepOutcome.Halt($"{v.NpcName} sells {name} for {v.Price:N0} gil, more than the run's {price:N0}.");
                     n = Math.Min(missing, Math.Min(MaxPerPurchase, stack));
-                    if (MarketRule.VendorWhyNot(v.Price, n, MaxGil, Spent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
+                    if (MarketRule.VendorWhyNot(v.Price, n, GilCap, Spent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free).");
                     var row = InGame.ShopRow(v.ShopId, line.Item);
@@ -376,7 +382,8 @@ public sealed partial class RunEngine
     private List<Step> ListingSteps(RunStep step, RunLine line)
     {
         var name = InGame.ItemName(line.Item);
-        var budget = MarketRule.LineBudget(line.Amount, line.MaxPrice);
+        var maxPrice = AnyPrice ? uint.MaxValue : line.MaxPrice;
+        var budget = AnyPrice ? long.MaxValue / 4 : MarketRule.LineBudget(line.Amount, line.MaxPrice);
         var before = 0;
         long gilBefore = 0;
         long cost = 0;
@@ -426,12 +433,12 @@ public sealed partial class RunEngine
                         return GameUi.IsOpen(ErrandTable.ItemSearchResult) ? StepOutcome.Waiting : StepOutcome.Halt($"{name}'s listings closed.");
                     gone = false;
                     var gil = InGame.Gil();
-                    var runLeft = MarketRule.MarketLeft(MaxGil, Spent, config.MarketCeiling, MarketSpent);
+                    var runLeft = MarketRule.MarketLeft(GilCap, Spent, config.MarketCeiling, MarketSpent);
                     string? firstWhy = null;
                     foreach (var l in listings.OrderBy(l => l.UnitPrice))
                     {
                         if (tried.Contains(l.ListingId)) continue;
-                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, line.MaxPrice, missing, budget - lineSpent.GetValueOrDefault(line), runLeft, gil, line.Hq, l.Hq);
+                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, budget - lineSpent.GetValueOrDefault(line), runLeft, gil, line.Hq, l.Hq);
                         if (why != null)
                         {
                             firstWhy ??= why;
@@ -525,7 +532,7 @@ public sealed partial class RunEngine
                     Say(HelperNames.Ledger, $"Bought {now - before} × {name} for {spent:N0} gil.");
                     Touch(true);
                     if (spent > cost + 1) return StepOutcome.Halt($"That listing cost {spent:N0} gil, more than the {cost:N0} it showed.");
-                    if (Spent > MaxGil) return StepOutcome.Halt($"The run has spent {Spent:N0} gil, past the {MaxGil:N0} agreed.");
+                    if (!AnyPrice && Spent > MaxGil) return StepOutcome.Halt($"The run has spent {Spent:N0} gil, past the {MaxGil:N0} agreed.");
                     if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
                     return StepOutcome.Done;
                 },

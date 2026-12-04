@@ -254,7 +254,7 @@ public sealed partial class MainWindow
         runFacts.Add(new Kit.Fact("Steps", stepsText.Get(((long)done << 20) | (long)of, static k => $"{k >> 20} / {k & 0xFFFFF}")));
         runFacts.Add(new Kit.Fact("Elapsed", ElapsedText(run)));
         runFacts.Add(new Kit.Fact("Left, about", LeftText(run)));
-        var max = (long)run.File.MaxGil;
+        var max = run.File.AnyPrice ? -1 : (long)run.File.MaxGil;
         runFacts.Add(new Kit.Fact("Spent", spentText.Get(run.Spent, static v => Ui.Gil(v)), MaxGilNote(max),
             max > 0 && run.Spent > max ? Palette.Loss : null));
         return runFacts;
@@ -262,7 +262,7 @@ public sealed partial class MainWindow
 
     private readonly Memo<long> maxGilNote = new();
 
-    private string MaxGilNote(long max) => maxGilNote.Get(max, static v => v > 0 ? $"of {Ui.Gil(v)}" : "no gil agreed");
+    private string MaxGilNote(long max) => maxGilNote.Get(max, static v => v < 0 ? "any price" : v > 0 ? $"of {Ui.Gil(v)}" : "no gil agreed");
 
     private string ElapsedText(RunState run) =>
         run.StartedAt == null ? "—" : elapsedText.Get((long)Ui.Elapsed(run).TotalSeconds, static s => Ui.Clock(TimeSpan.FromSeconds(s)));
@@ -453,7 +453,7 @@ public sealed partial class MainWindow
         var max = (long)run.File.MaxGil;
         var minutes = (double)run.File.Estimate.Minutes;
         line = $"Sent {Ui.When(run.SentAt)} · {Ui.Plural(run.File.Steps.Count, "step", "steps")}"
-               + (max > 0 ? $" · up to {Ui.Gil(max)} gil" : string.Empty)
+               + (run.File.AnyPrice ? " · any price" : max > 0 ? $" · up to {Ui.Gil(max)} gil" : string.Empty)
                + (minutes > 0 ? $" · {Ui.About(minutes)}" : string.Empty);
         return inboxLines[run.Id] = line;
     }

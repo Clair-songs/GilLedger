@@ -161,6 +161,13 @@ public sealed record RunFile(
     public const string Format = "market-ledger-run";
     public const int Version = 1;
 
+    /// <summary>
+    /// Buy at any price (<c>anyPrice</c>, ticked on the site): neither the run's <see cref="MaxGil"/> nor a
+    /// market line's <c>maxPrice</c> (nor a vendor line's price) stops a purchase; your gil, and your market
+    /// ceiling in Settings when set, still do. The cheapest listings are still bought first.
+    /// </summary>
+    public bool AnyPrice { get; init; }
+
     /// <summary>The run's id as a Guid (the site's uuid), or Guid.Empty when it isn't one.</summary>
     public Guid Guid => Guid.TryParse(Id, out var g) ? g : Guid.Empty;
 
@@ -215,7 +222,7 @@ public sealed record RunFile(
             estimate = new RunEstimate(JsonRead.Num(e, "sellFor") ?? 0, JsonRead.Num(e, "spend") ?? 0, JsonRead.Num(e, "tax") ?? 0,
                 JsonRead.Num(e, "gathered") ?? 0, JsonRead.Num(e, "profit") ?? 0, JsonRead.Num(e, "minutes") ?? 0);
 
-        return new RunFile(id.Trim(), name, createdAt, character, targets, maxGil, steps, estimate);
+        return new RunFile(id.Trim(), name, createdAt, character, targets, maxGil, steps, estimate) { AnyPrice = JsonRead.Bool(o, "anyPrice") };
     }
 
     private static RunStep Step(JsonNode? n, int index)
@@ -316,7 +323,7 @@ public sealed record RunFile(
             }
             steps.Add(so);
         }
-        return new JsonObject
+        var file = new JsonObject
         {
             ["format"] = Format,
             ["version"] = Version,
@@ -337,6 +344,8 @@ public sealed record RunFile(
                 ["minutes"] = Estimate.Minutes,
             },
         };
+        if (AnyPrice) file["anyPrice"] = true;
+        return file;
     }
 
     private static JsonObject LineJson(RunLine l, RunStepKind kind)

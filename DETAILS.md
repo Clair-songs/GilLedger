@@ -28,7 +28,9 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   to NPCs, buys and takes from retainers. Nothing is bought above a line's price (`maxPrice` on the
   market, the vendor's price) or past the gil agreed on the site when the run was sent (`maxGil`),
   your own market ceiling, or your gil; every purchase question is checked against the price
-  chosen before it's answered. It pauses on anything it didn't expect.
+  chosen before it's answered. A run sent with **Buy at any price** ticked (`anyPrice`) skips the
+  line's price and the gil agreed: only your market ceiling and your gil stop it, the cheapest
+  listings still first. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
 - **Little of it has been tried in the game yet.** It loads, links to the site and takes runs; buying,
@@ -41,7 +43,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 
 The run file mirrors types.ts exactly, in camelCase JSON: `format` "market-ledger-run", `version`
 1, `id` (the site's uuid), `name`, `createdAt`, `character`, `targets`, `maxGil`, `steps`,
-`estimate`. Each step has an `id` and a `kind`:
+`estimate`, and `anyPrice` (true only when ticked: buy past `maxGil` and each line's price). Each step has an `id` and a `kind`:
 
 | kind | lines | done by |
 | --- | --- | --- |

@@ -56,6 +56,18 @@ public class RunAgainTests
         Assert.Equal(7, f.Steps[7].Lines[0].Need);
     }
 
+    [Fact]
+    public void Any_price_is_read_written_and_kept()
+    {
+        var plain = RunFile.Parse(RunFileTests.Sample);
+        Assert.False(plain.AnyPrice);
+        Assert.False(plain.ToJson().ContainsKey("anyPrice"));
+        var any = RunFile.Parse(RunFileTests.Sample.Replace("\"maxGil\": 52000,", "\"maxGil\": 52000, \"anyPrice\": true,"));
+        Assert.True(any.AnyPrice);
+        Assert.True(RunFile.From(any.ToJson()).AnyPrice);
+        Assert.True(RunAgain.Make(any, NewId, Now, _ => 0, _ => Array.Empty<(uint, int)>()).AnyPrice);
+    }
+
     [Theory]
     [InlineData("Gems (copy)", "Gems")]
     [InlineData("Gems (rest)", "Gems")]

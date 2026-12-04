@@ -261,7 +261,7 @@ public sealed partial class RunEngine : IDisposable
         notes = new string?[file.Steps.Count];
         StepIndex = 0;
         StartedAt = DateTime.UtcNow;
-        Say(HelperNames.Ledger, $"Started \"{file.Name}\": {file.Steps.Count} step{(file.Steps.Count == 1 ? string.Empty : "s")}, {(file.MaxGil > 0 ? $"up to {file.MaxGil:N0} gil agreed" : "no gil agreed")}.");
+        Say(HelperNames.Ledger, $"Started \"{file.Name}\": {file.Steps.Count} step{(file.Steps.Count == 1 ? string.Empty : "s")}, {(file.AnyPrice ? "buying at any price" : file.MaxGil > 0 ? $"up to {file.MaxGil:N0} gil agreed" : "no gil agreed")}.");
         if (pausedWhy != null)
         {
             Status = RunStatus.Paused;

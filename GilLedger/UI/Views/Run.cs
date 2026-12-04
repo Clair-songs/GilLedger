@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         var minutes = (double)run.File.Estimate.Minutes;
         var profit = (long)run.File.Estimate.Profit;
         line = Ui.Plural(run.Steps.Count, "step", "steps")
-               + (max > 0 ? $" · up to {Ui.Gil(max)} gil" : string.Empty)
+               + (run.File.AnyPrice ? " · any price" : max > 0 ? $" · up to {Ui.Gil(max)} gil" : string.Empty)
                + (minutes > 0 ? $" · {Ui.About(minutes)}" : string.Empty)
                + (profit != 0 ? $" · {(profit > 0 ? "+" : "−")}{Ui.Gil(Math.Abs(profit))} gil, about" : string.Empty);
         return runLines[id] = line;
@@ -316,8 +316,9 @@ public sealed partial class MainWindow
         if (who?.FreeSlots is { } slots)
             NumberRow("Free bag slots", nowSlots.Get(slots, static v => Ui.Count((int)v)), slots < config.KeepFreeSlots ? Palette.Loss : null);
         if (who?.Gil is { } gil) NumberRow("Gil now", nowGil.Get(gil, static v => Ui.Gil(v)));
-        var max = (long)run.File.MaxGil;
+        var max = run.File.AnyPrice ? 0 : (long)run.File.MaxGil;
         NumberRow("Spent this run", nowSpent.Get(run.Spent, static v => v > 0 ? "−" + Ui.Gil(v) : "0"), run.Spent > 0 ? Palette.Loss : null);
+        if (run.File.AnyPrice) NumberRow("Agreed on the site", "Any price", Palette.Muted);
         if (max > 0)
         {
             NumberRow("Agreed on the site", nowMax.Get(max, static v => Ui.Gil(v)), Palette.Muted);
