@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         var dl = Kit.Dl;
         var titleH = Lines.Draw(dl, at, tw, "Gil Ledger plans and keeps order. Other plugins do the work.", Face.SansSemibold, 14, Palette.Ink, 20);
         var lineH = Lines.Draw(dl, new Vector2(at.X, at.Y + titleH + S(4)), tw,
-            "It doesn't craft, gather or walk by itself: it asks the plugin that already does that well, waits for it, and checks the count in your bags. It does the buying itself, at or under each line's price and never past the gil you agreed to on the site, unless you sent the run to buy at any price.",
+            "It doesn't craft, gather or walk by itself: it asks the plugin that already does that well, waits for it, and checks the count in your bags. It does the buying itself, at or under each line's price and never past the gil you agreed to on the site, unless you sent the run to buy at any price (then up to 3 times each line's price).",
             Face.Sans, 12, Palette.Muted, 18);
         var h = titleH + S(4) + lineH;
         if (Kit.Button("##helpers-again", new Vector2(at.X + w - bw, at.Y + MathF.Max(0, (h - Kit.ButtonHeight(BtnSize.Tiny)) / 2)), again, Btn.Glass,
@@ -60,7 +60,7 @@ public sealed partial class MainWindow
         Lines.Para("It sends your jobs and levels, gil and free slots, what you hold, each run's progress and your retainers' sales and listings. Never your chat or anyone else's names.",
             Palette.Muted, 12, 18);
         Kit.Gap(10);
-        Lines.Para("On the market board it buys at or under each line's price from the plan, checks every purchase question against it, and stops before the run's agreed gil (a run sent to buy at any price stops only at your gil and your market ceiling). Purchases don't wait for you; retainer clicks it hasn't been trusted with wait for Continue (Settings).",
+        Lines.Para("On the market board it buys at or under each line's price from the plan, checks every purchase question against it, and stops before the run's agreed gil (a run sent to buy at any price goes past it, up to 3 times each line's price, and stops at your gil and your market ceiling). Purchases don't wait for you; retainer clicks it hasn't been trusted with wait for Continue (Settings).",
             Palette.Muted, 12, 18);
         Kit.EndPanel();
 

@@ -387,7 +387,7 @@ public sealed class HudWindow : Window, IDisposable
             Kit.Reserve(p, w, S(4));
         }
         Kit.Gap(6);
-        Lines.Para(run.File.AnyPrice ? "It buys by itself, cheapest first, at any price: only your gil and your market ceiling stop it."
+        Lines.Para(run.File.AnyPrice ? "It buys by itself, cheapest first, past the agreed gil, but never over 3 times each line's price."
             : "It buys by itself at or under each line's price, never past the agreed gil.", Palette.Faint, 11, 16);
     }
 

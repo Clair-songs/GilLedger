@@ -162,9 +162,10 @@ public sealed record RunFile(
     public const int Version = 1;
 
     /// <summary>
-    /// Buy at any price (<c>anyPrice</c>, ticked on the site): neither the run's <see cref="MaxGil"/> nor a
-    /// market line's <c>maxPrice</c> (nor a vendor line's price) stops a purchase; your gil, and your market
-    /// ceiling in Settings when set, still do. The cheapest listings are still bought first.
+    /// Buy at any price (<c>anyPrice</c>, ticked on the site): the run's <see cref="MaxGil"/> and a vendor line's
+    /// price don't stop a purchase, and a market line buys up to 3 times its <c>maxPrice</c> for one
+    /// (<see cref="MarketRule.AnyPriceTop"/>); your gil, and your market ceiling in Settings when set, still
+    /// stop it. The cheapest listings are still bought first.
     /// </summary>
     public bool AnyPrice { get; init; }
 

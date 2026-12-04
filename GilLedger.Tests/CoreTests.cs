@@ -141,6 +141,11 @@ public class MarketRuleTests
     {
         Assert.Null(MarketRule.WhyNot(1150, 5, 0, 1150, 10, 100_000, 100_000, 100_000));
         Assert.Contains("the run allows", MarketRule.WhyNot(1151, 5, 0, 1150, 10, 100_000, 100_000, 100_000));
+        // At any price: up to 3 times the line's price, never a joke listing.
+        Assert.Equal(15_000, MarketRule.AnyPriceTop(5_000));
+        Assert.Equal(0, MarketRule.AnyPriceTop(-1));
+        Assert.Null(MarketRule.WhyNot(15_000, 1, 0, MarketRule.AnyPriceTop(5_000), 1, long.MaxValue / 4, long.MaxValue / 4, 10_000_000));
+        Assert.Contains("the run allows", MarketRule.WhyNot(3_000_000, 1, 0, MarketRule.AnyPriceTop(5_000), 1, long.MaxValue / 4, long.MaxValue / 4, 10_000_000));
         Assert.Contains("left for this line", MarketRule.WhyNot(1000, 99, 0, 1150, 10, 20_000, 1_000_000, 1_000_000));
         Assert.Contains("gil agreed", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000));
         Assert.Contains("market ceiling", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000, byCeiling: true));

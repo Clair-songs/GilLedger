@@ -41,6 +41,15 @@ public static class MarketRule
     public static long MarketLeft(long maxGil, long spent, long ceiling, long marketSpent) =>
         Math.Max(0, Math.Min(maxGil - spent, ceiling > 0 ? ceiling - marketSpent : long.MaxValue));
 
+    /// <summary>At any price, a listing is still never bought at more than this many times its line's <c>maxPrice</c> for one.</summary>
+    public const int AnyPriceTimes = 3;
+
+    /// <summary>
+    /// The most for one at any price: <see cref="AnyPriceTimes"/> times the line's <c>maxPrice</c>, so a listing priced as
+    /// a joke or a mistake (3,000,000 for an item that sells for 5,000) is left alone.
+    /// </summary>
+    public static long AnyPriceTop(long maxPrice) => Math.Max(0, maxPrice) * AnyPriceTimes;
+
     /// <summary>Your market ceiling, not the run's gil, is what leaves <see cref="MarketLeft"/> (always so at any price).</summary>
     public static bool ByCeiling(long maxGil, long spent, long ceiling, long marketSpent) =>
         ceiling > 0 && ceiling - marketSpent < maxGil - spent;

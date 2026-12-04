@@ -29,8 +29,9 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   market, the vendor's price) or past the gil agreed on the site when the run was sent (`maxGil`),
   your own market ceiling, or your gil; every purchase question is checked against the price
   chosen before it's answered. A run sent with **Buy at any price** ticked (`anyPrice`) skips the
-  line's price and the gil agreed: only your market ceiling and your gil stop it, the cheapest
-  listings still first. It pauses on anything it didn't expect.
+  gil agreed and the vendor's price, and buys on the market up to 3 times each line's `maxPrice`
+  (`MarketRule.AnyPriceTop`: a listing priced as a joke is still left alone); your market ceiling
+  and your gil stop it too, the cheapest listings still first. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
 - **Little of it has been tried in the game yet.** It loads, links to the site and takes runs; buying,
@@ -43,7 +44,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 
 The run file is the site's (`public/app.js` writes it from `public/planner.js`'s plan), in camelCase JSON: `format` "market-ledger-run", `version`
 1, `id` (the site's uuid), `name`, `createdAt`, `character`, `targets`, `maxGil`, `steps`,
-`estimate`, and `anyPrice` (true only when ticked: buy past `maxGil` and each line's price). Each step has an `id` and a `kind`:
+`estimate`, and `anyPrice` (true only when ticked: buy past `maxGil`, and up to 3 times each line's price). Each step has an `id` and a `kind`:
 
 | kind | lines | done by |
 | --- | --- | --- |

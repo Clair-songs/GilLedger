@@ -12,15 +12,15 @@ namespace GilLedger.Session;
 /// Buying (Decorium's plugin's errand buying): at gil shops, the line's price; on the market
 /// board, the cheapest listings at or under the line's <c>maxPrice</c> (<see cref="MarketRule"/>). Never
 /// past the gil agreed for the run (<c>maxGil</c>), your market ceiling or your gil, and never into the
-/// bag slots you keep free (a run sent at any price, <see cref="RunFile.AnyPrice"/>, skips the line's price
-/// and the gil agreed). Every purchase question the game asks is checked against what was chosen
+/// bag slots you keep free (a run sent at any price, <see cref="RunFile.AnyPrice"/>, skips the gil agreed and
+/// buys up to 3 times each line's price). Every purchase question the game asks is checked against what was chosen
 /// (the price, and the item's name at a shop) before it's answered yes; anything else is said no to.
 /// </summary>
 public sealed partial class RunEngine
 {
     private long MaxGil => File?.MaxGil ?? 0;
 
-    /// <summary>The run buys at any price (<see cref="RunFile.AnyPrice"/>): its gil and prices don't stop a purchase.</summary>
+    /// <summary>The run buys at any price (<see cref="RunFile.AnyPrice"/>): past its gil, and up to 3 times each line's price.</summary>
     private bool AnyPrice => File?.AnyPrice == true;
 
     /// <summary>The most the run may spend: its gil agreed, or no end at any price (your gil still is one).</summary>
@@ -383,7 +383,7 @@ public sealed partial class RunEngine
     private List<Step> ListingSteps(RunStep step, RunLine line)
     {
         var name = InGame.ItemName(line.Item);
-        var maxPrice = AnyPrice ? uint.MaxValue : line.MaxPrice;
+        var maxPrice = AnyPrice ? MarketRule.AnyPriceTop(line.MaxPrice) : line.MaxPrice;
         var budget = AnyPrice ? long.MaxValue / 4 : MarketRule.LineBudget(line.Amount, line.MaxPrice);
         var before = 0;
         long gilBefore = 0;
