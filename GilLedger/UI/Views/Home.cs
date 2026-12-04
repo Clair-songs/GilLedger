@@ -272,7 +272,7 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// The run's buttons, wrapping when narrow: Continue (when a click is held for you), Pause or
-    /// Resume, Skip step, Stop; and Open on your site when asked. Ended runs have only the link.
+    /// Resume, Skip step, Stop; and Open on your site when asked. Ended runs have Delete and the link.
     /// </summary>
     private void RunButtons(int where, RunState run, bool withOpen)
     {
@@ -327,6 +327,18 @@ public sealed partial class MainWindow
                     }, danger: true);
             }
         }
+        else
+        {
+            const string delete = "Delete";
+            if (Kit.Button(Ids.Of("##run-delete", where), row.Next(Kit.ButtonWidth(delete, BtnSize.Tiny, Icon.Trash), h), delete, Btn.Glass, BtnSize.Tiny, Icon.Trash,
+                    0, false, "Takes it off here and deletes it on your site"))
+            {
+                // Only the run it was asked about (not one started meanwhile).
+                var (id, name) = (run.File.Guid, run.File.Name);
+                Ask("Delete this run?", $"\"{name}\" goes from here and is deleted on your site, with its log and what it spent (your books there stop counting it). This can't be undone.",
+                    "Delete it", "Keep it", () => session.Delete(id), danger: true);
+            }
+        }
         if (withOpen)
         {
             const string open = "Open on your site";
@@ -353,7 +365,7 @@ public sealed partial class MainWindow
         // The run being taken, or why the last Start didn't (the run in hand already stopped, the game in a cutscene…).
         if (session.Notice is { Length: > 0 } notice)
         {
-            Lines.Para(notice, session.Starting != null ? Palette.Muted : Palette.Loss, 13, 19.5f);
+            Lines.Para(notice, session.Starting != null || session.Deleting != null ? Palette.Muted : Palette.Loss, 13, 19.5f);
             Kit.Gap(10);
         }
         if (inbox.Count == 0)
@@ -379,6 +391,13 @@ public sealed partial class MainWindow
             var by = at.Y + (h - bh) / 2;
             var x = at.X + w - S(10);
             x -= bh;
+            if (Kit.IconButton(Ids.Of("##inbox-delete", i), new Vector2(x, by), Icon.Trash, "Delete it, here and on your site", 30, Btn.Quiet))
+            {
+                var (id, name) = (run.Id, run.Name);
+                Ask("Delete this run?", $"\"{name}\" is deleted on your site too. This can't be undone.",
+                    "Delete it", "Keep it", () => session.Delete(id), danger: true);
+            }
+            x -= S(4) + bh;
             if (Kit.IconButton(Ids.Of("##inbox-open", i), new Vector2(x, by), Icon.ExternalLink, "Open it on your site", 30, Btn.Quiet))
                 Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.Id.ToString()));
             const string start = "Start now";

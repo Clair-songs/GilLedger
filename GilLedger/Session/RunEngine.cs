@@ -115,6 +115,15 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>A run is in hand and not finished.</summary>
     public bool Active => File != null && !RunWords.Finished(Status);
 
+    /// <summary>The run that ended here let go (it was deleted): Home shows none until the next one. Never one still in hand.</summary>
+    public bool Forget(Guid id)
+    {
+        if (File is not { } file || file.Guid != id || Active) return false;
+        File = null;
+        Touch(true);
+        return true;
+    }
+
     /// <summary>The key of the character you're playing (the site's id for it), or null when not known; set by the session.</summary>
     public Func<string?> CharacterKey { get; set; } = () => null;
 

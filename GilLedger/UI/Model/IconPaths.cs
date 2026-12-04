@@ -28,6 +28,7 @@ namespace GilLedger.UI
         Pickaxe,
         ArrowDownToLine,
         ArrowUpFromLine,
+        Trash,
     }
 }
 
@@ -76,6 +77,7 @@ namespace GilLedger.UI.Model
             }, false),
             [Icon.ArrowDownToLine] = (new[] { "M12 17V3", "m6 11 6 6 6-6", "M19 21H5" }, false),
             [Icon.ArrowUpFromLine] = (new[] { "m18 9-6-6-6 6", "M12 3v14", "M5 21h14" }, false),
+            [Icon.Trash] = (new[] { "M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "M10 11v6", "M14 11v6" }, false),
             [Icon.Inbox] = (new[] { "M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" }, false),
         };
 

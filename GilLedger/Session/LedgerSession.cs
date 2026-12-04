@@ -124,7 +124,7 @@ public sealed class LedgerSession : IDisposable
     /// What became of Start, in words for players: that the run is being taken from the site, or (for half a minute)
     /// why it can't start.
     /// </summary>
-    public string? Notice => Starting != null || DateTime.UtcNow < noticeUntil ? notice : null;
+    public string? Notice => Starting != null || Deleting != null || DateTime.UtcNow < noticeUntil ? notice : null;
 
     private string? notice;
     private DateTime noticeUntil;
@@ -140,6 +140,9 @@ public sealed class LedgerSession : IDisposable
 
     /// <summary>The run being taken from the site (Start pressed, the site not answered yet), or null.</summary>
     public Guid? Starting { get; private set; }
+
+    /// <summary>The run being deleted on the site (Delete answered yes, the site not answered yet), or null.</summary>
+    public Guid? Deleting { get; private set; }
 
     /// <summary>
     /// Starts a run from the inbox. Everything that would stop it is checked first, then the site is asked
@@ -157,6 +160,11 @@ public sealed class LedgerSession : IDisposable
         if (Starting != null)
         {
             Notify("Another run is being taken from the site. Wait a moment.");
+            return;
+        }
+        if (Deleting == runId)
+        {
+            Notify("That run is being deleted.");
             return;
         }
         if (engine.CanStart(waiting.File, overRunInHand: true) is { } why)
@@ -225,6 +233,49 @@ public sealed class LedgerSession : IDisposable
         if (run.Progress is { } p) progress = (p with { Status = RunStatus.Stopped, Message = message, UpdatedAt = DateTime.UtcNow }).ToJson();
         sync.QueueFinal(mine, mine.ToString(), RunStatus.Stopped, progress, run.TakenKey);
         SetRunInHand(null);
+    }
+
+    /// <summary>
+    /// Deletes a run on the site, then here: one waiting in the inbox, or the one that ended here (one still in
+    /// hand is stopped first). The window asks you before.
+    /// </summary>
+    public void Delete(Guid runId)
+    {
+        var ended = engine.File is { } file && file.Guid == runId ? file : null;
+        if (ended != null && engine.Active)
+        {
+            Notify("Stop the run before deleting it.");
+            return;
+        }
+        if (Starting == runId)
+        {
+            Notify("That run is being taken from the site. Wait a moment.");
+            return;
+        }
+        if (Deleting != null)
+        {
+            Notify("Another run is being deleted. Wait a moment.");
+            return;
+        }
+        var name = ended?.Name ?? sync.Waiting.FirstOrDefault(w => w.Id == runId).Name ?? "The run";
+        Deleting = runId;
+        notice = $"Deleting \"{name}\"…";
+        Changed?.Invoke();
+        sync.Delete(runId, ended != null ? engine.RunKey ?? sync.Character?.Key : sync.Character?.Key, r =>
+        {
+            Deleting = null;
+            if (!r.Ok)
+            {
+                Notify($"\"{name}\" couldn't be deleted: {r.Why ?? "the site didn't answer."}");
+                return;
+            }
+            notice = null;
+            if (later.Remove(runId)) laterVersion++;
+            sentAt.Remove(runId);
+            engine.Forget(runId);
+            if (config.RunInHand == runId.ToString()) SetRunInHand(null);
+            Changed?.Invoke();
+        });
     }
 
     public void Pause() => engine.Pause("Paused by you.");

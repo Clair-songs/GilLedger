@@ -28,6 +28,8 @@ namespace GilLedger.Session;
 /// as the plugin unloads) is queued until the site takes it, so starting another never loses it.</item>
 /// <item><c>ml_plugin_sales</c> and <c>ml_plugin_listings</c>: a retainer's sales and listings, read while
 /// their windows are open, each sent once.</item>
+/// <item><c>ml_plugin_delete_run</c>: a run deleted from Home (<see cref="Delete"/>): one waiting, or the one
+/// that ended here.</item>
 /// </list>
 /// Calls run off the framework thread; their answers come back to it (<see cref="Tick"/>). Nothing is
 /// sent before the plugin's linked. The token is never logged.
@@ -431,7 +433,8 @@ public sealed class SiteSync : IDisposable
                     }
                 }
             // A run this plugin has had in hand isn't offered again (the inbox may be a moment behind).
-            Waiting = waiting.Where(w => !engine.Taken.Contains(w.Item1)).ToList();
+            // Nor one deleted here (an answer on its way as it was deleted still had it).
+            Waiting = waiting.Where(w => !engine.Taken.Contains(w.Item1) && !deleted.Contains(w.Item1)).ToList();
             Version++;
             if (!activeSeen)
             {
@@ -636,6 +639,50 @@ public sealed class SiteSync : IDisposable
                     Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
                     offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
                     Version++;
+                }
+                then(r);
+            });
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>The runs deleted here: never offered again.</summary>
+    private readonly HashSet<Guid> deleted = new();
+
+    /// <summary>
+    /// Deletes a run on the site: one waiting in the inbox, or the one that ended here (the site refuses one
+    /// another plugin has in hand). <paramref name="key"/> is the character that carried it out, if any.
+    /// Deleted (or already gone), it leaves the inbox at once and its last word isn't sent.
+    /// <paramref name="then"/> runs on the framework thread with the answer, whatever happens.
+    /// </summary>
+    public void Delete(Guid id, string? key, Action<RpcResult> then)
+    {
+        if (!site.Linked || Link is not LinkState.Linked)
+        {
+            then(new RpcResult(false, null, "the plugin isn't linked to the site (Settings), so it can't delete the run there."));
+            return;
+        }
+        var args = new JsonObject { ["p_run"] = id.ToString() };
+        if (key is { Length: > 0 }) args["p_key"] = key;
+        var gen = generation;
+        site.Call("ml_plugin_delete_run", args).ContinueWith(t =>
+        {
+            var r = t.Status == TaskStatus.RanToCompletion ? t.Result : new RpcResult(false, null, "The call failed.", Unreachable: true);
+            answers.Enqueue(() =>
+            {
+                if (gen != generation) r = new RpcResult(false, null, "The link changed meanwhile: try again.");
+                else if (r.TokenRefused || r.Hint == "off")
+                {
+                    Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
+                    offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
+                    Version++;
+                }
+                else if (r.Ok)
+                {
+                    deleted.Add(id);
+                    finals.RemoveAll(f => f.Id == id);
+                    Waiting = Waiting.Where(w => w.Id != id).ToList();
+                    Version++;
+                    inbox.Changed();
                 }
                 then(r);
             });
