@@ -438,6 +438,13 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.9 (2026-12-04)
+
+The market board finds the item's row among the search results by its ID (`AgentItemSearch`), so an
+item whose name is in many others' (Black Star among the Black Star gear) is opened even when it's out
+of view; else by its name, else the first dozen results one by one. When you're asked to open it, the
+log says why. Stop and failure lines name the step they happened at, without the "✕" the font lacked.
+
 ### 0.1.8 (2026-12-04)
 
 Runs can be deleted from the plugin: a trash icon on each run sent from the site, and Delete on a run
