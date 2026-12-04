@@ -449,6 +449,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.11 (2026-12-04)
+
+Run again in the History tab: the site sends the run's file (`ml_plugin_run_file`), the plugin counts
+each line's need again from your bags (`RunAgain.Make`, as the site's `fill`, recipe ingredients from
+the Recipe sheet), and sends it as a new run (`ml_plugin_run_again`) that waits in Home.
+
 ### 0.1.10 (2026-12-04)
 
 A History tab: the runs that ended, from the site (`ml_plugin_history`), the last 30, each with how it
