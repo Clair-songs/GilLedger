@@ -446,6 +446,13 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.10 (2026-12-04)
+
+A History tab: the runs that ended, from the site (`ml_plugin_history`), the last 30, each with how it
+ended and why, its steps done, what it spent and how long it took; Open on your site and Delete. Craft
+steps put on the job's saved gear set with the highest item level before Artisan starts
+(`GearChoice.Best`), and say so in the log.
+
 ### 0.1.9 (2026-12-04)
 
 The market board finds the item's row among the search results by its ID (`AgentItemSearch`), so an
