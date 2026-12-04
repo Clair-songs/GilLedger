@@ -234,7 +234,7 @@ public static class SaleHistory
                 else if (quantity == null && n <= 9999) quantity = n;
             }
             if (price == null || quantity == null || time == null) continue;
-            // Kept as the window has it: whether that's for one or for the whole sale isn't checked in the game yet.
+            // Kept as the window has it: the price for one (checked in the game), so the sale brought in price × quantity.
             var at = DateTimeOffset.FromUnixTimeSeconds(time.Value).UtcDateTime;
             if (at > now.AddDays(1)) continue;
             rows.Add(new SaleRow(retainer, item, hq, (int)quantity.Value, price.Value, at));
