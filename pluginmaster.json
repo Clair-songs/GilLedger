@@ -3,7 +3,7 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.11.0",
+    "AssemblyVersion": "0.1.12.0",
     "Description": "A copy of koko's Market Ledger plugin (AGPL-3.0), working with the Gil Ledger site. You plan a run on the site; this plugin carries it out, step by step, by asking the plugins you already use to do the work: Artisan crafts, GatherBuddy Reborn gathers, Lifestream travels and vnavmesh walks. It takes materials from your retainers at a summoning bell, and buys from vendors and on the market board by itself, never above each line's price and never past the gil you agreed to on the site. It stops for combat, duties, cutscenes and anything it didn't expect.\n\nIt also tells the site your job levels, what you hold (bags, crystals, saddlebags, retainers as you open them), and your retainers' listings and sales, so the site can show them.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream; AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1796401868,
+    "LastUpdate": 1796405536,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "Run again in the History tab: the same steps as a run that ended, the amounts counted from your bags now, sent to Home to start."
+    "Changelog": "Buy at any price: a run sent with it ticked on the site buys past its gil and each item's price (your gil on hand and your own market ceiling still stop it). History shows what such runs spent."
   }
 ]

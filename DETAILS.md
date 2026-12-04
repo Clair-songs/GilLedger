@@ -451,6 +451,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.12 (2026-12-04)
+
+Buy at any price: a run file with `anyPrice: true` (a tick on the site's Plan page) skips its `maxGil`,
+each line's `maxPrice` and the vendor price check. Gil on hand and the Settings market ceiling still
+apply. `ml_plugin_history` gives `any_price`, and History shows such runs as spent "at any price".
+
 ### 0.1.11 (2026-12-04)
 
 Run again in the History tab: the site sends the run's file (`ml_plugin_run_file`), the plugin counts
