@@ -427,6 +427,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.6 (2026-12-04)
+
+Code no longer needed removed: the older-site arguments (`SiteArgs`), the holdings totals (`p_items`, which
+the site ignores since its c078ab6), and two copies of the same search and retry. Nothing changes in how
+runs work. This file now describes Gil Ledger.
+
 ### 0.1.5 (2026-12-04)
 
 Grammar fixes in the plugin's messages: "1 free slot" (not "1 free slots") when your bags are nearly
