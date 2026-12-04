@@ -365,7 +365,7 @@ public sealed partial class MainWindow
         // The run being taken, or why the last Start didn't (the run in hand already stopped, the game in a cutscene…).
         if (session.Notice is { Length: > 0 } notice)
         {
-            Lines.Para(notice, session.Starting != null || session.Deleting != null ? Palette.Muted : Palette.Loss, 13, 19.5f);
+            Lines.Para(notice, session.NoticeIsProblem ? Palette.Loss : Palette.Muted, 13, 19.5f);
             Kit.Gap(10);
         }
         if (inbox.Count == 0)

@@ -114,11 +114,6 @@ public static class StepMath
     }
 }
 
-/// <summary>
-/// The order gathering steps are taken in. Gather steps one after another need nothing from each other,
-/// so among them the one whose node opens soonest goes first (a step with an untimed node is open now),
-/// and the others wait their turn: no waiting for one window while another is open. Pure, so it's tested.
-/// </summary>
 /// <summary>A saved gear set: its number (from 0; the game shows it plus 1), its name and its item level as saved.</summary>
 public readonly record struct GearSet(int Id, string Name, int ItemLevel);
 
@@ -136,6 +131,11 @@ public static class GearChoice
     }
 }
 
+/// <summary>
+/// The order gathering steps are taken in. Gather steps one after another need nothing from each other,
+/// so among them the one whose node opens soonest goes first (a step with an untimed node is open now),
+/// and the others wait their turn: no waiting for one window while another is open. Pure, so it's tested.
+/// </summary>
 public static class GatherOrder
 {
     /// <summary>

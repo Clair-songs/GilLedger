@@ -763,6 +763,13 @@ public sealed class SiteSync : IDisposable
                 then(new RpcResult(false, null, $"the site's copy of the run can't be read ({ex.Message})"), null);
                 return;
             }
+            catch (Exception ex)
+            {
+                // Counting the bags or reading a recipe failed: said, and Run again can be pressed again.
+                Services.Log.Warning(ex, "Gil Ledger couldn't make the run again");
+                then(new RpcResult(false, null, "the plugin couldn't count it from your bags (see /xllog)."), null);
+                return;
+            }
             Once("ml_plugin_run_again", new JsonObject { ["p_from"] = from.ToString(), ["p_run"] = again.ToJson() }, s =>
             {
                 if (s.Ok) inbox.Changed();

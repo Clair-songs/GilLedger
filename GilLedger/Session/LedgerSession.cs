@@ -141,6 +141,9 @@ public sealed class LedgerSession : IDisposable
     /// </summary>
     public string? Notice => Starting != null || Deleting != null || Remaking != null || DateTime.UtcNow < noticeUntil ? notice : null;
 
+    /// <summary>The notice says why something didn't go (red), not what's going on or what went well.</summary>
+    public bool NoticeIsProblem { get; private set; }
+
     private string? notice;
     private DateTime noticeUntil;
 
@@ -193,6 +196,7 @@ public sealed class LedgerSession : IDisposable
         var (file, name, sent) = (waiting.File, waiting.Name, waiting.SentAt);
         Starting = runId;
         notice = $"Taking \"{name}\" from the site…";
+        NoticeIsProblem = false;
         Changed?.Invoke();
         sync.Claim(file, r =>
         {
@@ -278,6 +282,7 @@ public sealed class LedgerSession : IDisposable
         var name = ended?.Name ?? sync.Waiting.FirstOrDefault(w => w.Id == runId).Name ?? sync.History.FirstOrDefault(h => h.Id == runId)?.Name ?? "The run";
         Deleting = runId;
         notice = $"Deleting \"{name}\"…";
+        NoticeIsProblem = false;
         Changed?.Invoke();
         sync.Delete(runId, ended != null ? engine.RunKey ?? sync.Character?.Key : sync.Character?.Key, r =>
         {
@@ -316,6 +321,7 @@ public sealed class LedgerSession : IDisposable
         }
         Remaking = runId;
         notice = $"Making \"{name}\" again…";
+        NoticeIsProblem = false;
         Changed?.Invoke();
         sync.RunAgain(runId, file => Core.RunAgain.Make(file, Guid.NewGuid(), DateTime.UtcNow, InGame.BagCount, InGame.RecipeIngredients), (r, again) =>
         {
@@ -326,6 +332,7 @@ public sealed class LedgerSession : IDisposable
                 return;
             }
             notice = $"\"{again.Name}\" is in Home, its amounts counted from your bags: Start it there.";
+            NoticeIsProblem = false;
             noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             Changed?.Invoke();
             sent?.Invoke();
@@ -493,6 +500,7 @@ public sealed class LedgerSession : IDisposable
     private void Notify(string words)
     {
         notice = words;
+        NoticeIsProblem = true;
         noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         Services.Chat.PrintError(words, "Gil Ledger");
         Changed?.Invoke();
