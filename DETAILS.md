@@ -451,6 +451,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.13 (2026-12-04)
+
+A listing your market ceiling stops is said to be stopped by the ceiling (`MarketRule.ByCeiling`), not by
+the run's gil. The HUD, the "Not bought" message, the Helpers tab and the plugin's description say what
+changes at any price. This file and the README brought up to date.
+
 ### 0.1.12 (2026-12-04)
 
 Buy at any price: a run file with `anyPrice: true` (a tick on the site's Plan page) skips its `maxGil`,
