@@ -383,7 +383,9 @@ public sealed partial class MainWindow : Window, IDisposable
             var pad = S(24);
             var inner = width - pad * 2;
             var cardH = confirmCardH > 0 ? confirmCardH : S(200);
-            var cardPos = new Vector2(winPos.X + (winSize.X - width) / 2, winPos.Y + MathF.Max(S(40), (winSize.Y - cardH) / 2));
+            // On whole pixels: ImGui rounds each row's place down, so a card on half a pixel measures a pixel
+            // taller or shorter, which moved it again next frame (it shook).
+            var cardPos = new Vector2(MathF.Floor(winPos.X + (winSize.X - width) / 2), MathF.Floor(winPos.Y + MathF.Max(S(40), (winSize.Y - cardH) / 2)));
             var r = S(Palette.RadiusXl);
             dl.AddRectFilled(cardPos, cardPos + new Vector2(width, cardH), Palette.U32(Palette.Card), r);
             dl.AddRect(cardPos, cardPos + new Vector2(width, cardH), Palette.U32(Palette.Line), r);
@@ -410,7 +412,7 @@ public sealed partial class MainWindow : Window, IDisposable
             if (ImGui.IsKeyPressed(ImGuiKey.Escape)) close = true;
             Kit.Reserve(buttons, inner, Kit.ButtonHeight(BtnSize.Md));
             Kit.PopBox();
-            confirmCardH = Kit.At.Y - cardPos.Y + pad;
+            confirmCardH = MathF.Ceiling(Kit.At.Y - cardPos.Y + pad);
             if (close && ReferenceEquals(confirm, c)) confirm = null;
         }
         finally
