@@ -108,6 +108,19 @@ public static unsafe class InGame
         return n;
     }
 
+    private static readonly Dictionary<uint, (uint Item, int Amount)[]> Ingredients = new();
+
+    /// <summary>What one synthesis of a recipe takes (crystals too), from the Recipe sheet; none when not known.</summary>
+    public static IReadOnlyList<(uint Item, int Amount)> RecipeIngredients(uint recipeId)
+    {
+        if (Ingredients.TryGetValue(recipeId, out var list)) return list;
+        list = Services.Data.GetExcelSheet<Recipe>().TryGetRow(recipeId, out var r)
+            ? r.Ingredient.Zip(r.AmountIngredient).Where(x => x.First.RowId != 0 && x.Second > 0).Select(x => (x.First.RowId, (int)x.Second)).ToArray()
+            : Array.Empty<(uint, int)>();
+        Ingredients[recipeId] = list;
+        return list;
+    }
+
     private static readonly Dictionary<uint, string> Names = new();
 
     /// <summary>An item's name in your client's language (any item, not only furnishings).</summary>

@@ -10,7 +10,8 @@ namespace GilLedger.UI;
 /// <summary>
 /// History: the runs that ended (done, stopped or failed), newest first, as the site keeps them: each one's
 /// name, how it ended and when, its steps done, what it spent of the gil agreed and how long it took, and,
-/// for one that didn't finish, why. Each opens on the site, or is deleted (asked first). Asked for from the
+/// for one that didn't finish, why. Each is run again (its amounts counted from your bags, sent to Home),
+/// opens on the site, or is deleted (asked first). Asked for from the
 /// site while the tab is open, every minute and after a run ends; Refresh asks at once.
 /// </summary>
 public sealed partial class MainWindow
@@ -95,6 +96,16 @@ public sealed partial class MainWindow
             x -= S(4) + bh;
             if (Kit.IconButton(Ids.Of("##history-open", i), new Vector2(x, by), Icon.ExternalLink, "Open it on your site", 30, Btn.Quiet))
                 Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.Id.ToString()));
+            var making = session.Remaking == run.Id;
+            var again = making ? "Making…" : "Run again";
+            var aw = Kit.ButtonWidth(again, BtnSize.Tiny, Icon.Refresh);
+            x -= S(6) + aw;
+            if (Kit.Button(Ids.Of("##history-again", i), new Vector2(x, by), again, Btn.Glass, BtnSize.Tiny, Icon.Refresh,
+                    disabled: session.Remaking != null, tip: "The same steps again, the amounts counted from your bags now. It waits in Home to start."))
+            {
+                var id = run.Id;
+                Later(() => session.RunAgain(id, () => ShowTab(MainTab.Home)));
+            }
             var (chip, kind) = run.Status switch
             {
                 RunStatus.Done => ("Done", ChipKind.Ok),

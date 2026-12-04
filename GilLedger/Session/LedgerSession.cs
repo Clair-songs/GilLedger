@@ -139,7 +139,7 @@ public sealed class LedgerSession : IDisposable
     /// What became of Start, in words for players: that the run is being taken from the site, or (for half a minute)
     /// why it can't start.
     /// </summary>
-    public string? Notice => Starting != null || Deleting != null || DateTime.UtcNow < noticeUntil ? notice : null;
+    public string? Notice => Starting != null || Deleting != null || Remaking != null || DateTime.UtcNow < noticeUntil ? notice : null;
 
     private string? notice;
     private DateTime noticeUntil;
@@ -158,6 +158,9 @@ public sealed class LedgerSession : IDisposable
 
     /// <summary>The run being deleted on the site (Delete answered yes, the site not answered yet), or null.</summary>
     public Guid? Deleting { get; private set; }
+
+    /// <summary>The run being made again (Run again pressed in History, the site not answered yet), or null.</summary>
+    public Guid? Remaking { get; private set; }
 
     /// <summary>
     /// Starts a run from the inbox. Everything that would stop it is checked first, then the site is asked
@@ -290,6 +293,42 @@ public sealed class LedgerSession : IDisposable
             engine.Forget(runId);
             if (config.RunInHand == runId.ToString()) SetRunInHand(null);
             Changed?.Invoke();
+        });
+    }
+
+    /// <summary>
+    /// Run again (History): a new run with the steps of one that ended, each line's need counted from what your
+    /// bags hold now, sent to this plugin's inbox (Home) to start like any. <paramref name="sent"/> runs once
+    /// it's there.
+    /// </summary>
+    public void RunAgain(Guid runId, Action? sent = null)
+    {
+        var name = sync.History.FirstOrDefault(h => h.Id == runId)?.Name ?? "The run";
+        if (Remaking != null)
+        {
+            Notify("Another run is being made again. Wait a moment.");
+            return;
+        }
+        if (!Services.ClientState.IsLoggedIn || Services.Objects.LocalPlayer == null)
+        {
+            Notify($"\"{name}\" can't be run again yet: log in first, so the plugin can count what your bags hold.");
+            return;
+        }
+        Remaking = runId;
+        notice = $"Making \"{name}\" again…";
+        Changed?.Invoke();
+        sync.RunAgain(runId, file => Core.RunAgain.Make(file, Guid.NewGuid(), DateTime.UtcNow, InGame.BagCount, InGame.RecipeIngredients), (r, again) =>
+        {
+            Remaking = null;
+            if (!r.Ok || again == null)
+            {
+                Notify($"\"{name}\" couldn't be run again: {r.Why ?? "the site didn't answer."}");
+                return;
+            }
+            notice = $"\"{again.Name}\" is in Home, its amounts counted from your bags: Start it there.";
+            noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            Changed?.Invoke();
+            sent?.Invoke();
         });
     }
 

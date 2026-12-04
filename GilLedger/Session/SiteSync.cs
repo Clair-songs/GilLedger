@@ -32,6 +32,8 @@ namespace GilLedger.Session;
 /// every minute, and soon after a run ends.</item>
 /// <item><c>ml_plugin_delete_run</c>: a run deleted from Home (<see cref="Delete"/>): one waiting, or the one
 /// that ended here.</item>
+/// <item><c>ml_plugin_run_file</c> then <c>ml_plugin_run_again</c>: Run again in the History tab
+/// (<see cref="RunAgain"/>): a run that ended, made again with its amounts counted from your bags, and sent.</item>
 /// </list>
 /// Calls run off the framework thread; their answers come back to it (<see cref="Tick"/>). Nothing is
 /// sent before the plugin's linked. The token is never logged.
@@ -716,8 +718,67 @@ public sealed class SiteSync : IDisposable
         }
         var args = new JsonObject { ["p_run"] = id.ToString() };
         if (key is { Length: > 0 }) args["p_key"] = key;
+        Once("ml_plugin_delete_run", args, r =>
+        {
+            if (r.Ok)
+            {
+                deleted.Add(id);
+                finals.RemoveAll(f => f.Id == id);
+                Waiting = Waiting.Where(w => w.Id != id).ToList();
+                History = History.Where(h => h.Id != id).ToList();
+                Version++;
+                inbox.Changed();
+            }
+            then(r);
+        });
+    }
+
+    /// <summary>
+    /// Run again: asks the site for the file of a run that ended (<paramref name="from"/>), has
+    /// <paramref name="remake"/> make the new run from it (on the framework thread: it reads your bags), and
+    /// sends that, so it waits in the inbox like a run sent from the site. <paramref name="then"/> runs on the
+    /// framework thread with the answer and the new run (null when it wasn't sent), whatever happens.
+    /// </summary>
+    public void RunAgain(Guid from, Func<RunFile, RunFile> remake, Action<RpcResult, RunFile?> then)
+    {
+        if (!site.Linked || Link is not LinkState.Linked)
+        {
+            then(new RpcResult(false, null, "the plugin isn't linked to the site (Settings)."), null);
+            return;
+        }
+        Once("ml_plugin_run_file", new JsonObject { ["p_run"] = from.ToString() }, r =>
+        {
+            if (!r.Ok)
+            {
+                then(r, null);
+                return;
+            }
+            RunFile again;
+            try
+            {
+                again = remake(RunFile.From(Body(r)?["run"]));
+            }
+            catch (FormatException ex)
+            {
+                then(new RpcResult(false, null, $"the site's copy of the run can't be read ({ex.Message})"), null);
+                return;
+            }
+            Once("ml_plugin_run_again", new JsonObject { ["p_from"] = from.ToString(), ["p_run"] = again.ToJson() }, s =>
+            {
+                if (s.Ok) inbox.Changed();
+                then(s, s.Ok ? again : null);
+            });
+        });
+    }
+
+    /// <summary>
+    /// One call asked for by you (not paced): its answer comes back on the framework thread. A refused token or
+    /// a site turned off unlinks, as for any call; an answer from before the link changed is set aside.
+    /// </summary>
+    private void Once(string function, JsonObject args, Action<RpcResult> then)
+    {
         var gen = generation;
-        site.Call("ml_plugin_delete_run", args).ContinueWith(t =>
+        site.Call(function, args).ContinueWith(t =>
         {
             var r = t.Status == TaskStatus.RanToCompletion ? t.Result : new RpcResult(false, null, "The call failed.", Unreachable: true);
             answers.Enqueue(() =>
@@ -728,15 +789,6 @@ public sealed class SiteSync : IDisposable
                     Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
                     offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
                     Version++;
-                }
-                else if (r.Ok)
-                {
-                    deleted.Add(id);
-                    finals.RemoveAll(f => f.Id == id);
-                    Waiting = Waiting.Where(w => w.Id != id).ToList();
-                    History = History.Where(h => h.Id != id).ToList();
-                    Version++;
-                    inbox.Changed();
                 }
                 then(r);
             });
