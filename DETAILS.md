@@ -469,6 +469,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.24 (2026-12-12)
+
+On the market, a listing it would have bought but for your bags (the slots kept free in Settings) pauses the run
+there, "Your bags are nearly full … Make room and Resume", as a vendor purchase already did: it went on to the
+other worlds' boards, found the same, and paused at the end blaming prices or gil.
+
 ### 0.1.23 (2026-12-12)
 
 Any price has no limit for one any more: a line is bought past its `maxPrice` however far prices went up

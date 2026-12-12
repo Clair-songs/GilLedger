@@ -464,6 +464,7 @@ public sealed partial class RunEngine
                     var runLeft = MarketRule.MarketLeft(GilCap, Spent, config.MarketCeiling, MarketSpent);
                     var byCeiling = MarketRule.ByCeiling(GilCap, Spent, config.MarketCeiling, MarketSpent);
                     string? firstWhy = null;
+                    var roomShort = false;
                     var maxPrice = MaxPrice();
                     var budget = Budget();
                     // Cheapest for what's still wanted first (a listing is bought whole), then by its price each.
@@ -480,6 +481,7 @@ public sealed partial class RunEngine
                         if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(l.Hq ? 0 : InGame.NqCount(line.Item), l.Quantity, InGame.StackSize(line.Item)))
                         {
                             firstWhy ??= $"your bags have {Math.Max(0, room)} free slot{(Math.Max(0, room) == 1 ? string.Empty : "s")} past the {config.KeepFreeSlots} kept free";
+                            roomShort = true;
                             continue;
                         }
                         cost = MarketRule.Cost(l.UnitPrice, l.Quantity, l.TotalTax);
@@ -494,6 +496,9 @@ public sealed partial class RunEngine
                         firedAt = DateTime.UtcNow;
                         return GameUi.Fire(ErrandTable.ListingBuy, UiCallValues.Of(("index", l.Row))) ? StepOutcome.Done : StepOutcome.Halt($"{name}'s listings closed.");
                     }
+                    // A listing it would have bought but for your bags: no other board helps, so the run waits for room.
+                    if (roomShort)
+                        return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free): {missing} × {name} still to buy. Make room and Resume.");
                     Say(HelperNames.Ledger, $"No listing of {name} to buy here ({firstWhy ?? "none listed"}): {missing} left.");
                     return Finished();
                 },
