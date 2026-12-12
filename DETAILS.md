@@ -469,6 +469,17 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.25 (2026-12-12)
+
+Review fixes. A row of the board's results opening an item without the words searched for is the last search's
+results, not replaced yet: the same row is opened again a moment later (five times at most) rather than the next
+row tried. A run in hand is looked for again with each character you log in with (it was only once after loading,
+so logging in with the run's character second left it alone until a reload). Walking up to something already near
+enough to use, and not moving for 2 s (pressed against a board's edge), counts as there, not after 12 s.
+`InGame.Nearest` is `NearestExcept` with nothing left out. Settings are saved without writing over another game
+client's change: a setting this client didn't change since it last read or wrote the file is taken from the file
+first (`Configuration.Save`, `Remember`).
+
 ### 0.1.24 (2026-12-12)
 
 On the market, a listing it would have bought but for your bags (the slots kept free in Settings) pauses the run

@@ -1,5 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Dalamud.Configuration;
 
 namespace GilLedger;
@@ -58,5 +63,52 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>The site's id of the run in hand when you sent it to buy at any price in the plugin (empty: none), so it still does after a reload.</summary>
     public string AnyPriceRun { get; set; } = string.Empty;
 
-    public void Save() => Services.PluginInterface.SavePluginConfig(this);
+    /// <summary>
+    /// Saves the settings. Two game clients on this PC share the file, so a setting this one didn't change since it
+    /// last read or wrote the file is taken from the file first (the other's change kept, not written over).
+    /// </summary>
+    public void Save()
+    {
+        try
+        {
+            if (seen != null && ReadFile() is { } disk)
+                foreach (var p in Kept)
+                    if (disk.TryGetPropertyValue(p.Name, out var there) && there != null
+                        && JsonNode.DeepEquals(Of(p), seen[p.Name]) && !JsonNode.DeepEquals(Of(p), there))
+                        p.SetValue(this, there.Deserialize(p.PropertyType));
+        }
+        catch (Exception ex)
+        {
+            Services.Log.Warning(ex, "Gil Ledger couldn't read its settings file before saving: saved as they are here");
+        }
+        Services.PluginInterface.SavePluginConfig(this);
+        Remember();
+    }
+
+    /// <summary>What the settings were as this client last read or wrote them (<see cref="Save"/>).</summary>
+    public void Remember() => seen = new JsonObject(Kept.Select(p => KeyValuePair.Create(p.Name, Of(p))));
+
+    private JsonObject? seen;
+
+    private static readonly PropertyInfo[] Kept = typeof(Configuration).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(p => p.CanRead && p.CanWrite).ToArray();
+
+    private JsonNode? Of(PropertyInfo p) => JsonSerializer.SerializeToNode(p.GetValue(this), p.PropertyType);
+
+    /// <summary>The settings file as it is now, without the type names Dalamud writes in it.</summary>
+    private static JsonObject? ReadFile()
+    {
+        var file = Services.PluginInterface.ConfigFile;
+        if (!file.Exists) return null;
+        var node = JsonNode.Parse(File.ReadAllText(file.FullName));
+        Untyped(node);
+        return node as JsonObject;
+    }
+
+    private static void Untyped(JsonNode? node)
+    {
+        if (node is not JsonObject o) return;
+        o.Remove("$type");
+        foreach (var (_, v) in o.ToList()) Untyped(v);
+    }
 }

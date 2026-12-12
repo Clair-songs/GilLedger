@@ -477,6 +477,14 @@ public sealed partial class RunEngine
                             movedFrom = me ?? movedFrom;
                             movedAt = now;
                         }
+                        // Already near enough to use it from, and not moving for 2 s: pressed against it (a board's
+                        // edge), as close as the floor goes.
+                        if (Nav.Walking && now - movedAt > TimeSpan.FromSeconds(2) && me is { } still && CloseEnough(still, to.Value, TalkFrom))
+                        {
+                            SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms: close enough, from here.");
+                            Nav.Stop();
+                            return StepOutcome.Done;
+                        }
                         if (Nav.Walking && now - movedAt > TimeSpan.FromSeconds(12))
                         {
                             SayIt($"Not moving toward {what} for 12 s ({d:0} yalms away): walking there again.");

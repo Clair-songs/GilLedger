@@ -128,14 +128,14 @@ public sealed class SiteSync : IDisposable
     /// <summary>A run being taken from the site (<see cref="Claim"/>), one at a time.</summary>
     private bool claiming;
 
-    /// <summary>The inbox has answered once since the plugin loaded (the run in hand before is looked for then).</summary>
-    private bool activeSeen;
+    /// <summary>The character the inbox last answered for with no run under way (the run in hand before is looked for then).</summary>
+    private string? activeSeenFor;
 
     private DateTime windowsReadAt;
 
     /// <summary>
-    /// The site's runs that are taken and not finished, as the first inbox after loading says them: the
-    /// session picks up the one this plugin had in hand.
+    /// The site's runs that are taken and not finished, as the first inbox after loading (and after each character
+    /// you log in with) says them: the session picks up the one this plugin had in hand.
     /// </summary>
     public event Action<IReadOnlyList<ActiveRun>>? ActiveSeen;
 
@@ -489,11 +489,11 @@ public sealed class SiteSync : IDisposable
             // Nor one deleted here (an answer on its way as it was deleted still had it).
             Waiting = waiting.Where(w => !engine.Taken.Contains(w.Item1) && !deleted.Contains(w.Item1)).ToList();
             Version++;
-            // Once you're logged in: a run is picked up again only by the character carrying it out (two game
-            // clients share these settings, so both would have it in hand).
-            if (!activeSeen && Character != null)
+            // Once you're logged in, and again for each character you log in with: a run is picked up again only by
+            // the character carrying it out (two game clients share these settings, so both would have it in hand).
+            if (Character is { Key.Length: > 0 } seenBy && activeSeenFor != seenBy.Key && !engine.Active)
             {
-                activeSeen = true;
+                activeSeenFor = seenBy.Key;
                 var list = new List<ActiveRun>();
                 if (o["active"] is JsonArray all)
                     foreach (var n in all)

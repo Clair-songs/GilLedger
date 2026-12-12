@@ -230,7 +230,7 @@ public sealed class LedgerSession : IDisposable
     }
 
     /// <summary>
-    /// The first inbox after loading: the run this plugin had in hand (its id kept in the settings), if the
+    /// The first inbox after loading, and after each character you log in with: the run this plugin had in hand (its id kept in the settings), if the
     /// site still has it going, is picked up again, paused; one the site can't hand back is said to be stopped.
     /// Runs taken by another install are left alone, and so is one another of your characters is carrying out
     /// (another game client on this PC shares these settings: only that client picks it up).

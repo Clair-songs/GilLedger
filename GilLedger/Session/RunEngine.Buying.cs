@@ -647,6 +647,11 @@ public sealed partial class RunEngine
         var tries = new List<int>();
         var tried = 0;
         var reopens = 0;
+        var stale = 0;
+        // A search by words lists only items with all of them in their name: one without is the last search's
+        // results, not replaced yet.
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool LastSearchs(string? title) => title is { Length: > 0 } && !words.All(w => title.Contains(w, StringComparison.OrdinalIgnoreCase));
         void FirstRow()
         {
             tries = RowsToTryFor(itemId, name);
@@ -722,6 +727,16 @@ public sealed partial class RunEngine
                     // Another item's, by its title (or the board's word); or nothing to tell it by after 10 s.
                     var unknown = BoardListings.Hooked && shown == 0 && !TitleIs(title) && waited;
                     var wrong = resultOpen && (OtherItemOpen(itemId, name) || unknown);
+                    if (wrong && LastSearchs(title) && stale < 5)
+                    {
+                        // The same row again a moment later, in the new results.
+                        stale++;
+                        Services.Log.Information($"Gil Ledger: the board's row {index} opened {title}, from the last search's results: opening it again in a moment.");
+                        GameUi.Close(ErrandTable.ItemSearchResult);
+                        picks = 0;
+                        pickedAt = now + TimeSpan.FromSeconds(1);
+                        return StepOutcome.Waiting;
+                    }
                     if (wrong)
                     {
                         Services.Log.Information($"Gil Ledger: the board's row {index} opened {(title is { Length: > 0 } ? title : shown != 0 ? $"{InGame.ItemName(shown)} ({shown}, by the board)" : "an item it couldn't tell")}, not {name} ({itemId}).");

@@ -29,6 +29,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         pluginInterface.Create<Services>();
         config = Services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        config.Remember();
         try
         {
             session = new LedgerSession(config);
