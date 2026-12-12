@@ -31,7 +31,9 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   chosen before it's answered. A run sent with **Buy at any price** ticked (`anyPrice`) skips the
   gil agreed and the vendor's price, and buys on the market up to 3 times each line's `maxPrice`
   (`MarketRule.AnyPriceTop`: a listing priced as a joke is still left alone); your market ceiling
-  and your gil stop it too, the cheapest listings still first. It pauses on anything it didn't expect.
+  and your gil stop it too, the cheapest listings still first. A run in progress can be sent to buy at any price
+  from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
+  `AnyPriceRun`; the site isn't told). It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
 - **Little of it has been tried in the game yet.** It loads, links to the site and takes runs; buying,
@@ -211,8 +213,9 @@ take them by hand. Crystals go to the crystal bag, so they're counted there and 
 
 **Vendors**: the game's gil shops and who sells what are read once in the background when the plugin
 loads (`Vendors`, from Decorium's VendorData: GilShopItem, each NPC's ENpcData through
-TopicSelect, PreHandler and CustomTalk, their Level spots, and the residential wards' layout files for
-the housing districts' vendors; items behind a quest or achievement left out). A vendor line goes to
+TopicSelect, PreHandler and CustomTalk, their Level spots, and the layout files of every zone with an
+aetheryte and of the residential wards, where some cities' merchants and the housing districts' vendors stand;
+items behind a quest or achievement left out). A vendor line goes to
 the NPC and zone the site named when one matches, else the cheapest NPC somewhere known outside the
 residential districts, then in them, whose aetheryte you've attuned to. Lifestream teleports there
 (or, for a residential district, its city's Residential District Aethernet to ward 1), vnavmesh walks
@@ -224,12 +227,16 @@ it, `NearestPointReachable`; a walk not moving for 12 s is asked again), the plu
 **The market**: lines grouped by world (yours, and "any", first); for another world, Lifestream's
 world visit from Limsa's aetheryte, and back to your home world after. Only a world Lifestream says is
 on your data centre (`CanVisitSameDC`) is visited: its `ChangeWorld` would cross data centres too. Limsa's boards, the board
-searched by the item's name (`ItemSearch` [i:9, …, s:name, s:name, …]), its row found by its ID in
-the game's results (`AgentItemSearch.ListingPageItemIds`; a row is opened by its number, in view or
-not), else by its name in the window, else the first dozen results tried one by one; its listings
-opened and checked to be that item's (when they can't be, you're asked to open them and the log says
-why), read as the game receives them (Dalamud's market board service,
-`Game/BoardListings.cs`), and bought cheapest first while `MarketRule.WhyNot` allows (`Core/Market.cs`,
+searched by the item's name (`ItemSearch` [i:9, …, s:name, s:name, …]). The game's own lists don't hold a
+search by words' results, so its row is worked out (`InGame.GuessedSearchRow`): the board lists them in the
+order of their IDs, every item sold there whose name holds the words (Leather is row 52 of 241); that row and
+the two either side, then the first dozen, are opened by number (in view or not) until it's that item's, told
+by the listings window's title, else the board's history for it (`BoardListings.Shown`, which can come late).
+"None listed" only once the board has answered for that item; when it sent nothing (asked too often), the row
+is opened again, three times. When it can't be opened, you're asked to, and the log says why. Its listings are
+read as the game receives them (Dalamud's market board service, `Game/BoardListings.cs`), and bought cheapest
+for what's still wanted first (`MarketRule.CostPerWanted`: a listing is bought whole, so 3 at 182 goes before
+9 at 181 when 2 are wanted) while `MarketRule.WhyNot` allows (`Core/Market.cs`,
 tested), each purchase's question checked to name the listing's cost (`BoardQuestionMatches`). A
 listing gone before the question came is passed for the next, three times at most.
 
@@ -462,6 +469,26 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.22 (2026-12-12)
+
+Review fixes: Any price takes effect in a market step under way from its next listing (the line's price and
+budget are read as each listing is chosen); the row search keeps only the worked-out rows (the game's lists and
+the name in the window, which matched the "Leather" category, are gone); the board's items are read once, in
+the background, not each time an item is searched for; the log's dump of the board's windows comes once, when
+an item isn't found.
+
+### 0.1.21 (2026-12-12)
+
+The market board finds items whose name is in many others' (Leather, Hard Leather): their row is worked out from
+the game's items, and another item opening in their place is told apart, never taken for "none listed". A smaller
+stack goes before a bigger one a little cheaper each when few are wanted. **Any price** in a run's controls sends a
+run in progress to buy at any price, without making it again.
+
+### 0.1.20 (2026-12-12)
+
+Vendors are found in the layout files of every zone with an aetheryte, not only the housing wards' (Idyllshire's
+Scrap Salvager, say): 4,534 items have a vendor the plugin can walk to, up from 3,498.
 
 ### 0.1.19 (2026-12-04)
 

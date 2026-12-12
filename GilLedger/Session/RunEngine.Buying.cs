@@ -383,8 +383,9 @@ public sealed partial class RunEngine
     private List<Step> ListingSteps(RunStep step, RunLine line)
     {
         var name = InGame.ItemName(line.Item);
-        var maxPrice = AnyPrice ? MarketRule.AnyPriceTop(line.MaxPrice) : line.MaxPrice;
-        var budget = AnyPrice ? long.MaxValue / 4 : MarketRule.LineBudget(line.Amount, line.MaxPrice);
+        // Read as each listing is chosen: the Any price button can change them while the step runs.
+        long MaxPrice() => AnyPrice ? MarketRule.AnyPriceTop(line.MaxPrice) : line.MaxPrice;
+        long Budget() => AnyPrice ? long.MaxValue / 4 : MarketRule.LineBudget(line.Amount, line.MaxPrice);
         var before = 0;
         long gilBefore = 0;
         long cost = 0;
@@ -439,6 +440,8 @@ public sealed partial class RunEngine
                     var runLeft = MarketRule.MarketLeft(GilCap, Spent, config.MarketCeiling, MarketSpent);
                     var byCeiling = MarketRule.ByCeiling(GilCap, Spent, config.MarketCeiling, MarketSpent);
                     string? firstWhy = null;
+                    var maxPrice = MaxPrice();
+                    var budget = Budget();
                     // Cheapest for what's still wanted first (a listing is bought whole), then by its price each.
                     foreach (var l in listings.OrderBy(l => MarketRule.CostPerWanted(l.UnitPrice, l.Quantity, l.TotalTax, missing)).ThenBy(l => l.UnitPrice))
                     {
@@ -553,12 +556,13 @@ public sealed partial class RunEngine
     /// <summary>How long a board search's results take to come (the server's, so not a pace).</summary>
     private static readonly TimeSpan BoardResultsWait = TimeSpan.FromMilliseconds(1500);
 
-    /// <summary>The most results tried one by one from the first when the item isn't found among them by its ID or its name.</summary>
+    /// <summary>The first results tried one by one, after the rows around where the item ought to be.</summary>
     private const int RowsToTry = 12;
 
     /// <summary>
-    /// The rows to try, in turn, when the item isn't found among the results by its ID or its name: where it ought
-    /// to be (<see cref="InGame.GuessedSearchRow"/>) and the two either side, then the first dozen.
+    /// The rows of the board's results to open, in turn, until the item's listings do: where it ought to be
+    /// (<see cref="InGame.GuessedSearchRow"/>) and the two either side, then the first dozen. The game's own lists
+    /// don't hold a search by words' results (seen in game), so the row is worked out.
     /// </summary>
     private static List<int> RowsToTryFor(uint itemId, string name)
     {
@@ -581,22 +585,18 @@ public sealed partial class RunEngine
     }
 
     /// <summary>
-    /// Searches the board for the item and opens its listings. Its row among the results is found by its ID in
-    /// the game's list of them (any row, in view or not: a row is opened by its number, never by scrolling),
-    /// else by its name in the window; else the results are tried one by one. Whatever opens is checked to be
-    /// the item. When it can't be opened, you're asked to, and the log says why.
+    /// Searches the board for the item and opens its listings: the rows of <see cref="RowsToTryFor"/> in turn (a row
+    /// is opened by its number, in view or not), each checked to be the item (<see cref="OtherItemOpen"/>). When
+    /// it can't be opened, you're asked to, and the log says why.
     /// </summary>
     private List<Step> SearchSteps(uint itemId, string name)
     {
         var index = -1;
-        var byId = false;
-        var rows = 0;
         var picks = 0;
         var searches = 1;
         var pickedAt = DateTime.MinValue;
         DateTime? redoAt = null;
-        DateTime? searchedAt = null;
-        // What the listings window shows, by the board's own word (BoardListings.Shown), else its title.
+        // The listings window's title: the item's name.
         bool TitleIs(string? title) => title is { Length: > 0 } && string.Equals(title, name, StringComparison.OrdinalIgnoreCase);
         string? Title() => GameUi.TextValues(ErrandTable.ItemSearchResult).TryGetValue(2, out var t) ? t.Trim() : null;
         bool Opened()
@@ -614,40 +614,16 @@ public sealed partial class RunEngine
             Say(HelperNames.Ledger, $"{why}: {what[..1].ToLowerInvariant()}{what[1..]} {name} and open its listings yourself, and the run goes on.");
             return You($"{what} {name} and open its listings", Opened);
         }
-        // The item's row: by its ID in the game's results (how many there are kept too), else by its name.
-        var coming = false;
-        List<int>? tries = null;
+        // The rows to open in turn, from the first (again after each search).
+        var tries = new List<int>();
         var tried = 0;
-        var wrongs = 0;
         var reopens = 0;
-        bool FindRow()
+        void FirstRow()
         {
-            var (row, count, more) = InGame.SearchResultRow(itemId);
-            coming = more;
-            if (count > 0) rows = count;
-            // Where it ought to be (the board lists a search's results in the order of their IDs: seen in game);
-            // then the rows around it and the first dozen, if another item opens.
-            var guess = InGame.GuessedSearchRow(itemId, name);
-            if (guess >= 0)
-            {
-                byId = false;
-                index = guess;
-                tries = RowsToTryFor(itemId, name).Where(i => i != guess).ToList();
-                tried = -1;
-                return true;
-            }
-            byId = row >= 0;
-            if (byId)
-            {
-                index = row;
-                return true;
-            }
-            var named = InGame.SearchResultIndex(name);
-            if (named < 0) return false;
-            index = named;
-            return true;
+            tries = RowsToTryFor(itemId, name);
+            tried = 0;
+            index = tries[0];
         }
-        string NotAmong() => rows > 0 ? $"{name} wasn't found among the board's {rows} results" : $"{name} wasn't found among the board's results";
         return new List<Step>
         {
             Step.Act("Close the last item's listings", () =>
@@ -669,24 +645,7 @@ public sealed partial class RunEngine
                         queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
                         return StepOutcome.Done;
                     }
-                    searchedAt = DateTime.UtcNow;
-                    return StepOutcome.Done;
-                },
-            },
-            new Step
-            {
-                Label = $"Find {name} in the results",
-                Run = () =>
-                {
-                    if (Opened() || searchedAt == null) return StepOutcome.Done;
-                    if (FindRow()) return StepOutcome.Done;
-                    // A long list comes in parts: waited for while it does (up to 10 s).
-                    var waited = DateTime.UtcNow - searchedAt.Value;
-                    if (waited < BoardResultsWait || (coming && waited < TimeSpan.FromSeconds(10))) return StepOutcome.Waiting;
-                    // Neither its ID nor its name among them: where it ought to be is tried, then the first results.
-                    tries = RowsToTryFor(itemId, name);
-                    tried = 0;
-                    index = tries.Count > 0 ? tries[0] : 0;
+                    FirstRow();
                     return StepOutcome.Done;
                 },
             },
@@ -697,7 +656,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (Opened()) return StepOutcome.Done;
-                    if (index < 0) index = 0;
+                    if (index < 0) FirstRow();
                     BoardListings.Expect(itemId);
                     if (!GameUi.Fire(ErrandTable.SearchResultPick, UiCallValues.Of(("index", index))))
                         queue.InsertNext(new[] { YouOpen("Search the board for", "The board's results couldn't be clicked") });
@@ -736,36 +695,19 @@ public sealed partial class RunEngine
                     var wrong = resultOpen && (OtherItemOpen(itemId, name) || unknown);
                     if (wrong)
                     {
-                        Services.Log.Information($"Gil Ledger: the board's row {index} opened {(title is { Length: > 0 } ? title : shown != 0 ? $"{InGame.ItemName(shown)} ({shown}, by the board)" : "an item it couldn't tell")}, not {name} ({itemId})."
-                                                 + (wrongs++ == 0 ? $" {InGame.SearchState()}" : string.Empty));
+                        Services.Log.Information($"Gil Ledger: the board's row {index} opened {(title is { Length: > 0 } ? title : shown != 0 ? $"{InGame.ItemName(shown)} ({shown}, by the board)" : "an item it couldn't tell")}, not {name} ({itemId}).");
                         GameUi.Close(ErrandTable.ItemSearchResult);
-                        if (!byId)
+                        // The next row to try.
+                        if (++tried < tries.Count)
                         {
-                            // Not known by its ID: the next row to try (its name's row was another item's: all of them).
-                            if (tries == null)
-                            {
-                                tries = RowsToTryFor(itemId, name).Where(i => i != index).ToList();
-                                tried = -1;
-                            }
-                            if (++tried < tries.Count)
-                            {
-                                index = tries[tried];
-                                picks = 0;
-                                pickedAt = now + TimeSpan.FromSeconds(1);
-                                return StepOutcome.Waiting;
-                            }
-                            Services.Log.Information($"Gil Ledger didn't find {name} ({itemId}) among the board's results (tried rows {string.Join(", ", tries)}); {InGame.SearchState()}");
-                            queue.InsertNext(new[] { YouOpen("Find", NotAmong()) });
-                            return StepOutcome.Done;
+                            index = tries[tried];
+                            picks = 0;
+                            pickedAt = now + TimeSpan.FromSeconds(1);
+                            return StepOutcome.Waiting;
                         }
-                        // Its row by its ID was another item's: the results changed under it, so they're searched again.
-                        if (searches >= 3)
-                        {
-                            queue.InsertNext(new[] { YouOpen("Find", $"Another item opened in place of {name}, {searches} times") });
-                            return StepOutcome.Done;
-                        }
-                        redoAt = now + TimeSpan.FromMilliseconds(600);
-                        return StepOutcome.Waiting;
+                        Services.Log.Information($"Gil Ledger didn't find {name} ({itemId}) among the board's results (tried rows {string.Join(", ", tries)}); {InGame.SearchState()}");
+                        queue.InsertNext(new[] { YouOpen("Find", $"{name} wasn't found among the board's results") });
+                        return StepOutcome.Done;
                     }
                     if (redoAt is { } r && now >= r)
                     {
@@ -776,7 +718,7 @@ public sealed partial class RunEngine
                             queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
                             return StepOutcome.Done;
                         }
-                        // Its row is found again in the new results before the next pick.
+                        // From the first row to try again, in the new results.
                         index = -1;
                         pickedAt = now + BoardResultsWait;
                         picks = 0;
@@ -787,7 +729,7 @@ public sealed partial class RunEngine
                     if (now < pickedAt + TimeSpan.FromMilliseconds(picks == 0 ? 0 : 1200)) return StepOutcome.Waiting;
                     if (picks < 3 && GameUi.IsOpen(ErrandTable.ItemSearch))
                     {
-                        if (index < 0 && !FindRow()) index = 0;
+                        if (index < 0) FirstRow();
                         BoardListings.Expect(itemId);
                         GameUi.Fire(ErrandTable.SearchResultPick, UiCallValues.Of(("index", index)));
                         picks++;

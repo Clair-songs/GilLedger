@@ -578,32 +578,28 @@ public static unsafe class InGame
     /// <summary>The job you're on (its ClassJob row), or 0.</summary>
     public static uint CurrentJob() => Services.Objects.LocalPlayer?.ClassJob.RowId ?? 0;
 
-    /// <summary>
-    /// Where the item is among the board's search results, by its ID in the game's list of them (every
-    /// result, in view or not; its index is the row to open), how many results there are, and whether more
-    /// are still coming; (-1, 0, false) while none have. A search by words fills the search's own list (all
-    /// its results: "Leather" has 241); a category's page the page's list (up to 100).
-    /// </summary>
-    public static (int Row, int Count, bool Coming) SearchResultRow(uint itemId)
-    {
-        var a = AgentItemSearch.Instance();
-        if (a == null) return (-1, 0, false);
-        if (a->ItemBuffer != null && a->ItemCount > 0)
-        {
-            var count = (int)Math.Min(a->ItemCount, 10_000u);
-            for (var i = 0; i < count; i++)
-                if (a->ItemBuffer[i] == itemId) return (i, count, a->IsPartialSearching);
-            return (-1, count, a->IsPartialSearching);
-        }
-        if (!a->ListingPageLoaded) return (-1, 0, a->IsPartialSearching);
-        var ids = a->ListingPageItemIds;
-        var shown = (int)Math.Min(a->ListingPageItemCount, (uint)ids.Length);
-        for (var i = 0; i < shown; i++)
-            if (ids[i] == itemId) return (i, shown, false);
-        return (-1, shown, false);
-    }
-
     private static readonly Dictionary<string, List<uint>> searchGuesses = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Every item sold on the board, with its name, in the order of their IDs: read once (in the background when
+    /// the plugin loads, <see cref="WarmUpBoardItems"/>), as reading every item's name takes a moment.
+    /// </summary>
+    private static readonly Lazy<List<(uint Id, string Name)>> boardItems = new(() =>
+        Services.Data.GetExcelSheet<Item>().Where(i => i.ItemSearchCategory.RowId != 0)
+            .Select(i => (i.RowId, i.Name.ExtractText())).OrderBy(i => i.RowId).ToList());
+
+    /// <summary>Reads <see cref="boardItems"/> in the background, so the first market line doesn't wait for it.</summary>
+    public static void WarmUpBoardItems() => System.Threading.Tasks.Task.Run(() =>
+    {
+        try
+        {
+            _ = boardItems.Value;
+        }
+        catch (Exception ex)
+        {
+            Services.Log.Debug(ex, "Gil Ledger couldn't read the board's items");
+        }
+    });
 
     /// <summary>
     /// Where the item ought to be among the results of a search by <paramref name="words"/>, worked out from the
@@ -614,43 +610,15 @@ public static unsafe class InGame
     {
         if (!searchGuesses.TryGetValue(words, out var ids))
         {
-            ids = Services.Data.GetExcelSheet<Item>()
-                .Where(i => i.ItemSearchCategory.RowId != 0 && i.Name.ExtractText().Contains(words, StringComparison.OrdinalIgnoreCase))
-                .Select(i => i.RowId).OrderBy(id => id).ToList();
+            ids = boardItems.Value.Where(i => i.Name.Contains(words, StringComparison.OrdinalIgnoreCase)).Select(i => i.Id).ToList();
             searchGuesses[words] = ids;
         }
         return ids.IndexOf(itemId);
     }
 
-    /// <summary>What the game holds of the board's search, for the log when an item isn't found among its results.</summary>
-    public static string SearchState()
-    {
-        var a = AgentItemSearch.Instance();
-        if (a == null) return "no item search agent";
-        return $"agent: list {(a->ItemBuffer == null ? "none" : a->ItemCount.ToString())}, partial {a->IsPartialSearching}, page loaded {a->ListingPageLoaded} with {a->ListingPageItemCount}, "
-               + $"result item {a->ResultItemId}, selected {a->ResultSelectedIndex}; search window: {GameUi.DumpValues(ErrandTable.ItemSearch, 3000)}; listings window: {GameUi.DumpValues(ErrandTable.ItemSearchResult, 400)}";
-    }
-
-    /// <summary>
-    /// Where <paramref name="name"/> is among the board's search results, as the search's window holds
-    /// them (its text values, in order, that read like the name searched for), or -1. The search's own
-    /// words may be among them: when the name is there twice, the first is taken to be the search box.
-    /// What's opened is checked against the item before anything is bought.
-    /// </summary>
-    public static int SearchResultIndex(string name)
-    {
-        var seen = GameUi.TextValues(ErrandTable.ItemSearch).OrderBy(kv => kv.Key)
-            .Select(kv => kv.Value.Trim())
-            .Where(t => t.Contains(name, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        var exact = new List<int>();
-        for (var i = 0; i < seen.Count; i++)
-            if (string.Equals(seen[i], name, StringComparison.OrdinalIgnoreCase)) exact.Add(i);
-        if (exact.Count == 0) return -1;
-        if (exact.Count == 1) return exact[0];
-        // The search box's words first: the results are what follow it.
-        return exact[1] - 1;
-    }
+    /// <summary>What the board's windows hold, for the log when an item isn't found among a search's results.</summary>
+    public static string SearchState() =>
+        $"search window: {GameUi.DumpValues(ErrandTable.ItemSearch, 3000)}; listings window: {GameUi.DumpValues(ErrandTable.ItemSearchResult, 400)}";
 
     /// <summary>The listings the board has loaded for an item (in the order shown), or null while it isn't that item's or they're still loading.</summary>
     public static List<BoardListing>? Listings(uint itemId)

@@ -38,6 +38,7 @@ public sealed class LedgerSession : IDisposable
             if (RunWords.Finished(status) && config.RunInHand == id.ToString()) SetRunInHand(null);
         };
         vendors.WarmUp();
+        InGame.WarmUpBoardItems();
         InGame.WarmUpNames();
         BoardListings.Hook();
         Services.Chat.ChatMessage += OnChat;

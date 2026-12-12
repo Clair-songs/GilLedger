@@ -353,13 +353,9 @@ public sealed partial class RunEngine : IDisposable
     }
 
     /// <summary>
-    /// Carries on: from a pause, the step starts again (from what your bags hold); while it waits for you
-    /// (a click not yet seen working, a list to import), it's the go-ahead.
-    /// </summary>
-    /// <summary>
     /// The run buys at any price from now on, as if it had been sent so from the site (<see cref="RunFile.AnyPrice"/>):
     /// past the gil agreed, up to 3 times each line's price; your gil and your market ceiling still hold. For
-    /// the rest of this run (a step under way takes it up when it starts again).
+    /// the rest of this run (a market step under way from its next listing).
     /// </summary>
     public void BuyAtAnyPrice()
     {
@@ -371,6 +367,10 @@ public sealed partial class RunEngine : IDisposable
         Touch(true);
     }
 
+    /// <summary>
+    /// Carries on: from a pause, the step starts again (from what your bags hold); while it waits for you
+    /// (a click not yet seen working, a list to import), it's the go-ahead.
+    /// </summary>
     public void Resume()
     {
         if (!Active) return;

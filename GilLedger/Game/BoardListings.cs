@@ -109,10 +109,9 @@ public static class BoardListings
     {
         if (!GilLedger.Automation.GameUi.IsOpen(GilLedger.Automation.ErrandTable.ItemSearchResult)) return null;
         if (InGame.Listings(itemId) is { } l) return l;
-        // Nothing came at all: none listed after 10 s (a slow or busy board took 4 s in Decorium's runs),
-        // unless what opened is known to be another item's.
-        var other = Shown is var s && s != 0 && s != itemId;
-        return !other && (DateTime.UtcNow - AskedAt(itemId)).TotalSeconds > 10 ? new List<InGame.BoardListing>() : null;
+        // Nothing came at all: none listed after 10 s (a slow or busy board took 4 s in Decorium's runs). Another
+        // item's window is told apart before this (RunEngine.OtherItemOpen).
+        return (DateTime.UtcNow - AskedAt(itemId)).TotalSeconds > 10 ? new List<InGame.BoardListing>() : null;
     }
 
     /// <summary>
