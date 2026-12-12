@@ -352,7 +352,7 @@ public sealed partial class MainWindow
             {
                 // Only the run it was asked about (not one started meanwhile).
                 var (id, name) = (run.File.Guid, run.File.Name);
-                Ask("Delete this run?", $"\"{name}\" goes from here and is deleted on your site, with its log and what it spent (your books there stop counting it). This can't be undone.",
+                Ask("Delete this run?", $"\"{name}\" is removed here and deleted on your site, with its log and what it spent (your books there stop counting it). This can't be undone.",
                     "Delete it", "Keep it", () => session.Delete(id), danger: true);
             }
         }

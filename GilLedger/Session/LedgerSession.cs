@@ -338,7 +338,7 @@ public sealed class LedgerSession : IDisposable
                 Notify($"\"{name}\" couldn't be run again: {r.Why ?? "the site didn't answer."}");
                 return;
             }
-            notice = $"\"{again.Name}\" is in Home, its amounts counted from your bags: Start it there.";
+            notice = $"\"{again.Name}\" is in Home, its amounts counted from your bags: start it there.";
             NoticeIsProblem = false;
             noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             Changed?.Invoke();
@@ -397,7 +397,7 @@ public sealed class LedgerSession : IDisposable
             !gFound ? null
             : lists == ListsWay.Ipc ? "Its IPC takes lists: each run gets its own auto-gather list (your own lists are turned off meanwhile, and back on after)."
             : lists == ListsWay.Direct ? "Its IPC has no lists, so the plugin makes each run's auto-gather list in GatherBuddy Reborn directly (your own lists are turned off meanwhile, and back on after). Should an update of it change that, the run asks you to import the list instead."
-            : "Its lists couldn't be reached (its IPC has none, and directly didn't work: see /xllog): for each gathering step you import the run's list (Import from TeamCraft), then the plugin turns auto-gather on and watches your bags.",
+            : "Its lists couldn't be reached (its IPC has none, and reaching them directly didn't work: see /xllog): for each gathering step you import the run's list (Import from TeamCraft), then the plugin turns auto-gather on and watches your bags.",
             "https://github.com/FFXIV-CombatReborn/GatherBuddyReborn", GatherBuddy.Calls));
 
         var n = engine.Nav;

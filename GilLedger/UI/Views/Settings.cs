@@ -75,13 +75,13 @@ public sealed partial class MainWindow
         }
         if (SwitchRow(i++, "##set-trust", "Trust the new clicks", config.TrustClicks ? "Clicks not yet seen working go ahead by themselves" : "The run holds before each until you press Continue",
                 config.TrustClicks,
-                "Some of the game's windows Gil Ledger clicks through haven't been seen working yet (a retainer's item menu, entrusting). Until you trust them, the run holds before each and waits for Continue (in the HUD or the window), so you can watch it once. Buying stays at or under each line's price and never past the agreed gil either way."))
+                "Some of the game's windows Gil Ledger clicks through haven't been seen working yet (a retainer's item menu, entrusting). Until you trust them, the run holds before each and waits for Continue (in the HUD or the window), so you can watch it once. Either way, buying stays at or under each line's price and never goes past the agreed gil, unless the run buys at any price."))
         {
             config.TrustClicks = !config.TrustClicks;
             config.Save();
         }
         if (SwitchRow(i++, "##set-site-control", "Let the site pause and stop", "The run's page can pause, resume, skip and stop it", config.LetSiteControl,
-                "The buttons on the run's page on your site (on your phone, say) reach the game. Off, only this window and the HUD do."))
+                "The buttons on the run's page on your site (on your phone, say) reach the game. Off: only this window and the HUD do."))
         {
             config.LetSiteControl = !config.LetSiteControl;
             config.Save();

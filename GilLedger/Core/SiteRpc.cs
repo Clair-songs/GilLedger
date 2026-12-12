@@ -117,7 +117,7 @@ public static class SiteRpc
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
         {
-            return new RpcResult(false, null, "That couldn't be written down to send.");
+            return new RpcResult(false, null, "That couldn't be prepared for sending.");
         }
         try
         {

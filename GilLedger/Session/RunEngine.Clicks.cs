@@ -481,7 +481,7 @@ public sealed partial class RunEngine
                         // edge), as close as the floor goes.
                         if (Nav.Walking && now - movedAt > TimeSpan.FromSeconds(2) && me is { } still && CloseEnough(still, to.Value, TalkFrom))
                         {
-                            SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms: close enough, from here.");
+                            SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms: close enough from here.");
                             Nav.Stop();
                             return StepOutcome.Done;
                         }
@@ -498,7 +498,7 @@ public sealed partial class RunEngine
                     // floor doesn't reach: it was walked at twice, then the run stopped).
                     if (InGame.Me is { } here && CloseEnough(here, to.Value, TalkFrom))
                     {
-                        SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms (behind a counter?): close enough, from here.");
+                        SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms (behind a counter?): close enough from here.");
                         Nav.Stop();
                         return StepOutcome.Done;
                     }

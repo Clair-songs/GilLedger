@@ -139,7 +139,7 @@ public sealed class GatherBuddyDirect
     // ---- reflection, unwrapped -----------------------------------------------------------------------------
 
     private static InvalidOperationException Missing(string what) =>
-        new($"{AssemblyName}: {what} wasn't found (another version?); the list goes by hand.");
+        new($"{AssemblyName}: {what} wasn't found (another version?); the list has to be imported by hand.");
 
     private static object? Static(Type type, string name) =>
         (type.GetProperty(name, Any | BindingFlags.Static) ?? throw Missing($"{type.Name}.{name}")).GetValue(null);

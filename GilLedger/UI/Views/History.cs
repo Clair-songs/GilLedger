@@ -50,7 +50,7 @@ public sealed partial class MainWindow
             Lines.Para(session.HistoryProblem is { } why ? $"The site didn't send the history: {why}" : "Asking your site…",
                 session.HistoryProblem != null ? Palette.Loss : Palette.Muted, 13, 19.5f);
         else if (runs.Count == 0)
-            Lines.Para("No run has ended yet. The ones you finish, stop or that fail show here.");
+            Lines.Para("No run has ended yet. Runs you finish or stop, and runs that fail, show here.");
         else
         {
             if (session.HistoryProblem is { } stale)

@@ -469,6 +469,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.26 (2026-12-12)
+
+Wording: grammar fixed in the History tab, Helpers, Home's delete question, the Run tab's and Settings' On/Off
+lines, the walking log and two error messages. Settings' Trust the new clicks no longer says buying never goes past
+the agreed gil (a run at any price does).
+
 ### 0.1.25 (2026-12-12)
 
 Review fixes. A row of the board's results opening an item without the words searched for is the last search's

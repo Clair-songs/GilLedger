@@ -344,7 +344,7 @@ public sealed partial class MainWindow
         if (TickRow("##while-slots", slotsWords, config.KeepFreeSlots > 0, "Change how many in Settings"))
             tab = MainTab.Settings;
         if (TickRow("##while-trust", "Trust the new clicks", config.TrustClicks,
-                "On, clicks not yet seen working in the game go ahead by themselves. Off, the run holds before each until you press Continue."))
+                "On: clicks not yet seen working in the game go ahead by themselves. Off: the run holds before each until you press Continue."))
         {
             config.TrustClicks = !config.TrustClicks;
             config.Save();
