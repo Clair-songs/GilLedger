@@ -64,8 +64,9 @@ public static class Residential
 /// in the background, when the plugin loads (it goes through every NPC and every gil shop), then kept.
 /// Until it's ready every item has no offers. As Decorium's plugin's VendorData: an NPC's shops
 /// are found from its ENpcBase's ENpcData (a GilShop itself, or one reached through a TopicSelect, a
-/// PreHandler or a CustomTalk's script arguments); its spot is its Level row, or for the residential
-/// districts' NPCs (which have none) the wards' own layout files.
+/// PreHandler or a CustomTalk's script arguments); its spot is its Level row, or the zone's own layout
+/// files (the residential districts' NPCs have no Level row, nor have some cities' merchants).
+/// Only zones with an aetheryte, and the wards: a vendor step teleports there.
 /// </summary>
 public sealed class Vendors
 {
@@ -202,14 +203,16 @@ public sealed class Vendors
             AddSpot(npc, new Spot(level.Territory.RowId, new Vector3(level.X, level.Y, level.Z)));
         }
         var territories = Services.Data.GetExcelSheet<TerritoryType>();
+        var teleports = Services.Data.GetExcelSheet<Aetheryte>().Where(a => a.IsAetheryte && a.Territory.RowId != 0).Select(a => a.Territory.RowId).ToHashSet();
         var layoutsRead = new HashSet<string>();
         foreach (var t in territories)
         {
-            if (Residential.DistrictOf(t.Name.ExtractText()) == null) continue;
+            var ward = Residential.DistrictOf(t.Name.ExtractText()) != null;
+            if (!ward && !teleports.Contains(t.RowId)) continue;
             var bg = t.Bg.ExtractText();
             var cut = bg.IndexOf("/level/", StringComparison.Ordinal);
             if (cut < 0 || !layoutsRead.Add(bg[..cut])) continue;
-            foreach (var file in new[] { "planevent.lgb", "planlive.lgb", "bg.lgb" })
+            foreach (var file in ward ? new[] { "planevent.lgb", "planlive.lgb", "bg.lgb" } : new[] { "planevent.lgb", "planlive.lgb" })
             {
                 LgbFile? lgb = null;
                 try
