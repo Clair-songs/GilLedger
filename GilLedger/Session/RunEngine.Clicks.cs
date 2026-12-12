@@ -87,7 +87,7 @@ public sealed partial class RunEngine
         var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
         StepProblem(step.Kind switch
         {
-            RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed at or under 3 times the run's price, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.",
+            RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.",
             RunStepKind.Vendor => $"Not bought: {words}. Buy them yourself and Resume, or Skip.",
             RunStepKind.Withdraw => $"Not taken: {words}. Take them yourself and Resume, or Skip.",
             _ => $"Still in your bags: {words}. Entrust them yourself and Resume, or Skip.",
@@ -546,11 +546,16 @@ public sealed partial class RunEngine
                && !c[ConditionFlag.Occupied33] && !c[ConditionFlag.Occupied38] && !c[ConditionFlag.Occupied39] && !c[ConditionFlag.Casting];
     }
 
-    /// <summary>Uses something (a bell, a board) once you're free to, and waits for its window; used again every 2.5 s it hasn't opened, four times at most.</summary>
-    private Step UseUntil(string what, Func<IGameObject?> find, string window, Func<bool> opened)
+    /// <summary>
+    /// Uses something (a bell, a board) once you're free to, and waits for its window; used again every 2.5 s it hasn't
+    /// opened, four times at most. <paramref name="elsewhere"/>: after two uses that opened nothing (the game may say
+    /// "Unable to execute action from this position"), the steps to try from somewhere else instead, or null for none.
+    /// </summary>
+    private Step UseUntil(string what, Func<IGameObject?> find, string window, Func<bool> opened, Func<IGameObject, List<Step>?>? elsewhere = null)
     {
         var uses = 0;
         var usedAt = DateTime.MinValue;
+        IGameObject? used = null;
         return new Step
         {
             Label = $"Use {what} ({window} opens)",
@@ -562,10 +567,22 @@ public sealed partial class RunEngine
                 if (opened()) return StepOutcome.Done;
                 if (uses > 0 && DateTime.UtcNow - usedAt < TimeSpan.FromSeconds(2.5)) return StepOutcome.Waiting;
                 if (!FreeToUse()) return StepOutcome.Waiting;
+                if (uses >= 2 && elsewhere != null && used != null)
+                {
+                    var from = used;
+                    var more = elsewhere(from);
+                    elsewhere = null;
+                    if (more is { Count: > 0 })
+                    {
+                        queue.InsertNext(more);
+                        return StepOutcome.Done;
+                    }
+                }
                 if (uses >= 4) return StepOutcome.Halt($"{window} didn't open (used {what} {uses} times).");
                 if (find() is not { } o) return StepOutcome.Halt($"Couldn't find {what} within reach. Near you: {InGame.NamesNear(15)}.");
                 if (InGame.TargetFirst(o)) return StepOutcome.Waiting;
                 uses++;
+                used = o;
                 usedAt = DateTime.UtcNow;
                 InGame.Interact(o);
                 return StepOutcome.Waiting;

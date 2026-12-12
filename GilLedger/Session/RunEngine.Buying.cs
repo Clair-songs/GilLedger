@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Dalamud.Game.ClientState.Objects.Types;
 using GilLedger.Automation;
 using GilLedger.Core;
 using GilLedger.Game;
@@ -13,14 +14,14 @@ namespace GilLedger.Session;
 /// board, the cheapest listings at or under the line's <c>maxPrice</c> (<see cref="MarketRule"/>). Never
 /// past the gil agreed for the run (<c>maxGil</c>), your market ceiling or your gil, and never into the
 /// bag slots you keep free (a run sent at any price, <see cref="RunFile.AnyPrice"/>, skips the gil agreed and
-/// buys up to 3 times each line's price). Every purchase question the game asks is checked against what was chosen
+/// each line's price). Every purchase question the game asks is checked against what was chosen
 /// (the price, and the item's name at a shop) before it's answered yes; anything else is said no to.
 /// </summary>
 public sealed partial class RunEngine
 {
     private long MaxGil => File?.MaxGil ?? 0;
 
-    /// <summary>The run buys at any price (<see cref="RunFile.AnyPrice"/>): past its gil, and up to 3 times each line's price.</summary>
+    /// <summary>The run buys at any price (<see cref="RunFile.AnyPrice"/>): past its gil and each line's price.</summary>
     private bool AnyPrice => File?.AnyPrice == true;
 
     /// <summary>The most the run may spend: its gil agreed, or no end at any price (your gil still is one).</summary>
@@ -374,9 +375,32 @@ public sealed partial class RunEngine
             steps.AddRange(WorldSteps(world));
         }
         steps.AddRange(HubSteps(Boards()));
-        steps.AddRange(WalkSteps("a market board", () => InGame.Me is { } p ? InGame.Nearest(Boards(), p, 150, UsableKinds)?.Position : null));
-        steps.Add(UseUntil("the market board", () => InGame.Me is { } me ? InGame.Nearest(Boards(), me, Reach + 2, UsableKinds) : null,
-            "The board's search", () => GameUi.IsOpen(ErrandTable.ItemSearch) || GameUi.IsOpen(ErrandTable.ItemSearchResult)));
+        steps.AddRange(BoardUseSteps(new List<Vector3>(), false));
+        return steps;
+    }
+
+    /// <summary>
+    /// Walks to the nearest market board not given up on (<paramref name="refused"/>) and uses it. When the game won't
+    /// let it be used from where you stopped ("Unable to execute action from this position": the far side, say), you
+    /// walk right up to it, then to another board, three boards at most.
+    /// </summary>
+    private List<Step> BoardUseSteps(List<Vector3> refused, bool closer)
+    {
+        IGameObject? Board(float within) => InGame.Me is { } me ? InGame.NearestExcept(Boards(), me, within, refused, UsableKinds) : null;
+        var steps = WalkSteps("a market board", () => Board(150)?.Position, closer ? 1.2f : Reach);
+        steps.Add(UseUntil("the market board", () => Board(Reach + 2), "The board's search",
+            () => GameUi.IsOpen(ErrandTable.ItemSearch) || GameUi.IsOpen(ErrandTable.ItemSearchResult), board =>
+            {
+                if (!closer)
+                {
+                    Say(HelperNames.Ledger, "The market board didn't open from here: walking right up to it.");
+                    return BoardUseSteps(refused, true);
+                }
+                refused.Add(board.Position);
+                if (refused.Count >= 3 || Board(150) == null) return null;
+                Say(HelperNames.Ledger, "The market board didn't open from there either: going to another.");
+                return BoardUseSteps(refused, false);
+            }));
         return steps;
     }
 
@@ -384,8 +408,8 @@ public sealed partial class RunEngine
     {
         var name = InGame.ItemName(line.Item);
         // Read as each listing is chosen: the Any price button can change them while the step runs.
-        long MaxPrice() => AnyPrice ? MarketRule.AnyPriceTop(line.MaxPrice) : line.MaxPrice;
-        long Budget() => AnyPrice ? long.MaxValue / 4 : MarketRule.LineBudget(line.Amount, line.MaxPrice);
+        long MaxPrice() => AnyPrice ? MarketRule.NoLimit : line.MaxPrice;
+        long Budget() => AnyPrice ? MarketRule.NoLimit : MarketRule.LineBudget(line.Amount, line.MaxPrice);
         var before = 0;
         long gilBefore = 0;
         long cost = 0;

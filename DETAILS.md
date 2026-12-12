@@ -29,9 +29,8 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   market, the vendor's price) or past the gil agreed on the site when the run was sent (`maxGil`),
   your own market ceiling, or your gil; every purchase question is checked against the price
   chosen before it's answered. A run sent with **Buy at any price** ticked (`anyPrice`) skips the
-  gil agreed and the vendor's price, and buys on the market up to 3 times each line's `maxPrice`
-  (`MarketRule.AnyPriceTop`: a listing priced as a joke is still left alone); your market ceiling
-  and your gil stop it too, the cheapest listings still first. A run in progress can be sent to buy at any price
+  gil agreed and the vendor's price, and each line's `maxPrice`
+  (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. A run in progress can be sent to buy at any price
   from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
   `AnyPriceRun`; the site isn't told). It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
@@ -46,7 +45,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 
 The run file is the site's (`public/app.js` writes it from `public/planner.js`'s plan), in camelCase JSON: `format` "market-ledger-run", `version`
 1, `id` (the site's uuid), `name`, `createdAt`, `character`, `targets`, `maxGil`, `steps`,
-`estimate`, and `anyPrice` (true only when ticked: buy past `maxGil`, and up to 3 times each line's price). Each step has an `id` and a `kind`:
+`estimate`, and `anyPrice` (true only when ticked: buy past `maxGil` and each line's price). Each step has an `id` and a `kind`:
 
 | kind | lines | done by |
 | --- | --- | --- |
@@ -469,6 +468,17 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.23 (2026-12-12)
+
+Any price has no limit for one any more: a line is bought past its `maxPrice` however far prices went up
+(it stopped at 3 times, `AnyPriceTop`, gone), still cheapest first and still stopped by your gil and your market
+ceiling. A market board the game won't let you use from where you stopped ("Unable to execute action from this
+position") is walked right up to after two uses, then another board is tried, three at most
+(`RunEngine.BoardUseSteps`, `UseUntil`'s `elsewhere`). With two game clients open (they share Dalamud's settings), a
+run in hand after a reload is picked up only by the client logged in with the character carrying it out: the other
+had picked it up too, and its progress, never moving, kept overwriting the site's (`LedgerSession.PickUp`, after
+you're logged in).
 
 ### 0.1.22 (2026-12-12)
 

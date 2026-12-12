@@ -489,7 +489,9 @@ public sealed class SiteSync : IDisposable
             // Nor one deleted here (an answer on its way as it was deleted still had it).
             Waiting = waiting.Where(w => !engine.Taken.Contains(w.Item1) && !deleted.Contains(w.Item1)).ToList();
             Version++;
-            if (!activeSeen)
+            // Once you're logged in: a run is picked up again only by the character carrying it out (two game
+            // clients share these settings, so both would have it in hand).
+            if (!activeSeen && Character != null)
             {
                 activeSeen = true;
                 var list = new List<ActiveRun>();

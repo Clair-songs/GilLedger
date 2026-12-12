@@ -319,11 +319,11 @@ public sealed partial class MainWindow
             {
                 const string any = "Any price";
                 if (Kit.Button(Ids.Of("##run-any-price", where), row.Next(Kit.ButtonWidth(any, BtnSize.Tiny, Icon.Coins), h), any, Btn.Glass, BtnSize.Tiny, Icon.Coins,
-                        0, false, "Buys past the gil agreed for the rest of this run, up to 3 times each line's price"))
+                        0, false, "Buys past the gil agreed and each line's price for the rest of this run"))
                 {
                     var fileId = run.File.Id;
                     var agreed = run.File.MaxGil > 0 ? $"the {Ui.Gil(run.File.MaxGil)} gil agreed" : "the gil agreed";
-                    Ask("Buy at any price?", $"For the rest of this run, Gil Ledger buys past {agreed} and pays up to 3 times each line's price. Your gil and your market ceiling in Settings still hold. It can't be turned back off for this run."
+                    Ask("Buy at any price?", $"For the rest of this run, Gil Ledger buys past {agreed} and each line's price, cheapest first. Your gil and your market ceiling in Settings still hold. It can't be turned back off for this run."
                                              + (run.Status == RunStatus.Paused ? " The run carries on." : string.Empty),
                         "Buy at any price", "Keep the limit", () =>
                         {

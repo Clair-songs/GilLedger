@@ -354,7 +354,7 @@ public sealed partial class RunEngine : IDisposable
 
     /// <summary>
     /// The run buys at any price from now on, as if it had been sent so from the site (<see cref="RunFile.AnyPrice"/>):
-    /// past the gil agreed, up to 3 times each line's price; your gil and your market ceiling still hold. For
+    /// past the gil agreed and each line's price; your gil and your market ceiling still hold. For
     /// the rest of this run (a market step under way from its next listing).
     /// </summary>
     public void BuyAtAnyPrice()
@@ -363,7 +363,7 @@ public sealed partial class RunEngine : IDisposable
         File = file with { AnyPrice = true };
         config.AnyPriceRun = file.Id;
         config.Save();
-        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed, up to 3 times each line's price.");
+        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed and each line's price.");
         Touch(true);
     }
 

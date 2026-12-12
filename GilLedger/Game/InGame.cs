@@ -207,6 +207,24 @@ public static unsafe class InGame
     }
 
     /// <summary>The nearest targetable object (of those kinds) whose name is one of <paramref name="names"/>, within reach of <paramref name="from"/>.</summary>
+    /// <summary>As <see cref="Nearest"/>, leaving out any standing at one of <paramref name="skip"/> (within a yalm).</summary>
+    public static IGameObject? NearestExcept(IReadOnlyCollection<string> names, Vector3 from, float within, IReadOnlyCollection<Vector3> skip, params ObjectKind[] kinds)
+    {
+        IGameObject? best = null;
+        var bestD = within;
+        foreach (var o in Services.Objects)
+        {
+            if (o == null || !o.IsTargetable || (kinds.Length > 0 && Array.IndexOf(kinds, o.ObjectKind) < 0)) continue;
+            var d = Vector3.Distance(o.Position, from);
+            if (d > bestD || skip.Any(p => Vector3.Distance(p, o.Position) < 1)) continue;
+            var name = o.Name.TextValue;
+            if (!names.Any(w => string.Equals(w, name, StringComparison.OrdinalIgnoreCase))) continue;
+            best = o;
+            bestD = d;
+        }
+        return best;
+    }
+
     public static IGameObject? Nearest(IReadOnlyCollection<string> names, Vector3 from, float within, params ObjectKind[] kinds)
     {
         IGameObject? best = null;

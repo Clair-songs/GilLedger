@@ -232,7 +232,8 @@ public sealed class LedgerSession : IDisposable
     /// <summary>
     /// The first inbox after loading: the run this plugin had in hand (its id kept in the settings), if the
     /// site still has it going, is picked up again, paused; one the site can't hand back is said to be stopped.
-    /// Runs taken by another install are left alone.
+    /// Runs taken by another install are left alone, and so is one another of your characters is carrying out
+    /// (another game client on this PC shares these settings: only that client picks it up).
     /// </summary>
     private void PickUp(IReadOnlyList<ActiveRun> active)
     {
@@ -241,6 +242,11 @@ public sealed class LedgerSession : IDisposable
         {
             // Finished, or gone, on the site: nothing to pick up.
             SetRunInHand(null);
+            return;
+        }
+        if (!string.IsNullOrEmpty(run.TakenKey) && sync.Character?.Key != run.TakenKey)
+        {
+            Services.Log.Information($"Gil Ledger: the run in hand ({run.File?.Name ?? mine.ToString()}) is another character's: left to that one's game.");
             return;
         }
         if (run.File is { } file && file.Guid == mine)
