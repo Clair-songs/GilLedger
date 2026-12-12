@@ -580,18 +580,55 @@ public static unsafe class InGame
 
     /// <summary>
     /// Where the item is among the board's search results, by its ID in the game's list of them (every
-    /// result of the page, in view or not; its index is the row to open), and how many results there are;
-    /// (-1, 0) while none have come.
+    /// result, in view or not; its index is the row to open), how many results there are, and whether more
+    /// are still coming; (-1, 0, false) while none have. A search by words fills the search's own list (all
+    /// its results: "Leather" has 241); a category's page the page's list (up to 100).
     /// </summary>
-    public static (int Row, int Count) SearchResultRow(uint itemId)
+    public static (int Row, int Count, bool Coming) SearchResultRow(uint itemId)
     {
         var a = AgentItemSearch.Instance();
-        if (a == null || !a->ListingPageLoaded) return (-1, 0);
+        if (a == null) return (-1, 0, false);
+        if (a->ItemBuffer != null && a->ItemCount > 0)
+        {
+            var count = (int)Math.Min(a->ItemCount, 10_000u);
+            for (var i = 0; i < count; i++)
+                if (a->ItemBuffer[i] == itemId) return (i, count, a->IsPartialSearching);
+            return (-1, count, a->IsPartialSearching);
+        }
+        if (!a->ListingPageLoaded) return (-1, 0, a->IsPartialSearching);
         var ids = a->ListingPageItemIds;
-        var count = (int)Math.Min(a->ListingPageItemCount, (uint)ids.Length);
-        for (var i = 0; i < count; i++)
-            if (ids[i] == itemId) return (i, count);
-        return (-1, count);
+        var shown = (int)Math.Min(a->ListingPageItemCount, (uint)ids.Length);
+        for (var i = 0; i < shown; i++)
+            if (ids[i] == itemId) return (i, shown, false);
+        return (-1, shown, false);
+    }
+
+    private static readonly Dictionary<string, List<uint>> searchGuesses = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Where the item ought to be among the results of a search by <paramref name="words"/>, worked out from the
+    /// game's own items: every item sold on the board whose name holds the words, in the order of their IDs
+    /// (the board's own order), or -1. A guess: what's opened is checked against the item.
+    /// </summary>
+    public static int GuessedSearchRow(uint itemId, string words)
+    {
+        if (!searchGuesses.TryGetValue(words, out var ids))
+        {
+            ids = Services.Data.GetExcelSheet<Item>()
+                .Where(i => i.ItemSearchCategory.RowId != 0 && i.Name.ExtractText().Contains(words, StringComparison.OrdinalIgnoreCase))
+                .Select(i => i.RowId).OrderBy(id => id).ToList();
+            searchGuesses[words] = ids;
+        }
+        return ids.IndexOf(itemId);
+    }
+
+    /// <summary>What the game holds of the board's search, for the log when an item isn't found among its results.</summary>
+    public static string SearchState()
+    {
+        var a = AgentItemSearch.Instance();
+        if (a == null) return "no item search agent";
+        return $"agent: list {(a->ItemBuffer == null ? "none" : a->ItemCount.ToString())}, partial {a->IsPartialSearching}, page loaded {a->ListingPageLoaded} with {a->ListingPageItemCount}, "
+               + $"result item {a->ResultItemId}, selected {a->ResultSelectedIndex}; search window: {GameUi.DumpValues(ErrandTable.ItemSearch, 3000)}; listings window: {GameUi.DumpValues(ErrandTable.ItemSearchResult, 400)}";
     }
 
     /// <summary>

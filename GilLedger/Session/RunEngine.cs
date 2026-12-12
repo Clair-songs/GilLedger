@@ -306,7 +306,13 @@ public sealed partial class RunEngine : IDisposable
 
     private void Take(RunFile file)
     {
-        File = file;
+        // Sent to buy at any price in the plugin (BuyAtAnyPrice): still so after a reload; another run isn't.
+        if (config.AnyPriceRun.Length > 0 && config.AnyPriceRun != file.Id)
+        {
+            config.AnyPriceRun = string.Empty;
+            config.Save();
+        }
+        File = config.AnyPriceRun == file.Id ? file with { AnyPrice = true } : file;
         taken.Add(file.Guid);
         lineSpent.Clear();
         purchase = null;
@@ -350,6 +356,21 @@ public sealed partial class RunEngine : IDisposable
     /// Carries on: from a pause, the step starts again (from what your bags hold); while it waits for you
     /// (a click not yet seen working, a list to import), it's the go-ahead.
     /// </summary>
+    /// <summary>
+    /// The run buys at any price from now on, as if it had been sent so from the site (<see cref="RunFile.AnyPrice"/>):
+    /// past the gil agreed, up to 3 times each line's price; your gil and your market ceiling still hold. For
+    /// the rest of this run (a step under way takes it up when it starts again).
+    /// </summary>
+    public void BuyAtAnyPrice()
+    {
+        if (!Active || File is not { } file || file.AnyPrice) return;
+        File = file with { AnyPrice = true };
+        config.AnyPriceRun = file.Id;
+        config.Save();
+        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed, up to 3 times each line's price.");
+        Touch(true);
+    }
+
     public void Resume()
     {
         if (!Active) return;

@@ -128,6 +128,20 @@ public class StepMathTests
 public class MarketRuleTests
 {
     [Fact]
+    public void ASmallerStackGoesFirstWhenFewAreWanted()
+    {
+        // 2 wanted: 3 at 182 (546 with tax for 2) before 9 at 181 (1,710 for the same 2), as seen at any price.
+        var three = MarketRule.CostPerWanted(182, 3, 0, 2);
+        var nine = MarketRule.CostPerWanted(181, 9, 0, 2);
+        Assert.True(three < nine);
+        Assert.Equal(MarketRule.Cost(182, 3, 0) / 2.0, three);
+        // Enough wanted for both: the price each decides.
+        Assert.True(MarketRule.CostPerWanted(181, 9, 0, 20) < MarketRule.CostPerWanted(182, 3, 0, 20));
+        // One of 1 brings as much as it costs.
+        Assert.Equal(MarketRule.Cost(190, 1, 0), MarketRule.CostPerWanted(190, 1, 0, 2));
+    }
+
+    [Fact]
     public void CostAddsTheTax()
     {
         Assert.Equal(1050, MarketRule.Cost(100, 10, 0));

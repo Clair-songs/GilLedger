@@ -315,6 +315,23 @@ public sealed partial class MainWindow
                         else Notify("That step had already moved on: nothing skipped");
                     });
             }
+            if (!run.File.AnyPrice)
+            {
+                const string any = "Any price";
+                if (Kit.Button(Ids.Of("##run-any-price", where), row.Next(Kit.ButtonWidth(any, BtnSize.Tiny, Icon.Coins), h), any, Btn.Glass, BtnSize.Tiny, Icon.Coins,
+                        0, false, "Buys past the gil agreed for the rest of this run, up to 3 times each line's price"))
+                {
+                    var fileId = run.File.Id;
+                    var agreed = run.File.MaxGil > 0 ? $"the {Ui.Gil(run.File.MaxGil)} gil agreed" : "the gil agreed";
+                    Ask("Buy at any price?", $"For the rest of this run, Gil Ledger buys past {agreed} and pays up to 3 times each line's price. Your gil and your market ceiling in Settings still hold. It can't be turned back off for this run."
+                                             + (run.Status == RunStatus.Paused ? " The run carries on." : string.Empty),
+                        "Buy at any price", "Keep the limit", () =>
+                        {
+                            if (session.Current is { } now && now.File.Id == fileId && Ui.Going(now.Status)) session.BuyAtAnyPrice();
+                            else Notify("That run has ended: nothing changed");
+                        });
+                }
+            }
             const string stop = "Stop";
             if (Kit.Button(Ids.Of("##run-stop", where), row.Next(Kit.ButtonWidth(stop, BtnSize.Tiny, Icon.Square), h), stop, Btn.Danger, BtnSize.Tiny, Icon.Square))
             {

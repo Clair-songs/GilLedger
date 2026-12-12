@@ -346,6 +346,13 @@ public sealed class LedgerSession : IDisposable
 
     public void Stop() => engine.Stop("Stopped by you.");
 
+    /// <summary>The run buys at any price from now on (<see cref="RunEngine.BuyAtAnyPrice"/>); a paused run carries on.</summary>
+    public void BuyAtAnyPrice()
+    {
+        engine.BuyAtAnyPrice();
+        if (engine.Status == RunStatus.Paused) engine.Resume();
+    }
+
     public void SkipStep() => engine.Skip();
 
     /// <summary>Leaves a waiting run for after the others.</summary>

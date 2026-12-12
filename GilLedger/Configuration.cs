@@ -55,5 +55,8 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>What each market line of the run in hand has spent ("step id/line"), so its budget holds across a reload.</summary>
     public Dictionary<string, long> LineSpent { get; set; } = new();
 
+    /// <summary>The site's id of the run in hand when you sent it to buy at any price in the plugin (empty: none), so it still does after a reload.</summary>
+    public string AnyPriceRun { get; set; } = string.Empty;
+
     public void Save() => Services.PluginInterface.SavePluginConfig(this);
 }

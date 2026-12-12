@@ -24,6 +24,14 @@ public static class MarketRule
         return total + (totalTax > 0 ? totalTax : TaxOn(total));
     }
 
+    /// <summary>
+    /// What a listing costs for each one still wanted that it brings: its whole cost (a listing is bought whole) over
+    /// the ones of it that are wanted. The listings are tried cheapest by this first, so 3 at 182 goes before 9 at
+    /// 181 when 2 are wanted (546 gil, not 1,710, for the same 2).
+    /// </summary>
+    public static double CostPerWanted(uint unitPrice, int quantity, uint totalTax, int stillWanted) =>
+        (double)Cost(unitPrice, quantity, totalTax) / Math.Max(1, Math.Min(quantity, stillWanted));
+
     /// <summary>The board's 5% on <paramref name="total"/>, rounded up (in whole numbers: no rounding surprises).</summary>
     public static long TaxOn(long total) => total <= 0 ? 0 : (total + 19) / 20;
 

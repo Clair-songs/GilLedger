@@ -23,6 +23,7 @@ public static class BoardListings
     private static bool answered;
     private static int request;
     private static bool whole;
+    private static uint shown;
 
     /// <summary>How long after the last of a list's batches it's taken, for the window to show it too.</summary>
     private static readonly TimeSpan WholeSettle = TimeSpan.FromMilliseconds(250);
@@ -36,6 +37,7 @@ public static class BoardListings
         try
         {
             Services.MarketBoard.OfferingsReceived += OnOfferings;
+            Services.MarketBoard.HistoryReceived += OnHistory;
             hooked = true;
         }
         catch (Exception ex)
@@ -48,7 +50,18 @@ public static class BoardListings
     {
         if (!hooked) return;
         Services.MarketBoard.OfferingsReceived -= OnOfferings;
+        Services.MarketBoard.HistoryReceived -= OnHistory;
         hooked = false;
+    }
+
+    /// <summary>
+    /// The item whose listings opened since they were last asked for (its sale history or listings came:
+    /// the board sends its history even when none is listed), or 0 while that isn't known. A search's row
+    /// can open another item than the one meant; this tells them apart.
+    /// </summary>
+    public static uint Shown
+    {
+        get { lock (Gate) return shown; }
     }
 
     /// <summary>Listings of this item are about to be asked for: what came for another is forgotten.</summary>
@@ -63,6 +76,7 @@ public static class BoardListings
             lastAt = DateTime.MinValue;
             askedItem = itemId;
             askedAt = DateTime.UtcNow;
+            shown = 0;
         }
     }
 
@@ -95,8 +109,10 @@ public static class BoardListings
     {
         if (!GilLedger.Automation.GameUi.IsOpen(GilLedger.Automation.ErrandTable.ItemSearchResult)) return null;
         if (InGame.Listings(itemId) is { } l) return l;
-        // Nothing came at all: none listed after 10 s (a slow or busy board took 4 s in Decorium's runs).
-        return (DateTime.UtcNow - AskedAt(itemId)).TotalSeconds > 10 ? new List<InGame.BoardListing>() : null;
+        // Nothing came at all: none listed after 10 s (a slow or busy board took 4 s in Decorium's runs),
+        // unless what opened is known to be another item's.
+        var other = Shown is var s && s != 0 && s != itemId;
+        return !other && (DateTime.UtcNow - AskedAt(itemId)).TotalSeconds > 10 ? new List<InGame.BoardListing>() : null;
     }
 
     /// <summary>
@@ -138,6 +154,12 @@ public static class BoardListings
                 Received.Add(new InGame.BoardListing(Received.Count, l.ListingId, l.PricePerUnit, (int)l.ItemQuantity, l.TotalTax, l.IsHq));
             }
             lastAt = DateTime.UtcNow;
+            if (offerings.ItemListings.FirstOrDefault() is { } first) shown = first.ItemId;
         }
+    }
+
+    private static void OnHistory(IMarketBoardHistory history)
+    {
+        lock (Gate) shown = history.ItemId;
     }
 }
