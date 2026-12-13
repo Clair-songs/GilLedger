@@ -108,6 +108,7 @@ public sealed class LedgerSession : IDisposable
                 HeldForYou = engine.HeldForYou,
                 CopyText = engine.CopyText,
                 SentAt = sentAt.TryGetValue(file.Guid, out var sent) ? sent : null,
+                OverLimit = engine.OverLimit,
             };
             return current;
         }
@@ -361,6 +362,12 @@ public sealed class LedgerSession : IDisposable
     }
 
     public void SkipStep() => engine.Skip();
+
+    /// <summary>Gathers what can be of what a market step would go past the gil agreed for (<see cref="RunEngine.GatherInsteadOfBuying"/>). Returns why not, or null.</summary>
+    public string? GatherInstead() => engine.GatherInsteadOfBuying();
+
+    /// <summary>An item's name, as the game has it.</summary>
+    public static string ItemName(uint id) => InGame.ItemName(id);
 
     /// <summary>Leaves a waiting run for after the others.</summary>
     public void Later(Guid runId)

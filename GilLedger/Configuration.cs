@@ -64,6 +64,14 @@ public sealed class Configuration : IPluginConfiguration
     public string AnyPriceRun { get; set; } = string.Empty;
 
     /// <summary>
+    /// The site's id of the run in hand when you chose to gather what a market step would go past the gil agreed
+    /// for (empty: none), and what was chosen (<see cref="Core.GatherInstead.Save"/>), so a reload makes the same run.
+    /// </summary>
+    public string GatherInsteadRun { get; set; } = string.Empty;
+
+    public string GatherInstead { get; set; } = string.Empty;
+
+    /// <summary>
     /// Saves the settings. Two game clients on this PC share the file, so a setting this one didn't change since it
     /// last read or wrote the file is taken from the file first (the other's change kept, not written over).
     /// </summary>

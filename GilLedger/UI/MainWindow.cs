@@ -98,7 +98,8 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             using (fonts.Push(Face.Sans, 14))
             {
-                Kit.Blocked = confirm != null;
+                var over = OverLimitShown();
+                Kit.Blocked = confirm != null || over != null;
                 try
                 {
                     DrawHeader();
@@ -126,7 +127,8 @@ public sealed partial class MainWindow : Window, IDisposable
                     Frame.Unwind();
                     Frame.DrawToast();
                     Kit.Blocked = false;
-                    DrawConfirm();
+                    if (confirm != null) DrawConfirm();
+                    else if (over is { } shown) DrawOverLimit(shown);
                 }
             }
         }
@@ -338,11 +340,11 @@ public sealed partial class MainWindow : Window, IDisposable
     private Confirmation? confirm;
     private float confirmCardH;
     private bool confirmFocused;
+    private object? cardFor;
 
     private void Ask(string title, string body, string yes, string no, Action onYes, bool danger = false)
     {
         confirm = new Confirmation(title, body, yes, no, onYes, danger);
-        confirmFocused = false;
     }
 
     /// <summary>The question goes unanswered: the window closed, or another tab opened.</summary>
@@ -352,14 +354,49 @@ public sealed partial class MainWindow : Window, IDisposable
         confirmCardH = 0;
     }
 
-    /// <summary>
-    /// The question over the window: a window of its own the size of this one, kept in front, which
-    /// darkens only this window and takes every click on it; the card in its middle.
-    /// </summary>
     private void DrawConfirm()
     {
         if (confirm == null) return;
         var c = confirm;
+        var close = false;
+        Card("##ml-confirm-over", c, 420, inner =>
+        {
+            var at = Kit.At;
+            var titleH = Title(at, c.Title, inner, 18, 2);
+            Kit.Reserve(at, inner, titleH);
+            Kit.Gap(8);
+            Lines.Para(c.Body, Palette.Soft, 14, 21);
+            Kit.Gap(20);
+            var buttons = Kit.At;
+            var yesStyle = c.Danger ? Btn.Danger : Btn.Primary;
+            var yesW = Kit.ButtonWidth(c.Yes, BtnSize.Md, null);
+            var noW = Kit.ButtonWidth(c.No);
+            if (Kit.Button("##confirm-no", new Vector2(buttons.X + inner - yesW - S(8) - noW, buttons.Y), c.No)) close = true;
+            if (Kit.Button("##confirm-yes", new Vector2(buttons.X + inner - yesW, buttons.Y), c.Yes, yesStyle))
+            {
+                close = true;
+                Later(c.OnYes);
+            }
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape)) close = true;
+            Kit.Reserve(buttons, inner, Kit.ButtonHeight(BtnSize.Md));
+        });
+        if (close && ReferenceEquals(confirm, c)) confirm = null;
+    }
+
+    /// <summary>
+    /// A card over the window: a window of its own the size of this one, kept in front, which darkens only
+    /// this window and takes every click on it; the card (<paramref name="widthCss"/> wide at most) in its
+    /// middle, <paramref name="body"/> drawing what's in it (given its inner width).
+    /// </summary>
+    private void Card(string id, object key, float widthCss, Action<float> body)
+    {
+        // Another card (or question) than last frame's: measured and focused afresh.
+        if (!ReferenceEquals(cardFor, key))
+        {
+            cardFor = key;
+            confirmCardH = 0;
+            confirmFocused = false;
+        }
         var winPos = ImGui.GetWindowPos();
         var winSize = ImGui.GetWindowSize();
         ImGui.SetNextWindowPos(winPos, ImGuiCond.Always);
@@ -373,7 +410,7 @@ public sealed partial class MainWindow : Window, IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, S(14));
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Vector4.Zero);
-        var shown = ImGui.Begin("##ml-confirm-over", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
+        var shown = ImGui.Begin(id, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
             | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoFocusOnAppearing);
         ImGui.PopStyleColor();
@@ -383,7 +420,7 @@ public sealed partial class MainWindow : Window, IDisposable
             if (!shown) return;
             var dl = ImGui.GetWindowDrawList();
             dl.AddRectFilled(winPos, winPos + winSize, Palette.U32(Palette.WithAlpha(Palette.Ground, 0.75f)), S(14));
-            var width = MathF.Min(S(420), winSize.X - S(48));
+            var width = MathF.Min(S(widthCss), winSize.X - S(48));
             var pad = S(24);
             var inner = width - pad * 2;
             var cardH = confirmCardH > 0 ? confirmCardH : S(200);
@@ -397,27 +434,9 @@ public sealed partial class MainWindow : Window, IDisposable
             var at = cardPos + new Vector2(pad, pad);
             ImGui.SetCursorScreenPos(at);
             Kit.PushBox(at.X, inner);
-            var titleH = Title(at, c.Title, inner, 18, 2);
-            Kit.Reserve(at, inner, titleH);
-            Kit.Gap(8);
-            Lines.Para(c.Body, Palette.Soft, 14, 21);
-            Kit.Gap(20);
-            var buttons = Kit.At;
-            var yesStyle = c.Danger ? Btn.Danger : Btn.Primary;
-            var yesW = Kit.ButtonWidth(c.Yes, BtnSize.Md, null);
-            var noW = Kit.ButtonWidth(c.No);
-            var close = false;
-            if (Kit.Button("##confirm-no", new Vector2(buttons.X + inner - yesW - S(8) - noW, buttons.Y), c.No)) close = true;
-            if (Kit.Button("##confirm-yes", new Vector2(buttons.X + inner - yesW, buttons.Y), c.Yes, yesStyle))
-            {
-                close = true;
-                Later(c.OnYes);
-            }
-            if (ImGui.IsKeyPressed(ImGuiKey.Escape)) close = true;
-            Kit.Reserve(buttons, inner, Kit.ButtonHeight(BtnSize.Md));
+            body(inner);
             Kit.PopBox();
             confirmCardH = MathF.Ceiling(Kit.At.Y - cardPos.Y + pad);
-            if (close && ReferenceEquals(confirm, c)) confirm = null;
         }
         finally
         {

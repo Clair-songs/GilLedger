@@ -262,6 +262,7 @@ public sealed class HudWindow : Window, IDisposable
             Kit.Gap(8);
             Lines.Para(run.Message, Palette.BlueText, 12, 18);
         }
+        if (run.Status == RunStatus.Paused && run.OverLimit is { } over) DrawOverLimit(run, over);
         if (!string.IsNullOrEmpty(run.CopyText))
         {
             Kit.Gap(8);
@@ -285,6 +286,45 @@ public sealed class HudWindow : Window, IDisposable
                 later.Add(session.Resume);
             Kit.Reserve(b, w, Kit.ButtonHeight(BtnSize.Sm));
         }
+    }
+
+    /// <summary>A market step would go past the gil agreed: gather what can be instead, or buy at any price.</summary>
+    private void DrawOverLimit(RunState run, OverLimit over)
+    {
+        var w = Kit.Width;
+        var can = 0;
+        foreach (var i in over.Items)
+            if (i.CanGather) can++;
+        if (can > 0)
+        {
+            Kit.Gap(6);
+            Lines.Para($"Gathering {can} of the {over.Items.Count} items takes {Ui.About(over.Minutes)} and saves about {Ui.Gil(over.Saves)} gil.", Palette.Soft, 12, 18);
+        }
+        Kit.Gap(8);
+        var b = Kit.At;
+        var fileId = run.File.Id;
+        var id = over.Id;
+        var x = b.X;
+        if (can > 0)
+        {
+            const string gather = "Gather instead";
+            var gw = Kit.ButtonWidth(gather, BtnSize.Tiny, Icon.Pickaxe);
+            if (Kit.Button("##hud-over-gather", b, gather, Btn.Primary, BtnSize.Tiny, Icon.Pickaxe, 0, false,
+                    "Gathers what it can with GatherBuddy Reborn, in steps right after this one, then carries on"))
+                later.Add(() =>
+                {
+                    if (session.Current is { } now && now.File.Id == fileId && now.OverLimit?.Id == id) session.GatherInstead();
+                });
+            x += gw + S(6);
+        }
+        const string buy = "Buy anyway";
+        if (Kit.Button("##hud-over-buy", new Vector2(x, b.Y), buy, can > 0 ? Btn.Glass : Btn.Primary, BtnSize.Tiny, Icon.Coins, 0, false,
+                "Buys past the gil agreed and each line's price for the rest of this run"))
+            later.Add(() =>
+            {
+                if (session.Current is { } now && now.File.Id == fileId && Ui.Going(now.Status)) session.BuyAtAnyPrice();
+            });
+        Kit.Reserve(b, w, Kit.ButtonHeight(BtnSize.Tiny));
     }
 
     /// <summary>"Stopped · Gemdraughts for the weekend", why under it, and the way to the window; × puts it away.</summary>

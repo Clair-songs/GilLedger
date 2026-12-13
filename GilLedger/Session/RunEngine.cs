@@ -257,8 +257,8 @@ public sealed partial class RunEngine : IDisposable
         if (Active) Stop($"Put aside for \"{file.Name}\".");
         Take(file);
         KeepLineSpent();
-        states = file.Steps.Select(_ => StepState.Waiting).ToArray();
-        notes = new string?[file.Steps.Count];
+        states = File!.Steps.Select(_ => StepState.Waiting).ToArray();
+        notes = new string?[File.Steps.Count];
         StepIndex = 0;
         StartedAt = DateTime.UtcNow;
         Say(HelperNames.Ledger, $"Started \"{file.Name}\": {file.Steps.Count} step{(file.Steps.Count == 1 ? string.Empty : "s")}, {(file.AnyPrice ? "buying at any price" : file.MaxGil > 0 ? $"up to {file.MaxGil:N0} gil agreed" : "no gil agreed")}.");
@@ -287,13 +287,13 @@ public sealed partial class RunEngine : IDisposable
         Take(file);
         // The character it was being carried out by, as the site has it: only that one carries it on.
         if (!string.IsNullOrEmpty(takenKey)) RunKey = takenKey;
-        var (s, n, step) = RunPickup.Restore(file, progress);
+        var (s, n, step) = RunPickup.Restore(File!, progress);
         states = s;
         notes = n;
         StepIndex = step;
         // Spent before counts against the run's gil, and (to be safe) against your market ceiling too.
         MarketSpent = Math.Max(0, progress?.Spent ?? 0);
-        foreach (var st in file.Steps)
+        foreach (var st in File!.Steps)
             for (var i = 0; i < st.Lines.Count; i++)
                 if (config.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
         StartedAt = progress?.StartedAt ?? DateTime.UtcNow;
@@ -313,6 +313,16 @@ public sealed partial class RunEngine : IDisposable
             config.Save();
         }
         File = config.AnyPriceRun == file.Id ? file with { AnyPrice = true } : file;
+        // Items chosen to be gathered in place of bought (GatherInsteadOfBuying): still so after a reload.
+        if (config.GatherInsteadRun.Length > 0 && config.GatherInsteadRun != file.Id)
+        {
+            config.GatherInsteadRun = config.GatherInstead = string.Empty;
+            config.Save();
+        }
+        if (config.GatherInsteadRun == file.Id)
+            foreach (var (stepId, adds) in Core.GatherInstead.Load(config.GatherInstead))
+                File = Core.GatherInstead.Apply(File, stepId, adds);
+        OverLimit = null;
         taken.Add(file.Guid);
         lineSpent.Clear();
         purchase = null;
@@ -365,6 +375,60 @@ public sealed partial class RunEngine : IDisposable
         config.Save();
         Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed and each line's price.");
         Touch(true);
+    }
+
+    /// <summary>
+    /// The question when a market step would go past the gil agreed: gather what can be instead, or buy at any
+    /// price (null when there's none; asked while the run is paused, and gone once it carries on).
+    /// </summary>
+    public OverLimit? OverLimit { get; private set; }
+
+    private int overLimits;
+
+    /// <summary>
+    /// The answer to <see cref="OverLimit"/>: what can be gathered is, in gather steps right after the market
+    /// step (its market lines left with nothing to buy), and the run carries on. Returns why not, or null.
+    /// </summary>
+    public string? GatherInsteadOfBuying()
+    {
+        var why = GatherInsteadNow();
+        // Not done: said where the run says things too (the HUD has no other place for it).
+        if (why != null && Active && Status == RunStatus.Paused)
+        {
+            Message = $"Not gathered: {why}";
+            Touch(true);
+        }
+        return why;
+    }
+
+    private string? GatherInsteadNow()
+    {
+        if (!Active || File is not { } file || OverLimit is not { } over) return "there's nothing to choose now.";
+        if (Current is not { Kind: RunStepKind.Market } step || step.Id != over.StepId) return "the run has moved on from that step.";
+        var adds = Core.GatherInstead.Adds(step, over);
+        if (adds.Count == 0) return "none of it can be gathered.";
+        if (WhyNotOn() is { } blocked) return blocked;
+        var batches = config.GatherInsteadRun == file.Id ? Core.GatherInstead.Load(config.GatherInstead) : new();
+        batches.Add((step.Id, adds));
+        var changed = Core.GatherInstead.Apply(file, step.Id, adds);
+        // The steps' states and notes, the added steps' among them (waiting).
+        var byId = file.Steps.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        states = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? states[i] : StepState.Waiting).ToArray();
+        notes = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? notes[i] : null).ToArray();
+        File = changed;
+        config.GatherInsteadRun = file.Id;
+        config.GatherInstead = Core.GatherInstead.Save(batches);
+        config.Save();
+        KeepLineSpent();
+        OverLimit = null;
+        Say(HelperNames.Ledger, $"Gathering instead of buying, as you said: {string.Join(", ", adds.Select(a => $"{a.Amount} × {InGame.ItemName(a.Item)}"))}.");
+        if (Status == RunStatus.Paused)
+        {
+            CarryOn();
+            BeginStep(NextFrom(StepIndex));
+        }
+        Touch(true);
+        return null;
     }
 
     /// <summary>
@@ -451,6 +515,7 @@ public sealed partial class RunEngine : IDisposable
     {
         if (!Active) return;
         HaltStep();
+        OverLimit = null;
         if (Current != null && states[StepIndex] == StepState.Running) states[StepIndex] = StepState.Failed;
         Status = RunStatus.Stopped;
         EndedAt = DateTime.UtcNow;
@@ -552,6 +617,7 @@ public sealed partial class RunEngine : IDisposable
         }
         StepIndex = index;
         var step = File.Steps[index];
+        OverLimit = null;
         states[index] = StepState.Running;
         notes[index] = null;
         CopyText = null;
@@ -562,7 +628,9 @@ public sealed partial class RunEngine : IDisposable
         var away = step.Kind == RunStepKind.Market && visited && InGame.CurrentWorld() != InGame.HomeWorld();
         if (!away && StepMath.StepDone(step, l => Have(l)))
         {
-            Say(HelperNames.Ledger, $"{StepMath.Label(step, InGame.ItemName)}: your bags have it all already.");
+            Say(HelperNames.Ledger, step.Lines.All(l => l.Amount == 0)
+                ? $"{StepMath.Label(step, InGame.ItemName)}: it's all being gathered instead."
+                : $"{StepMath.Label(step, InGame.ItemName)}: your bags have it all already.");
             EndStep();
             return;
         }

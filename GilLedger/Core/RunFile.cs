@@ -96,6 +96,9 @@ public sealed record Target(uint Item, int Amount, bool Hq);
 /// <summary>An Eorzea-time window: it opens at each of <see cref="Spawns"/> (Eorzea hours, 0–23) for <see cref="Duration"/> Eorzea minutes.</summary>
 public sealed record TimedWindow(IReadOnlyList<int> Spawns, int Duration);
 
+/// <summary>Where a market line's item can be gathered (the site's <c>gather</c>): job, node level, zone, timed window.</summary>
+public sealed record GatherNode(string Job, int Level, string? Zone, TimedWindow? Timed);
+
 /// <summary>
 /// One line of a step: an item, how many the step itself gets (<see cref="Amount"/>, for showing),
 /// and how many must be <b>in your bags</b> once it's done (<see cref="Need"/>: so a step resumed after
@@ -126,6 +129,9 @@ public sealed record RunLine(uint Item, int Amount, int Need, bool Hq = false)
 
     /// <summary>Gather: the node's window, when it's a timed node.</summary>
     public TimedWindow? Timed { get; init; }
+
+    /// <summary>Market: where the item can be gathered instead (null when it can't be, or the site didn't say).</summary>
+    public GatherNode? Gather { get; init; }
 }
 
 /// <summary>
@@ -274,20 +280,27 @@ public sealed record RunFile(
             case RunStepKind.Market:
                 var max = JsonRead.Long(l, "maxPrice") ?? -1;
                 if (max <= 0) throw new FormatException($"A line of the run's {where} has no maxPrice.");
-                return line with { MaxPrice = max, World = JsonRead.Str(l, "world") };
+                GatherNode? node = null;
+                if (l["gather"] is JsonObject g && JsonRead.Str(g, "job") is { Length: > 0 } job)
+                    node = new GatherNode(job, JsonRead.Int(g, "level") ?? 0, JsonRead.Str(g, "zone"), Timed(g));
+                return line with { MaxPrice = max, World = JsonRead.Str(l, "world"), Gather = node };
             case RunStepKind.Gather:
-                TimedWindow? timed = null;
-                if (l["timed"] is JsonObject t && t["spawns"] is JsonArray sp)
-                {
-                    var spawns = sp.Select(x => x is JsonValue v && v.TryGetValue<double>(out var d) ? (int)Math.Round(d) : -1)
-                        .Where(h => h is >= 0 and <= 23).ToList();
-                    if (spawns.Count > 0) timed = new TimedWindow(spawns, Math.Max(1, JsonRead.Int(t, "duration") ?? 0));
-                }
-                return line with { Job = JsonRead.Str(l, "job"), Zone = JsonRead.Str(l, "zone"), Timed = timed };
+                return line with { Job = JsonRead.Str(l, "job"), Zone = JsonRead.Str(l, "zone"), Timed = Timed(l) };
             default:
                 return line;
         }
     }
+
+    private static TimedWindow? Timed(JsonObject o)
+    {
+        if (o["timed"] is not JsonObject t || t["spawns"] is not JsonArray sp) return null;
+        var spawns = sp.Select(x => x is JsonValue v && v.TryGetValue<double>(out var d) ? (int)Math.Round(d) : -1)
+            .Where(h => h is >= 0 and <= 23).ToList();
+        return spawns.Count > 0 ? new TimedWindow(spawns, Math.Max(1, JsonRead.Int(t, "duration") ?? 0)) : null;
+    }
+
+    private static JsonObject TimedJson(TimedWindow t) =>
+        new() { ["spawns"] = new JsonArray(t.Spawns.Select(h => (JsonNode)JsonValue.Create(h)).ToArray()), ["duration"] = t.Duration };
 
     private static uint Item(JsonObject o, string where)
     {
@@ -365,11 +378,17 @@ public sealed record RunFile(
             case RunStepKind.Market:
                 o["maxPrice"] = l.MaxPrice;
                 o["world"] = l.World;
+                if (l.Gather is { } n)
+                {
+                    var g = new JsonObject { ["job"] = n.Job, ["level"] = n.Level, ["zone"] = n.Zone };
+                    if (n.Timed is { } nt) g["timed"] = TimedJson(nt);
+                    o["gather"] = g;
+                }
                 break;
             case RunStepKind.Gather:
                 o["job"] = l.Job;
                 o["zone"] = l.Zone;
-                if (l.Timed is { } t) o["timed"] = new JsonObject { ["spawns"] = new JsonArray(t.Spawns.Select(h => (JsonNode)JsonValue.Create(h)).ToArray()), ["duration"] = t.Duration };
+                if (l.Timed is { } t) o["timed"] = TimedJson(t);
                 break;
         }
         return o;

@@ -499,6 +499,15 @@ public sealed partial class RunEngine
                     // A listing it would have bought but for your bags: no other board helps, so the run waits for room.
                     if (roomShort)
                         return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free): {missing} × {name} still to buy. Make room and Resume.");
+                    // Listings it would buy at any price, but not within the run's prices and the gil agreed: you choose.
+                    if (!AnyPrice)
+                    {
+                        var anyLeft = MarketRule.MarketLeft(MarketRule.NoLimit, Spent, config.MarketCeiling, MarketSpent);
+                        var anyByCeiling = MarketRule.ByCeiling(MarketRule.NoLimit, Spent, config.MarketCeiling, MarketSpent);
+                        var fits = listings.Where(l => !tried.Contains(l.ListingId)
+                            && MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, MarketRule.NoLimit, missing, MarketRule.NoLimit, anyLeft, gil, line.Hq, l.Hq, anyByCeiling) == null).ToList();
+                        if (fits.Count > 0) return AskOverLimit(step, line, fits);
+                    }
                     Say(HelperNames.Ledger, $"No listing of {name} to buy here ({firstWhy ?? "none listed"}): {missing} left.");
                     return Finished();
                 },
@@ -580,6 +589,34 @@ public sealed partial class RunEngine
         var steps = SearchSteps(line.Item, name);
         steps.AddRange(Once());
         return steps;
+    }
+
+    /// <summary>
+    /// Buying <paramref name="line"/> would go past the gil agreed (or its price): the run pauses with the question
+    /// (<see cref="OverLimit"/>), what's left priced by these listings for its item and the run's prices for the rest.
+    /// </summary>
+    private StepOutcome AskOverLimit(RunStep step, RunLine line, List<InGame.BoardListing> fits)
+    {
+        long Live(int count)
+        {
+            long cost = 0;
+            var got = 0;
+            foreach (var l in fits.OrderBy(l => l.UnitPrice))
+            {
+                if (got >= count) break;
+                cost += MarketRule.Cost(l.UnitPrice, l.Quantity, l.TotalTax);
+                got += l.Quantity;
+            }
+            return got >= count ? cost : cost + MarketRule.LineBudget(count - got, line.MaxPrice);
+        }
+        var over = GatherInstead.Build(++overLimits, step, l => Have(l), line.Item, Live, MaxGil, Spent, PlayerReader.JobLevels(), GatherBuddy.Installed, DateTime.UtcNow);
+        OverLimit = over;
+        var name = InGame.ItemName(line.Item);
+        var past = over.Cost > over.Left ? $"the {MaxGil:N0} gil agreed" : "the run's price for it";
+        var gather = over.Gatherable.Count();
+        return StepOutcome.Halt(gather > 0
+            ? $"Buying {name} would go past {past}. Gather {gather} of the {over.Items.Count} items still to get instead, or buy at any price."
+            : $"Buying {name} would go past {past}, and none of what's left can be gathered now. Buy at any price, buy it yourself and Resume, or Skip.");
     }
 
     /// <summary>How long a board search's results take to come (the server's, so not a pace).</summary>

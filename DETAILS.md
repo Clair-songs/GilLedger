@@ -32,7 +32,14 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   gil agreed and the vendor's price, and each line's `maxPrice`
   (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. A run in progress can be sent to buy at any price
   from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
-  `AnyPriceRun`; the site isn't told). It pauses on anything it didn't expect.
+  `AnyPriceRun`; the site isn't told). When a market board has listings the run could only buy by going past the
+  gil agreed or a line's price, it pauses and asks (`RunEngine.AskOverLimit`, `GatherInstead.Build`): each item
+  still to get with its market price, and for those you can gather (the site sends each market line's node as
+  `gather`; your job level and GatherBuddy Reborn checked) the zone and about how long, timed windows waited for.
+  **Gather instead** adds gather steps right after the market step and leaves its lines for those items with
+  nothing to buy (`GatherInstead.Apply`, kept across reloads in `GatherInsteadRun`/`GatherInstead`; the site shows
+  the added steps from the progress); **Buy anyway** is Any price; **Decide later** leaves it paused, and Resume
+  asks again. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
 - **Little of it has been tried in the game yet.** It loads, links to the site and takes runs; buying,
@@ -468,6 +475,15 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.27 (2026-12-12)
+
+A run that would go past its gil asks what to do. When a market board has listings the run could only buy by going
+past the gil agreed or a line's price, it pauses there and shows what's still to get, its market price, and which
+items you can gather (zone, job level, timed window) and about how long that takes. Gather instead adds gathering
+steps right after the market step (GatherBuddy Reborn) and buys only the rest; Buy anyway buys at any price; Decide
+later leaves it paused. The HUD has the same two buttons. Needs runs saved on the site from now on (older ones
+don't say where items can be gathered).
 
 ### 0.1.26 (2026-12-12)
 
