@@ -509,7 +509,8 @@ A market purchase answered yes to is waited for 10 s from the Yes (it was timed 
 and the question can take seconds to come), and one that still hasn't shown is counted if it comes within 20 s;
 no other listing is bought meanwhile, so a slow server can't take a run past its gil agreed.
 A run that has been in hand already (or couldn't be picked up after a reload) points to Run again, in History or
-on the site, in place of "copy it as a new run", which the site doesn't have. An unused property is gone.
+on the site (it counts each amount from your bags), in place of the site's "copy it as a new run". An unused
+property is gone.
 
 ### 0.1.29 (2026-12-13)
 
