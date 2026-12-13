@@ -17,13 +17,14 @@ with a small run and a low gil limit, and stay at the keyboard.
 
 3. Open `/xlplugins`, search for **Gil Ledger** and press **Install**. Updates arrive there too.
 4. Install what it drives: **Artisan**, **GatherBuddy Reborn**, **vnavmesh** and **Lifestream**. **AutoRetainer** and
-   **Allagan Tools** are optional. `/gilledger` → **Helpers** shows what's missing, with a link to each.
+   **Allagan Tools** are optional. `/gilledger` → **Setup** shows what's missing and installs each with one click.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
    That page has these steps too.
 
-GatherBuddy Reborn has no way yet for another plugin to give it a list, so Gil Ledger makes each run's auto-gather list
-in it directly (checked with 7.5.8.9). Should a later version change that, a gathering step waits for you to paste the
-list in its Auto-Gather tab (Import from TeamCraft) instead; the run window copies it for you.
+Gil Ledger makes each run's auto-gather list in GatherBuddy Reborn directly, in its loaded code (checked with 7.5.8.9 and
+7.5.8.20). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
+a later version move what Gil Ledger reaches, a gathering step waits for you to paste the list in its Auto-Gather tab
+(Import from TeamCraft) instead; the run window copies it for you.
 
 ## What it tells the site
 
@@ -42,7 +43,7 @@ don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.28): the site's new address, GatherBuddy Reborn lists made for each run, a Setup steps button while the plugin isn't linked, gathering that takes the timed node
+Since then (0.1.1 to 0.1.29): the site's new address, GatherBuddy Reborn lists made for each run, a Site setup steps button while the plugin isn't linked, gathering that takes the timed node
 opening soonest first, helpers that are turned off told apart from missing ones, deleting runs from the plugin, a
 History tab with Run again, crafting in the job's best gear set, buying at any price (also from a run in progress),
 a choice to gather instead when a run would go past its gil,

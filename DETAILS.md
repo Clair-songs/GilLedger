@@ -148,13 +148,16 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   turns the run's on (`SetAutoGatherListEnabled`; GatherBuddy's own perception and bait checks may
   refuse, and the run pauses saying so), then auto-gather on (`SetAutoGatherEnabled(true)`). When the
   run ends the list is deleted and your lists are turned back on.
-- **Directly** (upstream GatherBuddy Reborn today, IpcVersion 2: auto-gather on/off and its status, no
-  lists; its maintainers turned list IPC down in pull request 638 and mean to add their own): the same is
+- **Directly** (upstream GatherBuddy Reborn: its IPC has auto-gather on/off and its status, but none of the list
+  calls above; its maintainers turned those down in pull request 638 and, on 8 Dec 2026, added their own gathering
+  IPC instead: `AutoGather.StartList`, which gathers until the bags hold each count with a temporary list, its run
+  status, a RunFinished event and Stop. Gil Ledger doesn't use that yet): the same is
   done in its loaded code (`Core/GatherBuddyDirect.cs`), through the methods its Auto-Gather tab's buttons
   use, so its saving and its perception and bait checks run as they do for you: `GatherBuddy.AutoGather`
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
-  leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026).
+  leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
+  is unchanged in 7.5.8.20 (commit 284c058, 11 Dec 2026).
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -264,7 +267,10 @@ has no API for one plugin to install another, so `Game/PluginInstaller.cs` reach
 (the same ones ECommons' `DalamudReflector` uses): Install adds the plugin's repository (`Core/HelperRepos.cs`,
 tested) to Dalamud's Custom Plugin Repositories, saves Dalamud's settings, reloads its plugin lists, reads that
 repository's list and has Dalamud's plugin manager install the plugin (`InstallPluginAsync`, its arguments
-matched by name, since Dalamud adds optional ones). Install all needed does each missing needed plugin in turn.
+matched by name, since Dalamud adds optional ones). Install all needed does each missing needed plugin in turn,
+and installs go one at a time (Artisan and AutoRetainer share a repository); the repository list is changed on
+the game's thread, where Dalamud's settings window reads it. A run that can't go without a missing plugin says
+to install it from the Setup tab.
 A plugin turned off or needing an update opens Dalamud's installer at it. Each install says how it went in its
 row and in chat, then the helpers are checked again. Should a Dalamud update move these, each step says so,
 and the tab's Dalamud settings and Plugin installer buttons are the way by hand. Unlike Questionable's, it
@@ -387,7 +393,8 @@ namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it an
 
 **The main window** (`MainWindow`; `/gilledger`, Dalamud's open button opens Home, its cog Settings):
 
-- **Home**: the link (a blue box with Paste a token and Get a token while unlinked or refused), who
+- **Home**: the link (a blue box with Paste a token, and Site setup steps while unlinked or Get a token once
+  the site refused the token; both open the site's The plugin page), who
   you're playing (name, world, gil, free slots), the run in hand (step, name, what it's doing, a bar
   for the whole run, steps / elapsed / left / spent of the agreed gil, its message, and Continue when
   it's held for you, Pause or Resume, Skip step, Stop, Open on your site), why the last Start
@@ -406,8 +413,12 @@ namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it an
   first). Run again makes a new run with the same steps, each amount counted from what your bags hold
   now (so log in first), and sends it to Home, where you Start it.
   Refresh asks at once; the tab asks by itself every minute while it's open.
+- **Setup**: how many needed plugins are ready, Install all needed and Check again; each plugin with what it
+  does, where it comes from, ready, turned off or not installed, and Install (Add repository first if wanted),
+  Turn it on or Update it; the way by hand under them. The tab bar counts the needed plugins not ready.
 - **Helpers**: each plugin, needed or optional, what it's asked (and its IPC calls), found with its
-  version and whether its IPC answers, its note, Get it when missing; Check again.
+  version and whether its IPC answers, its note, Install it (the Setup tab) when missing; Check again. The tab
+  bar counts the needed plugins running whose IPC doesn't answer.
 - **Settings**: the account (the token typed in a password field, checked to be `mlp_` and 43
   letters before it's kept; once linked only `mlp_••••` and its last four are shown; Unlink asks
   first), while running (the steppers keep free slots at 0–60 and the market ceiling to its steps)
@@ -486,6 +497,16 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.29 (2026-12-13)
+
+Fixes for the Setup tab. Installs go one at a time, and every Install button waits while one runs (Artisan and
+AutoRetainer share a repository, which could be added twice). The repository is added to Dalamud's list on the
+game's thread. A failed install's message goes once the plugin is ready. The tab bar says "not ready" instead of
+"missing" (a plugin that's turned off isn't missing). Install errors read as sentences. A run that can't go without
+a missing plugin says to install it from the Setup tab. Home's Setup steps button is now Site setup steps, so it
+isn't confused with the Setup tab. The unused links to each helper's page are gone, and the notes on GatherBuddy
+Reborn say it now has its own gathering IPC (not used yet).
 
 ### 0.1.28 (2026-12-13)
 

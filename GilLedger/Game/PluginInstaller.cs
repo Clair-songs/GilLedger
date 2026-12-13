@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Plugin;
 using GilLedger.Core;
@@ -22,6 +23,9 @@ internal static class PluginInstaller
     public const string MainRepo = "https://kamori.goats.dev/Plugin/PluginMaster";
 
     private static Assembly Dalamud => Services.PluginInterface.GetType().Assembly;
+
+    /// <summary>One install or repository at a time (two plugins can share a repository).</summary>
+    private static readonly SemaphoreSlim One = new(1, 1);
 
     /// <summary>A method's arguments: those named, the rest their defaults (Dalamud adds optional ones now and then).</summary>
     private static object?[] Args(MethodBase m, IReadOnlyDictionary<string, object?> named) =>
@@ -72,8 +76,23 @@ internal static class PluginInstaller
     /// <summary>Adds the repository to Dalamud's Custom Plugin Repositories (turned on), saves Dalamud's settings and reloads its plugin lists.</summary>
     public static async Task AddRepo(string url)
     {
-        if (!HasRepo(url))
+        await One.WaitAsync().ConfigureAwait(false);
+        try
         {
+            await AddRepoOnce(url).ConfigureAwait(false);
+        }
+        finally
+        {
+            One.Release();
+        }
+    }
+
+    private static async Task AddRepoOnce(string url)
+    {
+        // Dalamud's settings window reads the list on the game's thread: change it there.
+        await Services.Framework.RunOnFrameworkThread(() =>
+        {
+            if (HasRepo(url)) return;
             var setting = Activator.CreateInstance(Dalamud.GetType("Dalamud.Configuration.ThirdPartyRepoSettings", true)!)!;
             setting.GetType().GetProperty("Url")!.SetValue(setting, url);
             setting.GetType().GetProperty("IsEnabled")!.SetValue(setting, true);
@@ -81,7 +100,7 @@ internal static class PluginInstaller
             var config = Service("Dalamud.Configuration.Internal.DalamudConfiguration");
             config.GetType().GetMethod("QueueSave", BindingFlags.Public | BindingFlags.Instance, Type.EmptyTypes)!.Invoke(config, null);
             Services.Log.Information($"Gil Ledger: added {url} to Dalamud's custom plugin repositories");
-        }
+        }).ConfigureAwait(false);
         var manager = Service("Dalamud.Plugin.Internal.PluginManager");
         var reload = manager.GetType().GetMethod("SetPluginReposFromConfigAsync", BindingFlags.Public | BindingFlags.Instance);
         if (reload?.Invoke(manager, Args(reload, new Dictionary<string, object?> { ["notify"] = true })) is Task t)
@@ -90,32 +109,37 @@ internal static class PluginInstaller
 
     /// <summary>
     /// Installs <paramref name="internalName"/> from <paramref name="repoUrl"/> (null: Dalamud's own list), adding the
-    /// repository first. Returns why not, or null once it's installed and loaded.
+    /// repository first. Returns why not (a sentence or two), or null once it's installed and loaded.
     /// </summary>
     public static async Task<string?> Install(string internalName, string? repoUrl)
     {
+        await One.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (repoUrl != null) await AddRepo(repoUrl).ConfigureAwait(false);
+            if (repoUrl != null) await AddRepoOnce(repoUrl).ConfigureAwait(false);
             // The plugin's entry in its repository's list.
             var manifest = (await PluginMaster(repoUrl ?? MainRepo).ConfigureAwait(false))
                 .FirstOrDefault(m => string.Equals(Member(m, "InternalName") as string, internalName, StringComparison.OrdinalIgnoreCase));
-            if (manifest == null) return "its repository's list doesn't have it: install it from Dalamud's installer.";
+            if (manifest == null) return "Its repository's list doesn't have it. Install it from Dalamud's installer instead.";
             var manager = Service("Dalamud.Plugin.Internal.PluginManager");
             var install = manager.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
                 .Where(m => m.Name == "InstallPluginAsync").OrderBy(m => m.GetParameters().Length).FirstOrDefault();
-            if (install == null) return "this Dalamud can't be asked to install plugins: install it from Dalamud's installer.";
+            if (install == null) return "This version of Dalamud can't be asked to install plugins. Install it from Dalamud's installer instead.";
             var args = Args(install, new Dictionary<string, object?> { ["repoManifest"] = manifest, ["useTesting"] = false, ["reason"] = PluginLoadReason.Installer });
-            if (install.Invoke(manager, args) is not Task task) return "Dalamud didn't start installing it.";
+            if (install.Invoke(manager, args) is not Task task) return "Dalamud didn't start installing it. Install it from Dalamud's installer instead.";
             await task.ConfigureAwait(false);
             var local = task.GetType().GetProperty("Result")?.GetValue(task);
-            return local != null && Member(local, "IsLoaded") is true ? null : "it was installed but didn't load: see Dalamud's installer.";
+            return local != null && Member(local, "IsLoaded") is true ? null : "It was installed but didn't load. Dalamud's installer says why.";
         }
         catch (Exception ex)
         {
             Services.Log.Warning(ex, $"Gil Ledger: installing {internalName} failed");
             var inner = ex is TargetInvocationException { InnerException: { } i } ? i : ex;
-            return $"Dalamud said \"{inner.Message}\": install it from Dalamud's installer.";
+            return $"Dalamud said \"{inner.Message.TrimEnd('.')}\". Install it from Dalamud's installer instead.";
+        }
+        finally
+        {
+            One.Release();
         }
     }
 }

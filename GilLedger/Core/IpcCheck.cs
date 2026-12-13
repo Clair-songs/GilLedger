@@ -100,12 +100,12 @@ namespace GilLedger.Core
             _ => $"{name} isn't installed",
         };
 
-        /// <summary>What to do about it: "install Artisan", "turn Artisan on in /xlplugins", "update Artisan in /xlplugins" (or "it").</summary>
+        /// <summary>What to do about it: "install Artisan from the Setup tab", "turn Artisan on in /xlplugins", "update Artisan in /xlplugins" (or "it").</summary>
         public static string Fix(string name, HelperState state) => state switch
         {
             HelperState.Off => $"turn {name} on in /xlplugins",
             HelperState.Outdated => $"update {name} in /xlplugins",
-            _ => $"install {name}",
+            _ => $"install {name} from the Setup tab",
         };
 
         /// <summary>A step that can't go without it: "Artisan is turned off (or didn't load): turn it on in /xlplugins, then Resume; or Skip this step."</summary>

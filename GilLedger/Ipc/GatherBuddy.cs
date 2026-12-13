@@ -93,7 +93,7 @@ public sealed class GatherBuddy
     /// <summary>What auto-gather says it's doing ("Gathering...", "Teleporting..."), or null.</summary>
     public string? Status => guard.Call<string?>("GetAutoGatherStatusText", () => statusText.InvokeFunc(), null);
 
-    /// <summary>Its lists over IPC (name → enabled), or null when its IPC has none (upstream, so far).</summary>
+    /// <summary>Its lists over IPC (name → enabled), or null when its IPC has none (upstream: it has its own gathering IPC instead, not used yet).</summary>
     private Dictionary<string, bool>? IpcLists => guard.Call<Dictionary<string, bool>?>("GetAutoGatherLists", () => getLists.InvokeFunc(), null);
 
     private bool ByIpc => IpcLists != null;

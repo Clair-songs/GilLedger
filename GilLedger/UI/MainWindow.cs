@@ -205,7 +205,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (missing != tabsSetup)
         {
             tabsSetup = missing;
-            tabs[(int)MainTab.Setup] = new TabSpec("Setup", missing > 0 ? $"{missing} missing" : null);
+            tabs[(int)MainTab.Setup] = new TabSpec("Setup", missing > 0 ? $"{missing} not ready" : null);
         }
         if (silent != tabsHelpers)
         {

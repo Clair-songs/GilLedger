@@ -8,14 +8,15 @@ namespace GilLedger.Core;
 
 /// <summary>
 /// GatherBuddy Reborn's auto-gather lists, reached directly in its loaded code, for the versions whose IPC has no
-/// lists (upstream, so far: its maintainers turned down list IPC in pull request 638 and mean to add their own).
+/// lists (upstream: its maintainers turned down list IPC in pull request 638; on 8 Dec 2026 they added their own
+/// gathering IPC, AutoGather.StartList with a temporary list, which this plugin doesn't use yet).
 /// Does what its Auto-Gather tab's buttons do, through the same methods, so its own saving and checks run.
 /// Every call throws when something isn't where it was (another version): the caller catches that
 /// (<see cref="IpcGuard"/>) and falls back to the list by hand. No Dalamud or game references, so it's tested.
 /// </summary>
 /// <remarks>
 /// What's used, checked in 7.5.8.9 (FFXIV-CombatReborn/GatherBuddyReborn, commit 24f24fd, 28 Nov 2026) and in its
-/// built GatherBuddyReborn.dll:
+/// built GatherBuddyReborn.dll, and unchanged in 7.5.8.20 (commit 284c058, 11 Dec 2026):
 /// <list type="bullet">
 /// <item><c>GatherBuddy.GatherBuddy</c>: static <c>AutoGather</c> (its <c>AutoGather.AutoGather</c>), whose private
 /// <c>_plugin</c> is the plugin, whose internal field <c>AutoGatherListsManager</c> is the lists; static

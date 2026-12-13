@@ -136,9 +136,9 @@ public sealed partial class MainWindow
             var cx = at.X + w - pad - chipW;
             Kit.Chip(new Vector2(cx, top), text, kind, kind == ChipKind.Ok, 24, chipW, Face.Mono);
             var rightH = S(24);
-            // Not running: the way to fix it. Missing: its repository or page. Turned off, or held back for an
+            // Not running: the way to fix it. Missing: the Setup tab. Turned off, or held back for an
             // update: Dalamud's plugin installer, searched to it.
-            if (hs.State != HelperState.Running && (hs.State != HelperState.Missing || !string.IsNullOrEmpty(hs.Url)))
+            if (hs.State != HelperState.Running)
             {
                 var (label, icon, tip) = hs.State switch
                 {

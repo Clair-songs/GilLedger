@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         ["GatherBuddyReborn"] = "Gathers",
         ["vnavmesh"] = "Walks",
         ["Lifestream"] = "Teleports and changes worlds",
-        ["AutoRetainer"] = "Held back while a run goes",
+        ["AutoRetainer"] = "Paused while a run goes",
         ["InventoryTools"] = "Counts what your retainers hold",
     };
 
@@ -34,11 +34,10 @@ public sealed partial class MainWindow
         var needed = 0;
         var ready = 0;
         var missing = 0;
-        var busy = false;
+        var busy = session.InstallingAny;
         for (var i = 0; i < helpers.Count; i++)
         {
             var h = helpers[i];
-            if (session.Installing(h.InternalName)) busy = true;
             if (!h.Needed) continue;
             needed++;
             if (h.State == HelperState.Running) ready++;
@@ -85,7 +84,7 @@ public sealed partial class MainWindow
         Kit.Section("The plugins", helpers.Count == 0 ? null : FoundWords(helpers));
         Kit.Gap(10);
         if (helpers.Count == 0) Lines.Para("Looking for them…");
-        else DrawSetupRows(helpers);
+        else DrawSetupRows(helpers, busy);
 
         Kit.Gap(14);
         Lines.Para("If installing from here doesn't work (an update of Dalamud can change what it relies on), add the repository yourself in Dalamud's settings (Experimental, Custom Plugin Repositories) and install the plugin from Dalamud's installer.",
@@ -105,7 +104,7 @@ public sealed partial class MainWindow
         Frame.EndBody();
     }
 
-    private void DrawSetupRows(IReadOnlyList<HelperStatus> helpers)
+    private void DrawSetupRows(IReadOnlyList<HelperStatus> helpers, bool busy)
     {
         Kit.BeginPanel("##setup-rows", 0, 0, 0, Palette.Card, Palette.Line, Palette.RadiusMd);
         var w = Kit.Width;
@@ -155,7 +154,8 @@ public sealed partial class MainWindow
             var sub = $"{(hs.Needed ? "Needed" : "Optional")} · {does} · from {repo.From}";
             var y = top + nameH + S(2);
             y += Lines.Draw(dl, new Vector2(x, y), textW, sub, Face.Sans, 12, hs.Needed ? Palette.BlueText : Palette.Muted, 18);
-            if (session.InstallNote(hs.InternalName) is { } note && hs.State != HelperState.Running | note.Bad)
+            // How its last install went, until it's running (then the chip says it).
+            if (hs.State != HelperState.Running && !installing && session.InstallNote(hs.InternalName) is { } note)
                 y += S(2) + Lines.Draw(dl, new Vector2(x, y), textW, note.Text, Face.Sans, 12, note.Bad ? Palette.Loss : Palette.Muted, 18);
             var leftH = y - top;
 
@@ -167,7 +167,7 @@ public sealed partial class MainWindow
             {
                 var bx = at.X + w - pad - buttonsW;
                 var byy = top + S(24) + S(8);
-                if (showAdd && Kit.Button(Ids.Of("##setup-repo", i), new Vector2(bx, byy), addLabel, Btn.Glass, BtnSize.Tiny, Icon.Plus, 0, installing,
+                if (showAdd && Kit.Button(Ids.Of("##setup-repo", i), new Vector2(bx, byy), addLabel, Btn.Glass, BtnSize.Tiny, Icon.Plus, 0, busy,
                         $"Adds {repo.Url} to Dalamud's Custom Plugin Repositories"))
                 {
                     var name = hs.InternalName;
@@ -178,7 +178,7 @@ public sealed partial class MainWindow
                     ? repo.Url != null ? $"Adds its repository if needed, then installs {hs.Name} from it" : $"Installs {hs.Name} from Dalamud's own list"
                     : fixTip;
                 if (Kit.Button(Ids.Of("##setup-main", i), new Vector2(mx, byy), mainLabel, hs.Needed ? Btn.Primary : Btn.Glass, BtnSize.Tiny, mainIcon, 0,
-                        installing, tip))
+                        busy && hs.State == HelperState.Missing, busy && !installing && hs.State == HelperState.Missing ? "Waits for the install that's going" : tip))
                 {
                     var name = hs.InternalName;
                     var shown = hs.Name;

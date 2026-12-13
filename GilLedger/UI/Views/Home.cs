@@ -70,7 +70,7 @@ public sealed partial class MainWindow
             Kit.Gap(12);
             var row = new Wrap(8);
             const string set = "Paste a token";
-            var get = link is LinkState.Refused ? "Get a token" : "Setup steps";
+            var get = link is LinkState.Refused ? "Get a token" : "Site setup steps";
             var setW = Kit.ButtonWidth(set, BtnSize.Tiny, Icon.Link);
             if (Kit.Button("##home-link-set", row.Next(setW, Kit.ButtonHeight(BtnSize.Tiny)), set, Btn.Primary, BtnSize.Tiny, Icon.Link))
                 tab = MainTab.Settings;

@@ -134,6 +134,15 @@ public sealed class LedgerSession : IDisposable
         lock (installLock) return installing.Contains(internalName);
     }
 
+    /// <summary>Some helper is being installed now (the Setup tab's buttons wait for it).</summary>
+    public bool InstallingAny
+    {
+        get
+        {
+            lock (installLock) return installing.Count > 0;
+        }
+    }
+
     /// <summary>How its last install or repository went ("Installed", "Couldn't install it: …"), or null.</summary>
     public (string Text, bool Bad)? InstallNote(string internalName)
     {
@@ -173,50 +182,40 @@ public sealed class LedgerSession : IDisposable
             try
             {
                 await PluginInstaller.AddRepo(r.Url).ConfigureAwait(false);
-                Note(internalName, $"Added {r.From} to Dalamud", false);
+                Note(internalName, $"Added {r.From} to Dalamud.", false);
             }
             catch (Exception ex)
             {
                 Services.Log.Warning(ex, $"Gil Ledger: adding {r.Url} failed");
-                Note(internalName, "Couldn't add its repository: add it in Dalamud's settings (Experimental) instead", true);
+                Note(internalName, "Couldn't add its repository. Add it yourself in Dalamud's settings, under Experimental.", true);
             }
         });
     }
 
     /// <summary>Installs it from its repository (added first), then checks the helpers again.</summary>
-    public void Install(string internalName, string name)
-    {
-        lock (installLock)
-            if (!installing.Add(internalName)) return;
-        Note(internalName, "Installing…", false);
-        var repo = HelperRepos.ByPlugin.TryGetValue(internalName, out var r) ? r.Url : null;
-        _ = Task.Run(async () =>
-        {
-            var why = await PluginInstaller.Install(internalName, repo).ConfigureAwait(false);
-            lock (installLock) installing.Remove(internalName);
-            Note(internalName, why == null ? "Installed" : $"Couldn't install it: {why}", why != null);
-            Services.Chat.Print(why == null ? $"Installed {name}." : $"Couldn't install {name}: {why}", "Gil Ledger");
-            await Services.Framework.RunOnFrameworkThread(CheckHelpers).ConfigureAwait(false);
-        });
-    }
+    public void Install(string internalName, string name) => InstallAll(new[] { (internalName, name) });
 
     /// <summary>Installs every needed helper that isn't installed, one after another.</summary>
-    public void InstallNeeded()
+    public void InstallNeeded() =>
+        InstallAll(Helpers.Where(h => h.Needed && h.State == HelperState.Missing).Select(h => (h.InternalName, h.Name)).ToList());
+
+    /// <summary>Installs each in turn (marked as installing from the start), says how each went, then checks the helpers again.</summary>
+    private void InstallAll(IReadOnlyList<(string InternalName, string Name)> plugins)
     {
-        var missing = Helpers.Where(h => h.Needed && h.State == HelperState.Missing).ToList();
-        if (missing.Count == 0) return;
+        var mine = new List<(string InternalName, string Name)>();
+        lock (installLock)
+            foreach (var p in plugins)
+                if (installing.Add(p.InternalName)) mine.Add(p);
+        if (mine.Count == 0) return;
         _ = Task.Run(async () =>
         {
-            foreach (var h in missing)
+            foreach (var (internalName, name) in mine)
             {
-                lock (installLock)
-                    if (!installing.Add(h.InternalName)) continue;
-                Note(h.InternalName, "Installing…", false);
-                var repo = HelperRepos.ByPlugin.TryGetValue(h.InternalName, out var r) ? r.Url : null;
-                var why = await PluginInstaller.Install(h.InternalName, repo).ConfigureAwait(false);
-                lock (installLock) installing.Remove(h.InternalName);
-                Note(h.InternalName, why == null ? "Installed" : $"Couldn't install it: {why}", why != null);
-                Services.Chat.Print(why == null ? $"Installed {h.Name}." : $"Couldn't install {h.Name}: {why}", "Gil Ledger");
+                var repo = HelperRepos.ByPlugin.TryGetValue(internalName, out var r) ? r.Url : null;
+                var why = await PluginInstaller.Install(internalName, repo).ConfigureAwait(false);
+                lock (installLock) installing.Remove(internalName);
+                Note(internalName, why == null ? "Installed." : $"Couldn't install it. {why}", why != null);
+                Services.Chat.Print(why == null ? $"Installed {name}." : $"Couldn't install {name}. {why}", "Gil Ledger");
             }
             await Services.Framework.RunOnFrameworkThread(CheckHelpers).ConfigureAwait(false);
         });
@@ -484,10 +483,10 @@ public sealed class LedgerSession : IDisposable
     public void CheckHelpers()
     {
         var list = new List<HelperStatus>();
-        HelperStatus Make(string name, string internalName, bool needed, HelperState state, string? version, (int Answered, int Asked) probe, string what, string? note, string url, string calls)
+        HelperStatus Make(string name, string internalName, bool needed, HelperState state, string? version, (int Answered, int Asked) probe, string what, string? note, string calls)
         {
             var found = state == HelperState.Running;
-            return new(name, needed, found, version, HelperCheck.Judge(found, probe.Answered, probe.Asked), what, note) { InternalName = internalName, Url = url, Calls = calls, State = state };
+            return new(name, needed, found, version, HelperCheck.Judge(found, probe.Answered, probe.Asked), what, note) { InternalName = internalName, Calls = calls, State = state };
         }
 
         var a = engine.Artisan;
@@ -495,7 +494,7 @@ public sealed class LedgerSession : IDisposable
         var aFound = aState == HelperState.Running;
         list.Add(Make(HelperNames.Artisan, Artisan.InternalName, true, aState, a.Version, aFound ? a.Probe() : (0, 1),
             "Crafts each recipe the set number of times (its Endurance mode); the plugin watches your bags.",
-            null, "https://github.com/PunishXIV/Artisan", Artisan.Calls));
+            null, Artisan.Calls));
 
         var g = engine.GatherBuddy;
         var gState = g.State;
@@ -505,38 +504,36 @@ public sealed class LedgerSession : IDisposable
             "Gathers each run's materials with auto-gather, timed nodes and all; the plugin watches your bags.",
             !gFound ? null
             : lists == ListsWay.Ipc ? "Its IPC takes lists: each run gets its own auto-gather list (your own lists are turned off meanwhile, and back on after)."
-            : lists == ListsWay.Direct ? "Its IPC has no lists, so the plugin makes each run's auto-gather list in GatherBuddy Reborn directly (your own lists are turned off meanwhile, and back on after). Should an update of it change that, the run asks you to import the list instead."
-            : "Its lists couldn't be reached (its IPC has none, and reaching them directly didn't work: see /xllog): for each gathering step you import the run's list (Import from TeamCraft), then the plugin turns auto-gather on and watches your bags.",
-            "https://github.com/FFXIV-CombatReborn/GatherBuddyReborn", GatherBuddy.Calls));
+            : lists == ListsWay.Direct ? "Its IPC has no list calls the plugin uses, so the plugin makes each run's auto-gather list in GatherBuddy Reborn directly (your own lists are turned off meanwhile, and back on after). Should an update of it change that, the run asks you to import the list instead."
+            : "Its lists couldn't be reached (its IPC has no list calls the plugin uses, and reaching them directly didn't work: see /xllog): for each gathering step you import the run's list (Import from TeamCraft), then the plugin turns auto-gather on and watches your bags.", GatherBuddy.Calls));
 
         var n = engine.Nav;
         var nState = n.State;
         var nFound = nState == HelperState.Running;
         list.Add(Make(HelperNames.Vnavmesh, Vnavmesh.InternalName, true, nState, n.Version, nFound ? n.Probe() : (0, 1),
             "Walks to vendors, bells and market boards (GatherBuddy Reborn walks with it too).",
-            null, "https://github.com/awgil/ffxiv_navmesh", Vnavmesh.Calls));
+            null, Vnavmesh.Calls));
 
         var l = engine.Travel;
         var lState = l.State;
         var lFound = lState == HelperState.Running;
         list.Add(Make(HelperNames.Lifestream, Lifestream.InternalName, true, lState, l.Version, lFound ? l.Probe() : (0, 1),
             "Teleports, the aethernet, and other worlds' market boards (and back home).",
-            null, "https://github.com/NightmareXIV/Lifestream", Lifestream.Calls));
+            null, Lifestream.Calls));
 
         var r = engine.AutoRetainer;
         var rState = r.State;
         var rFound = rState == HelperState.Running;
         list.Add(Make(HelperNames.AutoRetainer, AutoRetainer.InternalName, false, rState, r.Version, rFound ? r.Probe() : (0, 1),
             "Held while a run goes, so it doesn't open retainers meanwhile; names your retainers.",
-            "It has no IPC to take things from retainers or give things to them: the plugin does that at the bell itself.",
-            "https://github.com/PunishXIV/AutoRetainer", AutoRetainer.Calls));
+            "It has no IPC to take things from retainers or give things to them: the plugin does that at the bell itself.", AutoRetainer.Calls));
 
         var t = allagan;
         var tState = t.State;
         var tFound = tState == HelperState.Running;
         list.Add(Make(HelperNames.AllaganTools, AllaganTools.InternalName, false, tState, t.Version, tFound ? t.Probe() : (0, 1),
             "What your retainers hold, without opening each, so the site plans around it.",
-            null, "https://github.com/Critical-Impact/InventoryTools", AllaganTools.Calls));
+            null, AllaganTools.Calls));
 
         Helpers = list;
         helpersAt = DateTime.UtcNow;

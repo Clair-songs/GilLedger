@@ -100,9 +100,6 @@ public sealed record HelperStatus(string Name, bool Needed, bool Found, string? 
     /// <summary>Missing, turned off, held back for an update, or running (<see cref="Found"/>).</summary>
     public HelperState State { get; init; } = HelperState.Missing;
 
-    /// <summary>Where to get it.</summary>
-    public string Url { get; init; } = string.Empty;
-
     /// <summary>The IPC names it was asked about.</summary>
     public string Calls { get; init; } = string.Empty;
 }
