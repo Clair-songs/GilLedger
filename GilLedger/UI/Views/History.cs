@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             }
             x -= S(4) + bh;
             if (Kit.IconButton(Ids.Of("##history-open", i), new Vector2(x, by), Icon.ExternalLink, "Open it on your site", 30, Btn.Quiet))
-                Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.Id.ToString()));
+                Ui.Open(SiteLink.RunUrl(run.Id.ToString()));
             var making = session.Remaking == run.Id;
             var again = making ? "Making…" : "Run again";
             var aw = Kit.ButtonWidth(again, BtnSize.Tiny, Icon.Refresh);

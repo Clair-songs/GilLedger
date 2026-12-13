@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         Kit.Gap(12);
         var open = Kit.At;
         if (Kit.Button("##run-site", open, "Open on your site", Btn.Primary, BtnSize.Sm, Icon.ExternalLink, Kit.Width))
-            Dalamud.Utility.Util.OpenLink(SiteLink.RunUrl(run.File.Id));
+            Ui.Open(SiteLink.RunUrl(run.File.Id));
         Kit.Reserve(open, Kit.Width, Kit.ButtonHeight(BtnSize.Sm));
         if (wide) Kit.EndColumns();
         Frame.EndBody();

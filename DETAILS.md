@@ -254,10 +254,21 @@ logged once (at debug). The Helpers tab shows each: where it stands in Dalamud's
 plugins, by internal name (`HelperState`: not installed, turned off (or it didn't load), needing an
 update (outdated, banned or retired), or running; `Ipc/Plugins.cs`), its version, and how its IPC
 answered (`HelperIpc`: No, Partly, Ok, from a probe of its read-only calls). One not running has a
-button: Get it (its page) when missing, else Turn it on or Update it (Dalamud's plugin installer, searched
+button: Install it (the Setup tab) when missing, else Turn it on or Update it (Dalamud's plugin installer, searched
 to it); the run's messages say the same ("Artisan is turned off (or didn't load): turn it on in
 /xlplugins…"). Checked when the plugin loads, every 30 s while no run goes, on "Check again", and
 whenever Dalamud loads or unloads a plugin (`ActivePluginsChanged`).
+
+The Setup tab (`UI/Views/Setup.cs`) installs them, as Questionable's setup does, and only on a click. Dalamud
+has no API for one plugin to install another, so `Game/PluginInstaller.cs` reaches Dalamud's internals by name
+(the same ones ECommons' `DalamudReflector` uses): Install adds the plugin's repository (`Core/HelperRepos.cs`,
+tested) to Dalamud's Custom Plugin Repositories, saves Dalamud's settings, reloads its plugin lists, reads that
+repository's list and has Dalamud's plugin manager install the plugin (`InstallPluginAsync`, its arguments
+matched by name, since Dalamud adds optional ones). Install all needed does each missing needed plugin in turn.
+A plugin turned off or needing an update opens Dalamud's installer at it. Each install says how it went in its
+row and in chat, then the helpers are checked again. Should a Dalamud update move these, each step says so,
+and the tab's Dalamud settings and Plugin installer buttons are the way by hand. Unlike Questionable's, it
+never deletes a leftover plugin folder.
 
 The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 
@@ -475,6 +486,14 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.28 (2026-12-13)
+
+A Setup tab installs the plugins Gil Ledger needs, as Questionable's setup does. Each row says whether the
+plugin is ready, turned off or not installed, and where it comes from. Install adds its repository to Dalamud
+and installs it; Install all needed does every missing one. A plugin that's turned off opens Dalamud's
+installer at it. The tab bar's "missing" count moved to Setup; Helpers now counts plugins that don't answer.
+Links the plugin opens are also copied, with a note that the page may open behind the game.
 
 ### 0.1.27 (2026-12-12)
 

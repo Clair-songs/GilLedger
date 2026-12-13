@@ -144,7 +144,7 @@ public sealed partial class MainWindow
                 {
                     HelperState.Off => ("Turn it on", Icon.Play, $"Opens Dalamud's plugin installer at {hs.Name}: turn it on there"),
                     HelperState.Outdated => ("Update it", Icon.Refresh, $"Opens Dalamud's plugin installer at {hs.Name}: update it there"),
-                    _ => ("Get it", Icon.ExternalLink, hs.Url),
+                    _ => ("Install it", Icon.ArrowDownToLine, "Opens the Setup tab, which installs it"),
                 };
                 if (Kit.Button(Ids.Of("##helper-get", i), new Vector2(cx, top + S(24) + S(8)), label, hs.Needed ? Btn.Primary : Btn.Glass, BtnSize.Tiny,
                         icon, 0, false, tip))
@@ -157,10 +157,10 @@ public sealed partial class MainWindow
         Kit.EndPanel();
     }
 
-    /// <summary>Its page (missing), or Dalamud's plugin installer searched to it (turned off, or to update).</summary>
-    private static void OpenFix(HelperStatus hs)
+    /// <summary>The Setup tab (missing), or Dalamud's plugin installer searched to it (turned off, or to update).</summary>
+    private void OpenFix(HelperStatus hs)
     {
-        if (hs.State == HelperState.Missing) Dalamud.Utility.Util.OpenLink(hs.Url);
+        if (hs.State == HelperState.Missing) tab = MainTab.Setup;
         else Services.PluginInterface.OpenPluginInstallerTo(
             hs.State == HelperState.Outdated ? PluginInstallerOpenKind.UpdateablePlugins : PluginInstallerOpenKind.InstalledPlugins, hs.Name);
     }

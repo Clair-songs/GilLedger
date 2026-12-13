@@ -76,6 +76,19 @@ internal static class Ui
     /// <summary>"40 min", "1:20" (hours and minutes), for what's left.</summary>
     public static string Minutes(long m) => m < 1 ? "<1 min" : m < 60 ? $"{m} min" : string.Create(CultureInfo.InvariantCulture, $"{m / 60}:{m % 60:00}");
 
+    /// <summary>
+    /// Opens a page of the site (or a helper's) in your browser, said in /xllog. Dalamud opens it on a thread of
+    /// its own and keeps any failure to itself, and the browser can come up behind the game, so the link is
+    /// copied too, for you to paste if no page shows.
+    /// </summary>
+    public static void Open(string url)
+    {
+        Services.Log.Information($"Gil Ledger: opening {url}");
+        Dalamud.Utility.Util.OpenLink(url);
+        Dalamud.Bindings.ImGui.ImGui.SetClipboardText(url);
+        Frame.Toast("Opening it in your browser (it may be behind the game). The link is copied too.");
+    }
+
     public static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{Count(n)} {many}";
 
     // ---------------------------------------------------------------------------------------------

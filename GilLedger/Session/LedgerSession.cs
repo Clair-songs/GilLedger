@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using Dalamud.Game.Text;
 using Dalamud.Plugin;
 using GilLedger.Core;
@@ -119,6 +120,107 @@ public sealed class LedgerSession : IDisposable
     private DateTime currentAt;
 
     public IReadOnlyList<HelperStatus> Helpers { get; private set; } = Array.Empty<HelperStatus>();
+
+    // ---------------------------------------------------------------------------------------------
+    // Installing helpers (the Setup tab), as Questionable does: only on your click.
+
+    private readonly object installLock = new();
+    private readonly HashSet<string> installing = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Text, bool Bad)> installNotes = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>It's being installed now.</summary>
+    public bool Installing(string internalName)
+    {
+        lock (installLock) return installing.Contains(internalName);
+    }
+
+    /// <summary>How its last install or repository went ("Installed", "Couldn't install it: …"), or null.</summary>
+    public (string Text, bool Bad)? InstallNote(string internalName)
+    {
+        lock (installLock) return installNotes.TryGetValue(internalName, out var n) ? n : null;
+    }
+
+    private readonly Dictionary<string, (DateTime Until, bool Added)> repoAdded = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Its repository is in Dalamud's Custom Plugin Repositories (true for one from Dalamud's own list); read again every 2 seconds.</summary>
+    public bool RepoAdded(string internalName)
+    {
+        if (!HelperRepos.ByPlugin.TryGetValue(internalName, out var r) || r.Url == null) return true;
+        var now = DateTime.UtcNow;
+        lock (installLock)
+            if (repoAdded.TryGetValue(internalName, out var k) && now < k.Until) return k.Added;
+        var added = PluginInstaller.HasRepo(r.Url);
+        lock (installLock) repoAdded[internalName] = (now + TimeSpan.FromSeconds(2), added);
+        return added;
+    }
+
+    private void Note(string internalName, string text, bool bad)
+    {
+        lock (installLock)
+        {
+            installNotes[internalName] = (text, bad);
+            repoAdded.Clear();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Adds its repository to Dalamud's Custom Plugin Repositories.</summary>
+    public void AddRepo(string internalName)
+    {
+        if (!HelperRepos.ByPlugin.TryGetValue(internalName, out var r) || r.Url == null) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await PluginInstaller.AddRepo(r.Url).ConfigureAwait(false);
+                Note(internalName, $"Added {r.From} to Dalamud", false);
+            }
+            catch (Exception ex)
+            {
+                Services.Log.Warning(ex, $"Gil Ledger: adding {r.Url} failed");
+                Note(internalName, "Couldn't add its repository: add it in Dalamud's settings (Experimental) instead", true);
+            }
+        });
+    }
+
+    /// <summary>Installs it from its repository (added first), then checks the helpers again.</summary>
+    public void Install(string internalName, string name)
+    {
+        lock (installLock)
+            if (!installing.Add(internalName)) return;
+        Note(internalName, "Installing…", false);
+        var repo = HelperRepos.ByPlugin.TryGetValue(internalName, out var r) ? r.Url : null;
+        _ = Task.Run(async () =>
+        {
+            var why = await PluginInstaller.Install(internalName, repo).ConfigureAwait(false);
+            lock (installLock) installing.Remove(internalName);
+            Note(internalName, why == null ? "Installed" : $"Couldn't install it: {why}", why != null);
+            Services.Chat.Print(why == null ? $"Installed {name}." : $"Couldn't install {name}: {why}", "Gil Ledger");
+            await Services.Framework.RunOnFrameworkThread(CheckHelpers).ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>Installs every needed helper that isn't installed, one after another.</summary>
+    public void InstallNeeded()
+    {
+        var missing = Helpers.Where(h => h.Needed && h.State == HelperState.Missing).ToList();
+        if (missing.Count == 0) return;
+        _ = Task.Run(async () =>
+        {
+            foreach (var h in missing)
+            {
+                lock (installLock)
+                    if (!installing.Add(h.InternalName)) continue;
+                Note(h.InternalName, "Installing…", false);
+                var repo = HelperRepos.ByPlugin.TryGetValue(h.InternalName, out var r) ? r.Url : null;
+                var why = await PluginInstaller.Install(h.InternalName, repo).ConfigureAwait(false);
+                lock (installLock) installing.Remove(h.InternalName);
+                Note(h.InternalName, why == null ? "Installed" : $"Couldn't install it: {why}", why != null);
+                Services.Chat.Print(why == null ? $"Installed {h.Name}." : $"Couldn't install {h.Name}: {why}", "Gil Ledger");
+            }
+            await Services.Framework.RunOnFrameworkThread(CheckHelpers).ConfigureAwait(false);
+        });
+    }
 
     /// <summary>The runs that ended, newest first, from the site (asked for while the History tab is open).</summary>
     public IReadOnlyList<PastRun> History => sync.History;
