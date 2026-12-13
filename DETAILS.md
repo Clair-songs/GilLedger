@@ -125,8 +125,9 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   gathering pauses when your bags come down to them. Before each purchase: your gil, the run's gil
   left (`maxGil` less everything spent; no limit at any price), your market ceiling (Settings, 0: none), the line's own
   gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price); after it,
-  what was really spent (a listing dearer than shown pauses the run). A run paused before a purchase is
-  seen to come counts it once its item or its gil shows, and buys nothing more until that's known (10 s at
+  what was really spent (a listing dearer than shown pauses the run). A purchase answered yes to and not
+  seen yet (a run paused meanwhile, or a listing that didn't show in the 10 s after the Yes and was passed) is
+  counted once its item or its gil shows, and nothing more is bought until that's known (20 s from the Yes at
   most). A purchase is counted at no less
   than its price even while the game hasn't taken the gil off yet. (The site's `maxGil` includes the board's 5%:
   a run made by hand agrees its lines' amounts at `maxPrice` with tax, unless you set your own; a
@@ -161,7 +162,7 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
-  leave only it on, and press Continue; the plugin turns auto-gather on. The Helpers tab says which way
+  leave only it on, and press Continue; the plugin turns auto-gather on. The Plugins tab says which way
   it's going. (Its `/gather` commands only mark a node and teleport; they don't gather a count, so
   they're not used.)
 
@@ -253,16 +254,16 @@ listing gone before the question came is passed for the next, three times at mos
 
 One wrapper per plugin; every call goes through `IpcGuard` (`Core/IpcCheck.cs`, tested): not
 installed, another version's signature or a throw mean "can't", and each call's first failure is
-logged once (at debug). The Helpers tab shows each: where it stands in Dalamud's list of installed
+logged once (at debug). The Plugins tab (`UI/Views/Plugins.cs`) shows each: where it stands in Dalamud's list of installed
 plugins, by internal name (`HelperState`: not installed, turned off (or it didn't load), needing an
 update (outdated, banned or retired), or running; `Ipc/Plugins.cs`), its version, and how its IPC
 answered (`HelperIpc`: No, Partly, Ok, from a probe of its read-only calls). One not running has a
-button: Install it (the Setup tab) when missing, else Turn it on or Update it (Dalamud's plugin installer, searched
+button: Install when missing, else Turn it on or Update it (Dalamud's plugin installer, searched
 to it); the run's messages say the same ("Artisan is turned off (or didn't load): turn it on in
 /xlplugins…"). Checked when the plugin loads, every 30 s while no run goes, on "Check again", and
 whenever Dalamud loads or unloads a plugin (`ActivePluginsChanged`).
 
-The Setup tab (`UI/Views/Setup.cs`) installs them, as Questionable's setup does, and only on a click. Dalamud
+The same tab installs them, as Questionable's setup does, and only on a click. Dalamud
 has no API for one plugin to install another, so `Game/PluginInstaller.cs` reaches Dalamud's internals by name
 (the same ones ECommons' `DalamudReflector` uses): Install adds the plugin's repository (`Core/HelperRepos.cs`,
 tested) to Dalamud's Custom Plugin Repositories, saves Dalamud's settings, reloads its plugin lists, reads that
@@ -270,7 +271,7 @@ repository's list and has Dalamud's plugin manager install the plugin (`InstallP
 matched by name, since Dalamud adds optional ones). Install all needed does each missing needed plugin in turn,
 and installs go one at a time (Artisan and AutoRetainer share a repository); the repository list is changed on
 the game's thread, where Dalamud's settings window reads it. A run that can't go without a missing plugin says
-to install it from the Setup tab.
+to install it from the Plugins tab.
 A plugin turned off or needing an update opens Dalamud's installer at it. Each install says how it went in its
 row and in chat, then the helpers are checked again. Should a Dalamud update move these, each step says so,
 and the tab's Dalamud settings and Plugin installer buttons are the way by hand. Unlike Questionable's, it
@@ -413,12 +414,12 @@ namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it an
   first). Run again makes a new run with the same steps, each amount counted from what your bags hold
   now (so log in first), and sends it to Home, where you Start it.
   Refresh asks at once; the tab asks by itself every minute while it's open.
-- **Setup**: how many needed plugins are ready, Install all needed and Check again; each plugin with what it
-  does, where it comes from, ready, turned off or not installed, and Install (Add repository first if wanted),
-  Turn it on or Update it; the way by hand under them. The tab bar counts the needed plugins not ready.
-- **Helpers**: each plugin, needed or optional, what it's asked (and its IPC calls), found with its
-  version and whether its IPC answers, its note, Install it (the Setup tab) when missing; Check again. The tab
-  bar counts the needed plugins running whose IPC doesn't answer.
+- **Plugins**: how many needed plugins are ready, Install all needed and Check again; each plugin, needed or
+  optional, with what it does, where it comes from, its note, and its state (its version and whether its IPC
+  answers once it runs; else turned off, needs an update or not installed), and Install (Add repository first if
+  wanted), Turn it on or Update it. A switch shows what each is asked (and its IPC calls). Under them the way by
+  hand, then what goes to the site and how the market board is used. The tab bar counts the needed plugins not
+  ready, else those running whose IPC doesn't answer.
 - **Settings**: the account (the token typed in a password field, checked to be `mlp_` and 43
   letters before it's kept; once linked only `mlp_••••` and its last four are shown; Unlink asks
   first), while running (the steppers keep free slots at 0–60 and the market ceiling to its steps)
@@ -497,6 +498,18 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.30 (2026-12-13)
+
+Setup and Helpers are one tab now, Plugins: each plugin's row has whether it's needed, what it does, where it
+comes from, its note and its state (its version and whether its IPC answers, once it runs), with Install, Turn it
+on or Update it; a switch shows what each is asked and its IPC calls. The tab bar says "not ready", else "not
+answering". Messages that named Setup or Helpers name the Plugins tab.
+A market purchase answered yes to is waited for 10 s from the Yes (it was timed from the click on the listing,
+and the question can take seconds to come), and one that still hasn't shown is counted if it comes within 20 s;
+no other listing is bought meanwhile, so a slow server can't take a run past its gil agreed.
+A run that has been in hand already (or couldn't be picked up after a reload) points to Run again, in History or
+on the site, in place of "copy it as a new run", which the site doesn't have. An unused property is gone.
 
 ### 0.1.29 (2026-12-13)
 
@@ -594,7 +607,7 @@ go there. The old address sends you on to it, and the link token stays the same.
 
 GatherBuddy Reborn's auto-gather lists are made directly in its loaded code when its IPC has none
 (`Core/GatherBuddyDirect.cs`; see "Gathering"), so a gathering step no longer waits for you to import the list.
-The list by hand stays for a version whose code moved; the Helpers tab says which way it goes.
+The list by hand stays for a version whose code moved; the Plugins tab says which way it goes.
 
 ### 0.1.16 (2026-12-04)
 

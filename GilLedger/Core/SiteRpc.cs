@@ -171,9 +171,7 @@ public sealed class SiteSession : IDisposable
         closingToken = closing.Token;
     }
 
-    /// <summary>Cancelled when the plugin unloads: what's under way stops, and nothing after it runs.</summary>
-    public CancellationToken Closing => closingToken;
-
+    /// <summary>The plugin is unloading: what's under way stops, and nothing after it runs.</summary>
     public bool Closed => closingToken.IsCancellationRequested;
 
     public bool Linked => SiteLink.LooksRight(token());

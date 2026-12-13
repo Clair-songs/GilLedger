@@ -156,7 +156,7 @@ public sealed partial class RunEngine
             // Not answering at all (unloaded, or another version): nothing to watch it by.
             gatherSilentSince ??= now;
             if (now - gatherSilentSince.Value > TimeSpan.FromSeconds(30))
-                StepProblem("GatherBuddy Reborn stopped answering (unloaded, or updated?). Check it in Helpers, then Resume; or Skip.");
+                StepProblem("GatherBuddy Reborn stopped answering (unloaded, or updated?). Check it in the Plugins tab, then Resume; or Skip.");
             return;
         }
         gatherSilentSince = null;
@@ -364,7 +364,7 @@ public sealed partial class RunEngine
             var busy = Artisan.Busy;
             if (busy == null)
             {
-                StepProblem("Artisan isn't answering (another version?). Check it in Helpers, then Resume.");
+                StepProblem("Artisan isn't answering (another version?). Check it in the Plugins tab, then Resume.");
                 return;
             }
             if (busy == true)
@@ -408,7 +408,7 @@ public sealed partial class RunEngine
             if (!gearDone && !WearBestGear(step, now)) return;
             if (!Artisan.Craft((ushort)step.Recipe, crafts))
             {
-                StepProblem("Artisan didn't take the craft (another version?). Check it in Helpers, then Resume.");
+                StepProblem("Artisan didn't take the craft (another version?). Check it in the Plugins tab, then Resume.");
                 return;
             }
             craftStarted = true;
@@ -428,7 +428,7 @@ public sealed partial class RunEngine
             // Not answering at all (unloaded, or another version): nothing to watch it by.
             craftSilentSince ??= now;
             if (now - craftSilentSince.Value > TimeSpan.FromSeconds(30))
-                StepProblem("Artisan stopped answering (unloaded, or updated?). Check it in Helpers, then Resume; or Skip.");
+                StepProblem("Artisan stopped answering (unloaded, or updated?). Check it in the Plugins tab, then Resume; or Skip.");
             return;
         }
         craftSilentSince = null;

@@ -14,17 +14,15 @@ public enum MainTab
     Home,
     Run,
     History,
-    Setup,
-    Helpers,
+    Plugins,
     Settings,
 }
 
 /// <summary>
-/// The plugin's window, in the look of Koko's plugins and Gil Ledger's blue. Six tabs: Home (the
+/// The plugin's window, in the look of Koko's plugins and Gil Ledger's blue. Five tabs: Home (the
 /// link, the run in hand with its buttons, the runs sent from the site), Run (the steps, the log and
-/// what it's doing now), History (the runs that ended, from the site), Setup (installing the plugins it needs),
-/// Helpers (the plugins it drives and how each answers) and Settings (the
-/// account and how a run behaves). Everything it shows is read from <see cref="LedgerSession"/>
+/// what it's doing now), History (the runs that ended, from the site), Plugins (the plugins it drives, how each
+/// answers, and installing the missing ones) and Settings (the account and how a run behaves). Everything it shows is read from <see cref="LedgerSession"/>
 /// each frame; what you press goes back to it after the frame's drawing is done.
 /// </summary>
 public sealed partial class MainWindow : Window, IDisposable
@@ -113,11 +111,8 @@ public sealed partial class MainWindow : Window, IDisposable
                         case MainTab.History:
                             DrawHistoryTab();
                             break;
-                        case MainTab.Setup:
-                            DrawSetupTab();
-                            break;
-                        case MainTab.Helpers:
-                            DrawHelpersTab();
+                        case MainTab.Plugins:
+                            DrawPluginsTab();
                             break;
                         case MainTab.Settings:
                             DrawSettingsTab();
@@ -169,11 +164,10 @@ public sealed partial class MainWindow : Window, IDisposable
     // ---------------------------------------------------------------------------------------------
     // The header: the coins, the name, the link on the right, the tabs under them.
 
-    private readonly TabSpec[] tabs = { new("Home"), new("Run"), new("History"), new("Setup"), new("Helpers"), new("Settings") };
+    private readonly TabSpec[] tabs = { new("Home"), new("Run"), new("History"), new("Plugins"), new("Settings") };
     private int tabsInbox = -1;
     private int tabsRunStep = -2;
-    private int tabsHelpers = -1;
-    private int tabsSetup = -1;
+    private int tabsPlugins = -1;
 
     /// <summary>The tabs' counts, made again only when they change.</summary>
     private void UpdateTabs()
@@ -193,7 +187,7 @@ public sealed partial class MainWindow : Window, IDisposable
             tabs[1] = new TabSpec("Run", run != null && step >= 0 ? $"{step + 1}/{run.Steps.Count}" : null);
         }
         var helpers = session.Helpers;
-        // Setup counts the needed plugins not running; Helpers, those running whose IPC doesn't answer.
+        // The needed plugins not running; else those running whose IPC doesn't answer.
         var missing = 0;
         var silent = 0;
         for (var i = 0; i < helpers.Count; i++)
@@ -202,15 +196,11 @@ public sealed partial class MainWindow : Window, IDisposable
             if (!helpers[i].Found) missing++;
             else if (helpers[i].Ipc == HelperIpc.No) silent++;
         }
-        if (missing != tabsSetup)
+        var key = missing * 1000 + silent;
+        if (key != tabsPlugins)
         {
-            tabsSetup = missing;
-            tabs[(int)MainTab.Setup] = new TabSpec("Setup", missing > 0 ? $"{missing} not ready" : null);
-        }
-        if (silent != tabsHelpers)
-        {
-            tabsHelpers = silent;
-            tabs[(int)MainTab.Helpers] = new TabSpec("Helpers", silent > 0 ? $"{silent} not answering" : null);
+            tabsPlugins = key;
+            tabs[(int)MainTab.Plugins] = new TabSpec("Plugins", missing > 0 ? $"{missing} not ready" : silent > 0 ? $"{silent} not answering" : null);
         }
     }
 

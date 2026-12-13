@@ -148,8 +148,15 @@ public sealed partial class RunEngine : IDisposable
 
     private readonly record struct Purchase(RunLine Line, bool Market, long Cost, int BagsBefore, long GilBefore, DateTime At);
 
-    /// <summary>How long a purchase may take to show (its item, or its gil gone) before it's taken not to have happened.</summary>
-    private static readonly TimeSpan PurchaseWait = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// How long a purchase answered yes to may take to show (its item, or its gil gone) before it's let go: no other is
+    /// bought meanwhile. Longer than a listing's own wait (<see cref="ListingComeWait"/>), so one that comes late on a
+    /// slow server is still counted.
+    /// </summary>
+    private static readonly TimeSpan PurchaseWait = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long a market listing answered yes to is waited for before the next one is tried (from the Yes).</summary>
+    private static readonly TimeSpan ListingComeWait = TimeSpan.FromSeconds(10);
 
     /// <summary>The run has been to another world's market and isn't known to be home again.</summary>
     private bool visited;
@@ -222,7 +229,7 @@ public sealed partial class RunEngine : IDisposable
     public string? CanStart(RunFile file, bool overRunInHand = false)
     {
         if (Active && !overRunInHand) return "Another run is in hand: stop it first.";
-        if (taken.Contains(file.Guid) && File?.Guid != file.Guid) return "This run has been in hand already: on the site, copy it as a new run to run it again.";
+        if (taken.Contains(file.Guid) && File?.Guid != file.Guid) return "This run has been in hand already: to run it again, use Run again in History (or on the site).";
         if (!Services.ClientState.IsLoggedIn || Services.Objects.LocalPlayer == null) return "Log in first.";
         if (OtherCharacter(file) is { } who) return who;
         if (InGame.Blocked(false) is { } why) return why;

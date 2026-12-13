@@ -122,7 +122,7 @@ public sealed class LedgerSession : IDisposable
     public IReadOnlyList<HelperStatus> Helpers { get; private set; } = Array.Empty<HelperStatus>();
 
     // ---------------------------------------------------------------------------------------------
-    // Installing helpers (the Setup tab), as Questionable does: only on your click.
+    // Installing helpers (the Plugins tab), as Questionable does: only on your click.
 
     private readonly object installLock = new();
     private readonly HashSet<string> installing = new(StringComparer.OrdinalIgnoreCase);
@@ -134,7 +134,7 @@ public sealed class LedgerSession : IDisposable
         lock (installLock) return installing.Contains(internalName);
     }
 
-    /// <summary>Some helper is being installed now (the Setup tab's buttons wait for it).</summary>
+    /// <summary>Some helper is being installed now (the Plugins tab's buttons wait for it).</summary>
     public bool InstallingAny
     {
         get
@@ -359,7 +359,7 @@ public sealed class LedgerSession : IDisposable
             return;
         }
         // The site didn't send the run itself: it can't be carried on, so the site hears it's stopped.
-        var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. On the site, copy it as a new run to carry on.";
+        var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. To carry on, use Run again in History (or on the site): it counts what's left from your bags.";
         JsonObject? progress = null;
         if (run.Progress is { } p) progress = (p with { Status = RunStatus.Stopped, Message = message, UpdatedAt = DateTime.UtcNow }).ToJson();
         sync.QueueFinal(mine, mine.ToString(), RunStatus.Stopped, progress, run.TakenKey);

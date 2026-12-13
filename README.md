@@ -17,7 +17,7 @@ with a small run and a low gil limit, and stay at the keyboard.
 
 3. Open `/xlplugins`, search for **Gil Ledger** and press **Install**. Updates arrive there too.
 4. Install what it drives: **Artisan**, **GatherBuddy Reborn**, **vnavmesh** and **Lifestream**. **AutoRetainer** and
-   **Allagan Tools** are optional. `/gilledger` → **Setup** shows what's missing and installs each with one click.
+   **Allagan Tools** are optional. `/gilledger` → **Plugins** shows what's missing and installs each with one click.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
    That page has these steps too.
 
@@ -43,11 +43,11 @@ don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.29): the site's new address, GatherBuddy Reborn lists made for each run, a Site setup steps button while the plugin isn't linked, gathering that takes the timed node
+Since then (0.1.1 to 0.1.30): the site's new address, GatherBuddy Reborn lists made for each run, a Site setup steps button while the plugin isn't linked, gathering that takes the timed node
 opening soonest first, helpers that are turned off told apart from missing ones, deleting runs from the plugin, a
 History tab with Run again, crafting in the job's best gear set, buying at any price (also from a run in progress),
 a choice to gather instead when a run would go past its gil,
-a Setup tab that installs the plugins it needs,
+a Plugins tab that installs the plugins it needs,
 more vendors found, market board searches that find crowded names, clearer wording, and bug fixes. Each version's notes are at the end of
 [DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to date from the original's.
 

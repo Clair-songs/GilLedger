@@ -421,11 +421,14 @@ public sealed partial class RunEngine
         var retryPending = false;
         var misses = 0;
         var firedAt = DateTime.MinValue;
+        var answeredAt = DateTime.MinValue;
         DateTime? gilWait = null;
-        StepOutcome Missed(string why)
+        // answered: Yes was said, so the purchase may still come late: it stays known (SettlePurchase counts it, and
+        // holds the next listing back until then).
+        StepOutcome Missed(string why, bool answered = false)
         {
             gone = true;
-            purchase = null;
+            if (!answered) purchase = null;
             misses++;
             BoardListings.Gone(listing);
             if (misses > 3)
@@ -445,10 +448,10 @@ public sealed partial class RunEngine
                 IsAction = true,
                 Run = () =>
                 {
+                    // The last purchase, answered yes to and not seen yet: counted (or let go) before anything else.
+                    if (SettlePurchase()) return StepOutcome.Waiting;
                     var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
-                    // The last purchase, paused on before it came: not another until it's known.
-                    if (SettlePurchase()) return StepOutcome.Waiting;
                     // A late question from the last listing: no, first.
                     if (GameUi.YesNoText() != null)
                     {
@@ -541,7 +544,8 @@ public sealed partial class RunEngine
                         return Missed($"the board asked \"{question}\", not the {cost:N0} gil listing chosen: said no");
                     }
                     if (!GameUi.Fire(UiTable.YesNoYes)) return StepOutcome.Halt("The yes/no closed.");
-                    purchase = new Purchase(line, true, cost, before, gilBefore, DateTime.UtcNow);
+                    answeredAt = DateTime.UtcNow;
+                    purchase = new Purchase(line, true, cost, before, gilBefore, answeredAt);
                     return StepOutcome.Done;
                 },
             },
@@ -553,10 +557,11 @@ public sealed partial class RunEngine
                     if (!gone)
                     {
                         var came = InGame.BagCount(line.Item);
-                        if (came <= before && DateTime.UtcNow - firedAt < TimeSpan.FromSeconds(10)) return StepOutcome.Waiting;
+                        // Its full wait from the Yes (the question itself can take seconds to come after the click).
+                        if (came <= before && DateTime.UtcNow - answeredAt < ListingComeWait) return StepOutcome.Waiting;
                         // The gil has gone: it's bought and on its way (a slow server). Never another listing meanwhile.
                         if (came <= before && InGame.Gil() < gilBefore) return StepOutcome.Waiting;
-                        if (came <= before) Missed("it didn't come to your bags (sold to someone else first?)");
+                        if (came <= before) Missed("it didn't come to your bags (sold to someone else first?)", true);
                     }
                     if (gone)
                     {

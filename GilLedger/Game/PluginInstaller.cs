@@ -11,10 +11,10 @@ using GilLedger.Core;
 namespace GilLedger.Game;
 
 /// <summary>
-/// Installs a helper plugin from its repository, as Questionable's Setup does (through ECommons' DalamudReflector):
+/// Installs a helper plugin from its repository, as Questionable's setup does (through ECommons' DalamudReflector):
 /// Dalamud has no API for it, so its own internals are reached by name. The repository goes into Dalamud's
 /// Custom Plugin Repositories (and is saved), then Dalamud's plugin manager installs the plugin from it. Only ever
-/// on your click. Should an update of Dalamud move these, each step says so and the Setup tab's other buttons
+/// on your click. Should an update of Dalamud move these, each step says so and the Plugins tab's other buttons
 /// (Dalamud's settings and installer) still work.
 /// </summary>
 internal static class PluginInstaller
