@@ -3,8 +3,8 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.30.0",
-    "Description": "A copy of koko's Market Ledger plugin (AGPL-3.0), working with the Gil Ledger site. You plan a run on the site; this plugin carries it out, step by step, by asking the plugins you already use to do the work: Artisan crafts, GatherBuddy Reborn gathers, Lifestream travels and vnavmesh walks. It takes materials from your retainers at a summoning bell, and buys from vendors and on the market board by itself, never above each line's price and never past the gil you agreed to on the site, unless you send the run to buy at any price (then only your gil and your market ceiling stop it). When a run would go past its gil, it asks whether to gather what it can instead. It stops for combat, duties, cutscenes and anything it didn't expect.\n\nIt also tells the site your job levels, what you hold (bags, crystals, saddlebags, retainers as you open them), and your retainers' listings and sales, so the site can show them.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
+    "AssemblyVersion": "0.1.31.0",
+    "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Clair-songs/GilLedger",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1797194675,
+    "LastUpdate": 1797272247,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "Setup and Helpers are now one Plugins tab: each plugin's state, its note and its Install, Turn it on or Update it button in one row, with a switch for what each is asked. A market purchase that comes slowly is now always counted before another listing is bought, so a laggy server can't take a run past its gil. Messages about a run that can't be started again point to Run again."
+    "Changelog": "A shorter description of what the plugin does, still crediting koko's Market Ledger (AGPL-3.0). No other changes."
   }
 ]

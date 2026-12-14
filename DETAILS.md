@@ -499,6 +499,11 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.31 (2026-12-14)
+
+A shorter description in Dalamud's plugin list (and the installed plugin's): what Gil Ledger does in one sentence,
+still based on koko's Market Ledger (AGPL-3.0), then the risk, the plugins it needs and /gilledger. No other changes.
+
 ### 0.1.30 (2026-12-13)
 
 Setup and Helpers are one tab now, Plugins: each plugin's row has whether it's needed, what it does, where it
