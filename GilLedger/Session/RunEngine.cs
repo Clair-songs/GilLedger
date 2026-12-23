@@ -310,6 +310,8 @@ public sealed partial class RunEngine : IDisposable
             for (var i = 0; i < st.Lines.Count; i++)
                 if (kept.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
         Keep();
+        // Left as they were when the game crashed, say (put back already if the plugin was unloaded).
+        PutListsBack(kept);
         StartedAt = progress?.StartedAt ?? DateTime.UtcNow;
         foreach (var l in (progress?.Log ?? Array.Empty<ProgressLog>()).Reverse()) log.Add(l.At, l.Who, l.Text);
         Status = RunStatus.Paused;
@@ -581,7 +583,7 @@ public sealed partial class RunEngine : IDisposable
     private void LetGo()
     {
         AutoRetainer.LetBe();
-        RestoreGatherLists();
+        if (kept.ListsToPutBack && !PutBackNow(kept)) PutListsBack(kept);
     }
 
     /// <summary>Stops whatever the current step started: walking, travel, helpers, the clicks' windows.</summary>
@@ -711,6 +713,7 @@ public sealed partial class RunEngine : IDisposable
 
     public void Tick()
     {
+        PutBackWaiting();
         if (!Active) return;
         try
         {

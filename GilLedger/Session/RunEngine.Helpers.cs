@@ -18,10 +18,13 @@ public sealed partial class RunEngine
     /// <summary>Waiting for you to put the list into GatherBuddy Reborn by hand (its lists couldn't be reached).</summary>
     private bool gatherHeld;
 
-    /// <summary>The list made in GatherBuddy Reborn for this run, and the lists of yours it turned off meanwhile.</summary>
-    private string? gatherList;
+    /// <summary>
+    /// The runs whose lists in GatherBuddy Reborn are still to be put back (<see cref="RunRecord.GatherList"/>,
+    /// <see cref="RunRecord.ListsOff"/>): it couldn't be reached then, or the game crashed.
+    /// </summary>
+    private readonly List<RunRecord> listsWaiting = new();
 
-    private List<string>? listsTurnedOff;
+    private DateTime listsNextTry;
     private DateTime? gatherOffSince;
     private DateTime gatherBegan;
     private string? gatherStatusSaid;
@@ -67,18 +70,24 @@ public sealed partial class RunEngine
             var added = GatherBuddy.SetList(name, items, $"Made by Gil Ledger for the run \"{File.Name}\"; deleted when the run's done.");
             if (added > 0)
             {
-                gatherList = name;
+                kept.GatherList = name;
                 if (added < items.Count)
                     Say(HelperNames.GatherBuddy, $"Took {added} of {items.Count} items for its list (it doesn't gather the rest).");
                 // Only this run's list: your own enabled lists are turned off meanwhile, and back on after.
-                if (listsTurnedOff == null)
+                if (kept.ListsOff == null || listsWaiting.Count > 0)
                 {
-                    listsTurnedOff = new List<string>();
-                    foreach (var (other, on) in lists)
-                        if (on && other != name && GatherBuddy.SetListEnabled(other, false))
-                            listsTurnedOff.Add(other);
-                    if (listsTurnedOff.Count > 0) Say(HelperNames.GatherBuddy, $"Turned off your lists meanwhile: {string.Join(", ", listsTurnedOff)}.");
+                    var off = lists.Where(l => l.Value && l.Key != name).Select(l => l.Key).ToList();
+                    // Lists still off from before a crash are put back with this run's.
+                    var before = listsWaiting.SelectMany(r => r.ListsOff ?? new()).ToList();
+                    foreach (var old in listsWaiting.Select(r => r.GatherList).Where(g => g.Length > 0 && g != name)) GatherBuddy.DeleteList(old);
+                    listsWaiting.Clear();
+                    // Kept with the run first: were the game to crash, they're still known to be turned back on.
+                    kept.ListsOff = before.Concat(off).Distinct().ToList();
+                    Keep();
+                    off.RemoveAll(l => !GatherBuddy.SetListEnabled(l, false));
+                    if (off.Count > 0) Say(HelperNames.GatherBuddy, $"Turned off your lists meanwhile: {string.Join(", ", off)}.");
                 }
+                else Keep();
                 if (!GatherBuddy.SetListEnabled(name, true))
                 {
                     StepProblem("GatherBuddy Reborn wouldn't turn the run's list on (its own checks: perception, or bait for fish). Look at its Auto-Gather tab, then Resume.");
@@ -119,7 +128,7 @@ public sealed partial class RunEngine
             GatherGoesOn();
             if (gatherStarted && GatherBuddy.SetEnabled(false)) Say(HelperNames.GatherBuddy, "Auto-gather off: all gathered.");
             gatherStarted = false;
-            if (gatherList != null) GatherBuddy.SetListEnabled(gatherList, false);
+            if (kept.GatherList.Length > 0) GatherBuddy.SetListEnabled(kept.GatherList, false);
             EndStep();
             return;
         }
@@ -190,7 +199,7 @@ public sealed partial class RunEngine
                 Say(HelperNames.Ledger, $"The node is used up for now, with {string.Join(", ", used.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come: the rest when it opens again.");
             // Another gather step's node opens before this one's: that step meanwhile. (Not when the lists are
             // imported by hand: each change of step would ask you to again.)
-            if (gatherList != null && GatherOrder.Meanwhile(File!.Steps, states, StepIndex, now, nodes, ToGather) is { } other)
+            if (kept.GatherList.Length > 0 && GatherOrder.Meanwhile(File!.Steps, states, StepIndex, now, nodes, ToGather) is { } other)
             {
                 HaltStep();
                 states[StepIndex] = StepState.Waiting;
@@ -255,21 +264,29 @@ public sealed partial class RunEngine
         return $"Waiting for {InGame.ItemName(s.Line.Item)}'s window at {Eorzea.Format(et.Hours, et.Minutes)} (in {minutes} min).";
     }
 
-    /// <summary>The run's list in GatherBuddy Reborn deleted, and your own lists turned back on.</summary>
-    private void RestoreGatherLists()
+    /// <summary>A run's lists in GatherBuddy Reborn are put back once it can be reached (tried every few seconds, not while a run goes).</summary>
+    public void PutListsBack(RunRecord record)
     {
-        if (gatherList != null)
-        {
-            GatherBuddy.SetListEnabled(gatherList, false);
-            GatherBuddy.DeleteList(gatherList);
-            gatherList = null;
-        }
-        if (listsTurnedOff != null)
-        {
-            foreach (var name in listsTurnedOff) GatherBuddy.SetListEnabled(name, true);
-            if (listsTurnedOff.Count > 0) Say(HelperNames.GatherBuddy, $"Your lists are back on: {string.Join(", ", listsTurnedOff)}.");
-            listsTurnedOff = null;
-        }
+        if (!record.ListsToPutBack || listsWaiting.Contains(record)) return;
+        listsWaiting.Add(record);
+        listsNextTry = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+    }
+
+    private void PutBackWaiting()
+    {
+        if (listsWaiting.Count == 0 || (Active && Status != RunStatus.Paused) || DateTime.UtcNow < listsNextTry) return;
+        listsNextTry = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        listsWaiting.RemoveAll(PutBackNow);
+    }
+
+    /// <summary>The run's list in GatherBuddy Reborn deleted, and your own lists turned back on. False when it can't be reached now.</summary>
+    private bool PutBackNow(RunRecord record)
+    {
+        if (!GatherBuddy.Installed || GatherLists.PutBack(record, GatherBuddy.Lists, GatherBuddy.SetListEnabled, GatherBuddy.DeleteList) is not { } done) return false;
+        if (done.On.Count > 0) Say(HelperNames.GatherBuddy, $"Your lists are back on: {string.Join(", ", done.On)}.");
+        if (done.Refused.Count > 0) Say(HelperNames.GatherBuddy, $"Couldn't turn these lists of yours back on (do it in its Auto-Gather tab): {string.Join(", ", done.Refused)}.");
+        if (ReferenceEquals(record, kept) && Active) Keep();
+        return true;
     }
 
     // ---------------------------------------------------------------------------------------------

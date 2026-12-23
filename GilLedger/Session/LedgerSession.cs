@@ -331,7 +331,7 @@ public sealed class LedgerSession : IDisposable
     /// </summary>
     private void PickUp(IReadOnlyList<ActiveRun> active)
     {
-        if (engine.Active || runs.PickUp(sync.Character?.Key, active.Select(a => (a.Id, a.TakenKey)).ToList()) is not { } mine) return;
+        if (engine.Active || runs.PickUp(sync.Character?.Key, active.Select(a => (a.Id, a.TakenKey)).ToList(), engine.PutListsBack) is not { } mine) return;
         var run = active.First(a => a.Id == mine);
         if (run.File is { } file && file.Guid == mine)
         {
@@ -340,6 +340,7 @@ public sealed class LedgerSession : IDisposable
             Changed?.Invoke();
             return;
         }
+        if (runs.Get(mine) is { } left) engine.PutListsBack(left);
         // The site didn't send the run itself: it can't be carried on, so the site hears it's stopped.
         var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. To carry on, use Run again in History (or on the site): it counts what's left from your bags.";
         JsonObject? progress = null;

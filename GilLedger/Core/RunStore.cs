@@ -18,6 +18,16 @@ public sealed class RunRecord
 
     /// <summary>What you chose to gather in place of buying past the gil agreed (<see cref="Core.GatherInstead.Save"/>), or empty.</summary>
     public string GatherInstead { get; set; } = string.Empty;
+
+    /// <summary>The list made for it in GatherBuddy Reborn, or empty.</summary>
+    public string GatherList { get; set; } = string.Empty;
+
+    /// <summary>Your own lists it turned off there meanwhile (null: it hasn't yet).</summary>
+    public List<string>? ListsOff { get; set; }
+
+    /// <summary>GatherBuddy Reborn's lists aren't as they were before the run (<see cref="GatherLists.PutBack"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ListsToPutBack => GatherList.Length > 0 || ListsOff is { Count: > 0 };
 }
 
 /// <summary>
@@ -55,15 +65,20 @@ public sealed class RunStore
     /// <summary>
     /// The run to pick up again for <paramref name="character"/>, of those the site still has going
     /// (<paramref name="active"/>: each with the character it was taken by, when known), or null. One of this
-    /// character's that the site doesn't have going any more is forgotten; another character's is left alone.
+    /// character's that the site doesn't have going any more is forgotten (<paramref name="gone"/> has its record first);
+    /// another character's is left alone.
     /// </summary>
-    public Guid? PickUp(string? character, IReadOnlyCollection<(Guid Id, string? TakenKey)> active)
+    public Guid? PickUp(string? character, IReadOnlyCollection<(Guid Id, string? TakenKey)> active, Action<RunRecord>? gone = null)
     {
         Guid? pick = null;
         foreach (var id in Of(character))
         {
             var there = active.Where(a => a.Id == id).ToList();
-            if (there.Count == 0) Remove(id);
+            if (there.Count == 0)
+            {
+                if (Get(id) is { } record) gone?.Invoke(record);
+                Remove(id);
+            }
             else if (pick == null && (string.IsNullOrEmpty(there[0].TakenKey) || there[0].TakenKey == character)) pick = id;
         }
         return pick;

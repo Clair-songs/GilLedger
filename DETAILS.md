@@ -149,7 +149,10 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   Ledger · <run>", `SetAutoGatherList` with item → need), turns your own enabled lists off meanwhile,
   turns the run's on (`SetAutoGatherListEnabled`; GatherBuddy's own perception and bait checks may
   refuse, and the run pauses saying so), then auto-gather on (`SetAutoGatherEnabled(true)`). When the
-  run ends the list is deleted and your lists are turned back on.
+  run ends, or the plugin unloads, the list is deleted and your lists are turned back on (not on a pause). Which
+  they are is kept with the run before they're turned off (`RunRecord.GatherList`, `ListsOff`), so after a crash
+  they're put back when the run is picked up, or found gone from the site (`GatherLists.PutBack`, tested; tried
+  every 5 s until GatherBuddy Reborn's lists can be reached). One renamed, deleted or on already is left alone.
 - **Directly** (upstream GatherBuddy Reborn: its IPC has auto-gather on/off and its status, but none of the list
   calls above; its maintainers turned those down in pull request 638 and, on 8 Dec 2026, added their own gathering
   IPC instead: `AutoGather.StartList`, which gathers until the bags hold each count with a temporary list, its run
@@ -508,6 +511,12 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.34 (2026-12-23)
+
+After a crash while a run gathered, your own GatherBuddy Reborn lists are turned back on and the run's list deleted
+when you log in with its character: what was turned off is kept with the run, not only in memory. The same when
+GatherBuddy Reborn couldn't be reached as the run ended. Untried with a real crash when released.
 
 ### 0.1.33 (2026-12-23)
 
