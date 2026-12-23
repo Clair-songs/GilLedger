@@ -229,7 +229,7 @@ public static unsafe class InGame
         return null;
     }
 
-    /// <summary>At a gathering node (its window open, or a gathering action under way): no gear change or craft then.</summary>
+    /// <summary>At a gathering node (its window open, or a gathering action under way): no teleport, gear change or craft then.</summary>
     public static bool Gathering => Services.Condition[ConditionFlag.Gathering] || Services.Condition[ConditionFlag.ExecutingGatheringAction];
 
     /// <summary>At the crafting log after a craft ("preparing to craft"): no teleport or gear change until it's closed.</summary>

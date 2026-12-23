@@ -30,7 +30,9 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   your own market ceiling, or your gil; every purchase question is checked against the price
   chosen before it's answered. A run sent with **Buy at any price** ticked (`anyPrice`) skips the
   gil agreed and the vendor's price, and each line's `maxPrice`
-  (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. A run in progress can be sent to buy at any price
+  (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. Food and medicine
+  for the crafts, bought only when **Buy consumables if needed** was ticked, have no price for each but a limit of their
+  own (`consumablesGil`), apart from `maxGil` and kept at any price too. A run in progress can be sent to buy at any price
   from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
   the run's own file, `RunRecord.AnyPrice`; the site isn't told). When a market board has listings the run could only buy by going past the
   gil agreed or a line's price, it pauses and asks (`RunEngine.AskOverLimit`, `GatherInstead.Build`): each item
@@ -132,8 +134,9 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   code fails the run (everything let go of first), rather than trying again every frame. A tell pauses it (Settings → Pause on a tell, on by default; who sent it is never said to the site). Bags: no
   purchase or retrieve that would eat into the slots you keep free (Settings, 5 by default), and
   gathering pauses when your bags come down to them. Before each purchase: your gil, the run's gil
-  left (`maxGil` less everything spent; no limit at any price), your market ceiling (Settings, 0: none), the line's own
-  gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price); after it,
+  left (`maxGil` less everything spent but consumables; no limit at any price; for consumables, `consumablesGil` less
+  what they've cost), your market ceiling (Settings, 0: none), the line's own
+  gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price, nor for consumables); after it,
   what was really spent (a listing dearer than shown pauses the run). A purchase answered yes to and not
   seen yet (a run paused meanwhile, or a listing that didn't show in the 10 s after the Yes and was passed) is
   counted once its item or its gil shows, and nothing more is bought until that's known (20 s from the Yes at
@@ -207,7 +210,8 @@ when the game refuses gear changes and crafts, and Artisan turns itself off afte
 node's window closed for you, the run paused when you're still gathering after 30 s. (The other way round, a gather,
 market, vendor or retainer step, or a gear change, waits until you're out of crafting, `OutOfCrafting`: Artisan leaves
 its log open when it stops itself, and the game takes no teleport while "preparing to craft". The craft under way is
-waited for, then the log closed; paused after 3 minutes.) Then the job's saved
+waited for, then the log closed; paused after 3 minutes. A market, vendor or retainer step waits until you're no
+longer gathering too, `OutOfGathering`: the same window closed, the same 30 s.) Then the job's saved
 gear set with the highest item level is put on (`GearChoice.Best`, from `RaptureGearsetModule`, a set
 missing its main hand left out; among equals the lowest number), waited for up to 5 s, so Artisan,
 already on the job, keeps it; no set, or one that didn't go on, is left to Artisan and said in the log.
@@ -340,8 +344,8 @@ run, and the last word on unloading). The Gil Ledger site has no hourly limits o
 | `ml_plugin_holdings` (p_key, p_places) | when what you hold changes, at most every 2 minutes | each place `{ place, kind, items }`: Bags, Crystals, Currencies (kind `currency`: your currencies' balances, gil left out), Saddlebag (as last seen), each retainer (as last seen open, else Allagan Tools' count; 12 at most, the ones seen most lately). The site adds the places up itself, the currencies apart (up to 0.1.5 the plugin sent totals too, `p_items`; the site takes and ignores them). A currency changing (a scrip turn-in, say) is a change like any other (looked for every 10 s, sent at most every 2 minutes) |
 | `ml_plugin_inbox` (p_known) | every 30 s; every 6 s while a run is in hand | `p_known`: the ids of the runs whose files the plugin has (in hand, and waiting), whose `run` and `progress` the site then leaves out (the files kept from before are used). The runs sent (read and checked: one that can't be read is logged and left out; one this plugin has had in hand isn't offered again; each one's `sent_at` kept as the site wrote it); a pending command it shows for the run in hand makes the next run update go at once; the first after loading, its `active` runs (`ActiveRun`: id, name, status, command, run, progress, `taken_key`), to pick up the one this install had in hand (carried on only by the character in `taken_key`) |
 | `ml_plugin_run_update` (p_run, p_status, p_progress, p_sent_at, p_key) | taking a run (it sends "accepted", the claim, before it starts, with `p_sent_at`, the inbox's `sent_at` for the sending it has, so a run sent again since is refused); each change (at most every 2 s); every 15 s while running and at least every 45 s in every other status while a run is held (the site takes a plugin silent for 2 minutes to be gone: its Stop then finishes the run, and another plugin may take it over); each run's last word (done, stopped, failed; paused on unloading) | `p_key` on every call: the character carrying the run out (the site holds a run for one plugin and character; another's word on it is refused with `run`, and the run then stops here). `RunProgress`, the status never `sent` or `draft`; its answer's `command` (handed over once there) is obeyed. Last words are queued by run (`SiteSync.QueueFinal`) and sent before the run in hand's progress, again after a failure, until the site takes each (or refuses it as `run`, `data` or `size`): starting another run never loses the one put aside. On unloading what's queued goes at once, waited for 2 s at most |
-| `ml_plugin_history` (p_limit) | while the History tab is open: on opening it, every minute, after a run's last word is taken, and on Refresh (10 s apart at least) | the runs that ended (done, stopped, failed), newest first, 30 asked for (50 at most): `{ id, name, status, steps, steps_done, spent, max_gil, any_price, started_at, ended_at, message, character }` each, no file or log (`PastRun`) |
-| `ml_plugin_run_file` (p_run), then `ml_plugin_run_again` (p_from, p_run) | Run again, in the History tab | the file of a run that ended (`{ run }`); then the new run, its needs counted from your bags (`RunAgain.Make`, as the site's `fill`), with a new id, sent at once (`{ id }`): it waits in Home like a run sent from the site |
+| `ml_plugin_history` (p_limit) | while the History tab is open: on opening it, every minute, after a run's last word is taken, and on Refresh (10 s apart at least) | the runs that ended (done, stopped, failed), newest first, 30 asked for (50 at most): `{ id, name, status, steps, steps_done, spent, max_gil, any_price, started_at, ended_at, message, character }` each (`max_gil` with the consumables' limit in it), no file or log (`PastRun`) |
+| `ml_plugin_run_file` (p_run), then `ml_plugin_run_again` (p_from, p_run) | Run again, in the History tab; `ml_plugin_run_again` alone for Retry on a run that has ended (`RunRetry.Make`, then started here) | the file of a run that ended (`{ run }`); then the new run, its needs counted from your bags (`RunAgain.Make`, as the site's `fill`), with a new id, sent at once (`{ id }`): it waits in Home like a run sent from the site |
 | `ml_plugin_delete_run` (p_run, p_key) | Delete, answered yes: a run waiting in the inbox, or the one that ended here | the site deletes it (a draft, or a run another plugin or character has in hand and is heard from, is refused as `run`; one already gone answers `deleted: false`, fine too). Deleted, it leaves the inbox at once, is never offered again, and its queued last word is dropped |
 | `ml_plugin_sales` (p_key, p_sales) | a retainer's sale history window read with new sales | `[{ retainer, item, hq, quantity, price, at }]`, at most 500 a call, each sale once (by its key) |
 | `ml_plugin_listings` (p_key, p_retainer, p_items) | a retainer's sell list read and changed | `[{ item, hq, quantity, price }]` |
@@ -414,7 +418,7 @@ Linked(account), Refused(why)), `Inbox` (the runs sent, oldest first, "later" on
 (the run in hand as a `RunState`: file, status, step, each step's progress with its label, kind and
 who does it, gil spent, the log, the message, what's being done now, about how long is left, whether
 it's held for you, text to copy), `Helpers`, `Character`, `Notice`, and `Start`, `Pause`, `Resume`,
-`Stop`, `SkipStep`, `Later`, `CheckHelpers`, `Refresh` (reads the token again). Both windows read it
+`Stop`, `SkipStep`, `Retry` (a failed step, or all of them), `RunAgain`, `Later`, `CheckHelpers`, `Refresh` (reads the token again). Both windows read it
 each frame on the framework thread (where `Tick` runs too); what you press is queued and run after the
 frame's drawing.
 
@@ -428,14 +432,14 @@ namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it an
   the site refused the token; both open the site's The plugin page), who
   you're playing (name, world, gil, free slots), the run in hand (step, name, what it's doing, a bar
   for the whole run, steps / elapsed / left / spent of the agreed gil, its message, and Continue when
-  it's held for you, Pause or Resume, Skip step, Stop, Open on your site), why the last Start
+  it's held for you, Pause or Resume, Skip step, Retry for its failed steps, Stop, Open on your site), why the last Start
   didn't (`Notice`), and the runs sent from the site, each with Start now, a trash icon (Delete) and,
   while a run is in hand, After this run. A run that was stopped or failed (by you, by the site, or
   deleted there) shows its reason in a red box, here and in Run's Now. A run that ended has Delete,
   here and in Run's Now: it goes from Home and from the site (`ml_plugin_delete_run`); a run still in
   hand is stopped first.
 - **Run**: the steps as a table (the one under way in blue, a bar with its count or its note such as
-  "in 4 min"), the log (newest first, each helper's name in its tint; only the rows in view are
+  "in 4 min"; beside Failed, an icon to retry that step), the log (newest first, each helper's name in its tint; only the rows in view are
   drawn), and Now, the numbers and the switches that matter while it runs. Under 700px wide, the
   right column goes under the left.
 - **History**: the runs that ended, from the site (the last 30, newest first): each one's name, Done,
@@ -535,6 +539,15 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.37 (2026-12-23)
+
+A market, vendor or retainer step waits until you're no longer gathering (`FreeToTravel`, `OutOfGathering`), closing a
+node's window left open, as a craft step has since 0.1.16: consumables bought right after gathering had the run ask for
+a teleport the game refuses at a node, and pause. A refused teleport's message says to close open windows first. The
+texts about spending name the consumables' own limit. In the game, a run gathered 8 ore, left the node by itself, bought
+the one HQ Rroneek Steak its crafts needed for 2,134 gil and made its 4 crafts. Known: the gear change asked for right
+after the board closes can be refused, and Artisan then picks the set.
 
 ### 0.1.36 (2026-12-23)
 

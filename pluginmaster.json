@@ -3,7 +3,7 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.36.0",
+    "AssemblyVersion": "0.1.37.0",
     "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1798020508,
+    "LastUpdate": 1798051152,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "Failed steps can be retried: press the icon beside Failed in the Run tab, or retry them all at once, also after the run has ended. New option when planning a run on the site: Buy consumables if needed, which buys the food and medicine Artisan uses for your crafts when you're short of them. Without it, a run pauses and names what's missing instead of failing one craft after another. Artisan's crafting log is closed before the run travels. Clearer wording."
+    "Changelog": "A run no longer gets stuck at a gathering node: its window is closed before the run travels to buy, for example food and medicine right after gathering. When a teleport is refused, the message says what to do. The texts about spending now mention the separate limit for food and medicine."
   }
 ]

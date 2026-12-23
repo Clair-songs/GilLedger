@@ -235,7 +235,7 @@ public sealed partial class RunEngine
                         if (!Travel.Teleport(aetheryte)) return false;
                         Say(HelperNames.Lifestream, $"Teleporting to {where}.");
                         return true;
-                    }, $"Lifestream wouldn't teleport to {where} (asked for 20 s; is it installed and up to date?).");
+                    }, $"Lifestream wouldn't teleport to {where} for 20 s. Close any open window and finish what you're doing, then Resume. (If it keeps happening, check that Lifestream is up to date.)");
                 },
                 Timeout = TimeSpan.FromSeconds(25),
             },
@@ -275,7 +275,7 @@ public sealed partial class RunEngine
                 {
                     if (There()) return StepOutcome.Done;
                     if (city == 0) return StepOutcome.Halt($"No way to {name} is known.");
-                    return AskToGo(ref firstTry, ref lastTry, Ask, $"Lifestream wouldn't go to {name} (asked for 20 s; is it installed and up to date?).");
+                    return AskToGo(ref firstTry, ref lastTry, Ask, $"Lifestream wouldn't go to {name} for 20 s. Close any open window and finish what you're doing, then Resume. (If it keeps happening, check that Lifestream is up to date.)");
                 },
                 Timeout = TimeSpan.FromSeconds(25),
             },

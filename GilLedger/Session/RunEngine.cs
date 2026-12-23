@@ -710,6 +710,7 @@ public sealed partial class RunEngine : IDisposable
         HeldForYou = false;
         slotsAtStepStart = InGame.FreeSlots();
         leavingLogSince = null;
+        gatheringSince = null;
         workWaits = false;
         // It fell short before: only what it was short of then is made, not what was made and used since as well.
         if (kept.ShortBy.Remove(step.Id, out var shortBy))
@@ -741,13 +742,17 @@ public sealed partial class RunEngine : IDisposable
         {
             if (ConsumablesReady(step)) BeginCraft();
         }
-        // Gathering, shopping and retainers take travel, which the game refuses until you're out of crafting.
-        else if (OutOfCrafting(DateTime.UtcNow)) BeginWork(step);
+        // Gathering, shopping and retainers take travel, which the game refuses until you're out of crafting and gathering.
+        else if (FreeToTravel(step, DateTime.UtcNow)) BeginWork(step);
         else workWaits = true;
     }
 
-    /// <summary>The step in hand isn't begun yet: it waits for you to be out of crafting (<see cref="OutOfCrafting"/>).</summary>
+    /// <summary>The step in hand isn't begun yet: it waits for you to be out of crafting and gathering (<see cref="FreeToTravel"/>).</summary>
     private bool workWaits;
+
+    /// <summary>Out of the crafting log and, unless the step gathers itself (GatherBuddy goes on from a node), away from a node.</summary>
+    private bool FreeToTravel(RunStep step, DateTime now) =>
+        OutOfCrafting(now) && (step.Kind == RunStepKind.Gather || OutOfGathering(now));
 
     private void BeginWork(RunStep step)
     {
@@ -758,10 +763,15 @@ public sealed partial class RunEngine : IDisposable
     private void TickWaits(RunStep step)
     {
         var now = DateTime.UtcNow;
-        if (OutOfCrafting(now))
+        if (FreeToTravel(step, now))
         {
             workWaits = false;
             BeginWork(step);
+            return;
+        }
+        if (leavingLogSince == null)
+        {
+            WaitForNode(now);
             return;
         }
         if (now - leavingLogSince > LeaveCraftWait)
