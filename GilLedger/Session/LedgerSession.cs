@@ -296,7 +296,13 @@ public sealed class LedgerSession : IDisposable
             Notify($"\"{waiting.Name}\" can't start: {why}");
             return;
         }
-        var (file, name) = (waiting.File, waiting.Name);
+        Claim(waiting.File, waiting.Name);
+    }
+
+    /// <summary>Takes a run from the site and, when it says yes, begins it.</summary>
+    private void Claim(RunFile file, string name)
+    {
+        var runId = file.Guid;
         Starting = runId;
         notice = $"Taking \"{name}\" from the site…";
         NoticeIsProblem = false;
@@ -340,7 +346,7 @@ public sealed class LedgerSession : IDisposable
         }
         if (runs.Get(mine) is { } left) engine.PutListsBack(mine, left);
         // The site didn't send the run itself: it can't be carried on, so the site hears it's stopped.
-        var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. To carry on, use Run again in History (or on the site): it counts what's left from your bags.";
+        var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. To carry on, open it on the site and press Carry on in a new run: it does what's left, counted from your bags.";
         JsonObject? progress = null;
         if (run.Progress is { } p) progress = (p with { Status = RunStatus.Stopped, Message = message, UpdatedAt = DateTime.UtcNow }).ToJson();
         sync.QueueFinal(mine, run.Name ?? mine.ToString(), RunStatus.Stopped, progress, run.TakenKey);
@@ -425,6 +431,54 @@ public sealed class LedgerSession : IDisposable
             noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             Changed?.Invoke();
             sent?.Invoke();
+        });
+    }
+
+    /// <summary>
+    /// Tries again what failed: one step, or every one (null). In the run in hand, right there; for one that has ended, in a
+    /// new run of just those steps, made on the site and started.
+    /// </summary>
+    public void Retry(string? stepId)
+    {
+        if (engine.Active)
+        {
+            if (engine.Retry(stepId) is { } not) Notify($"Not tried again: {not}");
+            return;
+        }
+        if (Starting != null || Deleting != null || Remaking != null)
+        {
+            Notify("Another run is being made, taken or deleted. Wait a moment.");
+            return;
+        }
+        if (engine.File is not { } from || engine.RetryRun(stepId) is not { } again)
+        {
+            Notify("There are no failed steps to retry.");
+            return;
+        }
+        if (engine.CanStart(again) is { } why)
+        {
+            Notify($"Not tried again: {why}");
+            return;
+        }
+        Remaking = from.Guid;
+        notice = $"Making a new run of what failed in \"{from.Name}\"…";
+        NoticeIsProblem = false;
+        Changed?.Invoke();
+        sync.SendAgain(from.Guid, again, r =>
+        {
+            Remaking = null;
+            if (!r.Ok)
+            {
+                Notify($"What failed couldn't be tried again: {r.Why ?? "the site didn't answer."}");
+                return;
+            }
+            // (Another run started meanwhile, or combat, say: it waits in Home like any other.)
+            if (Starting != null || engine.CanStart(again) is not null)
+            {
+                Notify($"\"{again.Name}\" is in Home: start it there.");
+                return;
+            }
+            Claim(again, again.Name);
         });
     }
 

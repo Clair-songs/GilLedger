@@ -727,6 +727,9 @@ public sealed class SiteSync : IDisposable
         });
     }
 
+    /// <summary>The answer when there's no site to ask, or null when it's linked.</summary>
+    private RpcResult? NotLinked => site.Linked && Link is LinkState.Linked ? null : new RpcResult(false, null, "the plugin isn't linked to the site (Settings).");
+
     /// <summary>
     /// Run again: asks the site for the file of a run that ended (<paramref name="from"/>), has
     /// <paramref name="remake"/> make the new run from it (on the framework thread: it reads your bags), and
@@ -735,9 +738,9 @@ public sealed class SiteSync : IDisposable
     /// </summary>
     public void RunAgain(Guid from, Func<RunFile, RunFile> remake, Action<RpcResult, RunFile?> then)
     {
-        if (!site.Linked || Link is not LinkState.Linked)
+        if (NotLinked is { } no)
         {
-            then(new RpcResult(false, null, "the plugin isn't linked to the site (Settings)."), null);
+            then(no, null);
             return;
         }
         Once("ml_plugin_run_file", new JsonObject { ["p_run"] = from.ToString() }, r =>
@@ -764,11 +767,22 @@ public sealed class SiteSync : IDisposable
                 then(new RpcResult(false, null, "the plugin couldn't count it from your bags (see /xllog)."), null);
                 return;
             }
-            Once("ml_plugin_run_again", new JsonObject { ["p_from"] = from.ToString(), ["p_run"] = again.ToJson() }, s =>
-            {
-                if (s.Ok) inbox.Changed();
-                then(s, s.Ok ? again : null);
-            });
+            SendAgain(from, again, s => then(s, s.Ok ? again : null));
+        });
+    }
+
+    /// <summary>A new run made here from one that ended, sent to the site: it's in the inbox from then on.</summary>
+    public void SendAgain(Guid from, RunFile again, Action<RpcResult> then)
+    {
+        if (NotLinked is { } no)
+        {
+            then(no);
+            return;
+        }
+        Once("ml_plugin_run_again", new JsonObject { ["p_from"] = from.ToString(), ["p_run"] = again.ToJson() }, s =>
+        {
+            if (s.Ok) inbox.Changed();
+            then(s);
         });
     }
 

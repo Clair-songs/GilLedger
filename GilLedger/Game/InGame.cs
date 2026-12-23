@@ -12,6 +12,7 @@ using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using GilLedger.Automation;
+using GilLedger.Core;
 using Lumina.Excel.Sheets;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
@@ -121,6 +122,53 @@ public static unsafe class InGame
         return list;
     }
 
+    /// <summary>A recipe's level, and whether it can be quick-synthesized.</summary>
+    public static (int Level, bool CanQuick) RecipeInfo(uint recipeId) =>
+        Services.Data.GetExcelSheet<Recipe>().TryGetRow(recipeId, out var r) ? (r.RecipeLevelTable.ValueNullable?.ClassJobLevel ?? 0, r.CanQuickSynth) : (0, false);
+
+    /// <summary>The market board sells it.</summary>
+    public static bool OnBoard(uint itemId) =>
+        Services.Data.GetExcelSheet<Item>().TryGetRow(itemId, out var i) && i.ItemSearchCategory.RowId != 0;
+
+    /// <summary>How many of a consumable your bags hold in the quality Artisan uses (it counts high and normal quality apart).</summary>
+    public static int Held(Consumable c)
+    {
+        var mgr = InventoryManager.Instance();
+        return mgr == null ? 0 : mgr->GetInventoryItemCount(c.Item, c.Hq, false, false, 0);
+    }
+
+    /// <summary>Well Fed, Medicated, an engineering manual's effect, and the squadron manuals'.</summary>
+    private const uint WellFed = 48, Medicated = 49, ManualEffect = 45;
+
+    private static readonly uint[] SquadronEffects = { 1082, 1083, 1084, 1085 };
+
+    /// <summary>How many seconds are left of a consumable's effect, 0 when it isn't up (another food's doesn't count; high quality does for normal), as Artisan judges it.</summary>
+    public static double SecondsLeft(Consumable c)
+    {
+        if (Services.Objects.LocalPlayer is not { } me) return 0;
+        double left = 0;
+        foreach (var s in me.StatusList)
+        {
+            var it = c.Kind switch
+            {
+                ConsumableKind.Manual => s.StatusId == ManualEffect,
+                ConsumableKind.SquadronManual => SquadronEffects.Contains(s.StatusId),
+                _ => s.StatusId == (c.Kind == ConsumableKind.Food ? WellFed : Medicated) && Services.Data.GetExcelSheet<Item>().TryGetRow(c.Item, out var item)
+                    && item.ItemAction.ValueNullable is { } a && (s.Param == a.DataHQ[1] + 10000 || (!c.Hq && s.Param == a.Data[1])),
+            };
+            if (it) left = Math.Max(left, Math.Abs(s.RemainingTime));
+        }
+        return left;
+    }
+
+    /// <summary>How many seconds one lasts: a food's or medicine's own (half an hour when not known), three hours for a manual.</summary>
+    public static double SecondsOf(Consumable c)
+    {
+        if (c.Kind is ConsumableKind.Manual or ConsumableKind.SquadronManual) return 3 * 3600;
+        var seconds = Services.Data.GetExcelSheet<Item>().TryGetRow(c.Item, out var item) && item.ItemAction.ValueNullable is { } a ? (c.Hq ? a.DataHQ[2] : a.Data[2]) : 0;
+        return seconds > 0 ? seconds : 1800;
+    }
+
     private static readonly Dictionary<uint, string> Names = new();
 
     /// <summary>An item's name in your client's language (any item, not only furnishings).</summary>
@@ -183,6 +231,12 @@ public static unsafe class InGame
 
     /// <summary>At a gathering node (its window open, or a gathering action under way): no gear change or craft then.</summary>
     public static bool Gathering => Services.Condition[ConditionFlag.Gathering] || Services.Condition[ConditionFlag.ExecutingGatheringAction];
+
+    /// <summary>At the crafting log after a craft ("preparing to craft"): no teleport or gear change until it's closed.</summary>
+    public static bool PreparingToCraft => Services.Condition[ConditionFlag.PreparingToCraft];
+
+    /// <summary>A craft is under way, or the crafting log still open after one.</summary>
+    public static bool Crafting => PreparingToCraft || Services.Condition[ConditionFlag.Crafting] || Services.Condition[ConditionFlag.ExecutingCraftingAction];
 
     /// <summary>Between zones, teleporting, or casting (a teleport's cast).</summary>
     public static bool Moving => Services.Condition[ConditionFlag.BetweenAreas] || Services.Condition[ConditionFlag.BetweenAreas51]
@@ -550,9 +604,9 @@ public static unsafe class InGame
     /// The saved gear sets for a job (its ClassJob row), with their item level as saved; a set missing its
     /// main hand (the tool) is left out, as the game won't wear it.
     /// </summary>
-    public static List<GilLedger.Core.GearSet> GearSets(uint classJob)
+    public static List<GearSet> GearSets(uint classJob)
     {
-        var list = new List<GilLedger.Core.GearSet>();
+        var list = new List<GearSet>();
         var m = RaptureGearsetModule.Instance();
         if (m == null || classJob == 0) return list;
         for (var i = 0; i < 100; i++)
@@ -560,7 +614,7 @@ public static unsafe class InGame
             if (!m->IsValidGearset(i)) continue;
             var g = m->GetGearset(i);
             if (g == null || g->ClassJob != classJob || g->Flags.HasFlag(RaptureGearsetModule.GearsetFlag.MainHandMissing)) continue;
-            list.Add(new GilLedger.Core.GearSet(i, g->NameString, g->ItemLevel));
+            list.Add(new GearSet(i, g->NameString, g->ItemLevel));
         }
         return list;
     }

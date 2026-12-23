@@ -37,6 +37,7 @@ public sealed partial class RunEngine
             return;
         }
         MarketSpent += gil;
+        if (line.Consumable) kept.ConsumablesSpent = ConsumablesSpent += gil;
         lineSpent[line] = lineSpent.GetValueOrDefault(line) + gil;
         Keep();
     }
@@ -272,7 +273,7 @@ public sealed partial class RunEngine
                     if (!GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
                     if (!AnyPrice && v.Price > price) return StepOutcome.Halt($"{v.NpcName} sells {name} for {v.Price:N0} gil, more than the run's {price:N0}.");
                     n = Math.Min(missing, Math.Min(MaxPerPurchase, stack));
-                    if (MarketRule.VendorWhyNot(v.Price, n, GilCap, Spent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
+                    if (MarketRule.VendorWhyNot(v.Price, n, GilCap, RunSpent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"{BagsNearlyFull()}.");
                     var row = InGame.ShopRow(v.ShopId, line.Item);
@@ -409,8 +410,12 @@ public sealed partial class RunEngine
     {
         var name = InGame.ItemName(line.Item);
         // Read as each listing is chosen: the Any price button can change them while the step runs.
-        long MaxPrice() => AnyPrice ? MarketRule.NoLimit : line.MaxPrice;
-        long Budget() => AnyPrice ? MarketRule.NoLimit : MarketRule.LineBudget(line.Amount, line.MaxPrice);
+        // Consumables have gil of their own, any price or not.
+        var eat = line.Consumable;
+        long MaxPrice() => AnyPrice || eat ? MarketRule.NoLimit : line.MaxPrice;
+        long Budget() => AnyPrice || eat ? MarketRule.NoLimit : MarketRule.LineBudget(line.Amount, line.MaxPrice);
+        long Cap() => eat ? File?.ConsumablesGil ?? 0 : GilCap;
+        long SpentOfIt() => eat ? ConsumablesSpent : RunSpent;
         var before = 0;
         long gilBefore = 0;
         long cost = 0;
@@ -465,8 +470,8 @@ public sealed partial class RunEngine
                         return GameUi.IsOpen(ErrandTable.ItemSearchResult) ? StepOutcome.Waiting : StepOutcome.Halt($"{name}'s listings closed.");
                     gone = false;
                     var gil = InGame.Gil();
-                    var runLeft = MarketRule.MarketLeft(GilCap, Spent, config.MarketCeiling, MarketSpent);
-                    var byCeiling = MarketRule.ByCeiling(GilCap, Spent, config.MarketCeiling, MarketSpent);
+                    var runLeft = MarketRule.MarketLeft(Cap(), SpentOfIt(), config.MarketCeiling, MarketSpent);
+                    var byCeiling = MarketRule.ByCeiling(Cap(), SpentOfIt(), config.MarketCeiling, MarketSpent);
                     string? firstWhy = null;
                     var roomShort = false;
                     var maxPrice = MaxPrice();
@@ -474,7 +479,8 @@ public sealed partial class RunEngine
                     // Cheapest for what's still wanted first (a listing is bought whole), then by its price each.
                     foreach (var l in listings.OrderBy(l => MarketRule.CostPerWanted(l.UnitPrice, l.Quantity, l.TotalTax, missing)).ThenBy(l => l.UnitPrice))
                     {
-                        if (tried.Contains(l.ListingId)) continue;
+                        // (Artisan set to a food's normal quality doesn't use its high quality.)
+                        if (tried.Contains(l.ListingId) || (eat && l.Hq != line.Hq)) continue;
                         var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, budget - lineSpent.GetValueOrDefault(line), runLeft, gil, line.Hq, l.Hq, byCeiling);
                         if (why != null)
                         {
@@ -503,11 +509,13 @@ public sealed partial class RunEngine
                     // A listing it would have bought but for your bags: no other board helps, so the run waits for room.
                     if (roomShort)
                         return StepOutcome.Halt($"{BagsNearlyFull()}: {missing} × {name} still to buy. Make room and Resume.");
+                    if (eat && listings.Where(l => l.Hq == line.Hq && !tried.Contains(l.ListingId)).Select(l => MarketRule.Cost(l.UnitPrice, l.Quantity, l.TotalTax)).DefaultIfEmpty(0).Min() is > 0 and var least)
+                        return StepOutcome.Halt($"{(line.Hq ? "HQ " : string.Empty)}{name} wasn't bought: the cheapest listing costs {least:N0} gil, and only {Math.Min(runLeft, gil):N0} gil is left for consumables{(byCeiling ? " (your market ceiling in Settings)" : string.Empty)}. Buy {missing} yourself and Resume, or Skip.");
                     // Listings it would buy at any price, but not within the run's prices and the gil agreed: you choose.
-                    if (!AnyPrice)
+                    if (!AnyPrice && !eat)
                     {
-                        var anyLeft = MarketRule.MarketLeft(MarketRule.NoLimit, Spent, config.MarketCeiling, MarketSpent);
-                        var anyByCeiling = MarketRule.ByCeiling(MarketRule.NoLimit, Spent, config.MarketCeiling, MarketSpent);
+                        var anyLeft = MarketRule.MarketLeft(MarketRule.NoLimit, RunSpent, config.MarketCeiling, MarketSpent);
+                        var anyByCeiling = MarketRule.ByCeiling(MarketRule.NoLimit, RunSpent, config.MarketCeiling, MarketSpent);
                         var fits = listings.Where(l => !tried.Contains(l.ListingId)
                             && MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, MarketRule.NoLimit, missing, MarketRule.NoLimit, anyLeft, gil, line.Hq, l.Hq, anyByCeiling) == null).ToList();
                         if (fits.Count > 0) return AskOverLimit(step, line, fits);
@@ -584,7 +592,7 @@ public sealed partial class RunEngine
                     Say(HelperNames.Ledger, $"Bought {now - before} × {name} for {spent:N0} gil.");
                     Touch(true);
                     if (spent > cost + 1) return StepOutcome.Halt($"That listing cost {spent:N0} gil, more than the {cost:N0} it showed.");
-                    if (!AnyPrice && Spent > MaxGil) return StepOutcome.Halt($"The run has spent {Spent:N0} gil, past the {MaxGil:N0} agreed.");
+                    if (!AnyPrice && !eat && RunSpent > MaxGil) return StepOutcome.Halt($"The run has spent {RunSpent:N0} gil, past the {MaxGil:N0} agreed.");
                     if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
                     return StepOutcome.Done;
                 },
@@ -615,7 +623,7 @@ public sealed partial class RunEngine
             }
             return got >= count ? cost : cost + MarketRule.LineBudget(count - got, line.MaxPrice);
         }
-        var over = GatherInstead.Build(++overLimits, step, l => Have(l), line.Item, Live, MaxGil, Spent, PlayerReader.JobLevels(), GatherBuddy.Installed, DateTime.UtcNow);
+        var over = GatherInstead.Build(++overLimits, step, l => Have(l), line.Item, Live, MaxGil, RunSpent, PlayerReader.JobLevels(), GatherBuddy.Installed, DateTime.UtcNow);
         OverLimit = over;
         var name = InGame.ItemName(line.Item);
         var past = over.Cost > over.Left ? $"the {MaxGil:N0} gil agreed" : "the run's price for it";

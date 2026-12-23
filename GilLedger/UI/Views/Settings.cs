@@ -67,7 +67,7 @@ public sealed partial class MainWindow
         var ceiling = ceilingValue.Get(config.MarketCeiling, static g => g <= 0 ? "Off" : Ui.Gil(g));
         var cd = StepperRow(i++, "##set-ceiling", "Market ceiling", "The most the market may spend in one run, whatever was agreed", ceiling,
             step > 0, step < Ceilings.Length - 1,
-            "Each line of a run has its own top price for one (the site's price plus a little), and a run never spends past the gil you agreed to when you sent it, unless you sent it to buy at any price. This is a ceiling of your own on top: no run spends more than this on the market board, all together, at any price too. Off leaves it to the run.");
+            "Each line of a run has its own top price for one (the site's price plus a little), and a run never spends past the gil you agreed to when you sent it, unless you sent it to buy at any price. This is a ceiling of your own on top: no run spends more than this in total on the market board, even when buying at any price. Off leaves it to the run.");
         if (cd != 0)
         {
             config.MarketCeiling = Ceilings[Math.Clamp(step + cd, 0, Ceilings.Length - 1)];
@@ -200,7 +200,7 @@ public sealed partial class MainWindow
         var token = SiteLink.Clean(string.Concat(tokenDraft.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
         if (!SiteLink.LooksRight(token))
         {
-            tokenProblem = "That isn't a Gil Ledger token: it starts with mlp_ and is 47 characters long.";
+            tokenProblem = "That isn't a Gil Ledger token: a token starts with mlp_ and is 47 characters long.";
             return;
         }
         tokenDraft = string.Empty;

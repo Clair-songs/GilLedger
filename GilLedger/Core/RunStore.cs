@@ -19,6 +19,21 @@ public sealed class RunRecord
     /// <summary>What you chose to gather in place of buying past the gil agreed (<see cref="Core.GatherInstead.Save"/>), or empty.</summary>
     public string GatherInstead { get; set; } = string.Empty;
 
+    /// <summary>The steps added to it to buy consumables, oldest first.</summary>
+    public List<ConsumableBuy> Consumables { get; set; } = new();
+
+    /// <summary>What those have spent, against their own gil.</summary>
+    public long ConsumablesSpent { get; set; }
+
+    /// <summary>You skipped one of those: no more are bought this run.</summary>
+    public bool NoConsumables { get; set; }
+
+    /// <summary>How many each failed craft step was short of when it failed, by step id: what a retry of it makes (<see cref="RunRetry.Left"/>).</summary>
+    public Dictionary<string, int> ShortBy { get; set; } = new();
+
+    /// <summary>What your bags are to hold after each step tried again for less than planned, by step id.</summary>
+    public Dictionary<string, int> Needs { get; set; } = new();
+
     /// <summary>The list made for it in GatherBuddy Reborn, or empty.</summary>
     public string GatherList { get; set; } = string.Empty;
 

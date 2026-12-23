@@ -224,6 +224,7 @@ public sealed partial class RunEngine : IDisposable
         {
             Doing = Doing,
             HeldForYou = HeldForYou,
+            ConsumablesSpent = ConsumablesSpent,
         };
     }
 
@@ -241,7 +242,8 @@ public sealed partial class RunEngine : IDisposable
         var kinds = file.Steps.Select(s => s.Kind).ToHashSet();
         if (kinds.Contains(RunStepKind.Craft) && !Artisan.Installed) return $"The run crafts: {HelperCheck.Fix(HelperNames.Artisan, Artisan.State)} first.";
         if (kinds.Contains(RunStepKind.Gather) && !GatherBuddy.Installed) return $"The run gathers: {HelperCheck.Fix(HelperNames.GatherBuddy, GatherBuddy.State)} first.";
-        if (kinds.Overlaps(new[] { RunStepKind.Vendor, RunStepKind.Market, RunStepKind.Withdraw, RunStepKind.Entrust }))
+        if (kinds.Overlaps(new[] { RunStepKind.Vendor, RunStepKind.Market, RunStepKind.Withdraw, RunStepKind.Entrust })
+            || (file.ConsumablesGil > 0 && kinds.Contains(RunStepKind.Craft)))
         {
             if (!Nav.Installed) return $"The run walks to vendors, bells and boards: {HelperCheck.Fix(HelperNames.Vnavmesh, Nav.State)} first.";
             if (!Travel.Installed) return $"The run travels: {HelperCheck.Fix(HelperNames.Lifestream, Travel.State)} first.";
@@ -274,7 +276,7 @@ public sealed partial class RunEngine : IDisposable
         notes = new string?[File.Steps.Count];
         StepIndex = 0;
         StartedAt = DateTime.UtcNow;
-        Say(HelperNames.Ledger, $"Started \"{file.Name}\": {file.Steps.Count} step{(file.Steps.Count == 1 ? string.Empty : "s")}, {(file.AnyPrice ? "buying at any price" : file.MaxGil > 0 ? $"up to {file.MaxGil:N0} gil agreed" : "no gil agreed")}.");
+        Say(HelperNames.Ledger, $"Started \"{file.Name}\": {file.Steps.Count} step{(file.Steps.Count == 1 ? string.Empty : "s")}, {file.AgreedWords}.");
         if (pausedWhy != null)
         {
             Status = RunStatus.Paused;
@@ -307,6 +309,7 @@ public sealed partial class RunEngine : IDisposable
         StepIndex = step;
         // Spent before counts against the run's gil, and (to be safe) against your market ceiling too.
         MarketSpent = Math.Max(0, progress?.Spent ?? 0);
+        ConsumablesSpent = Math.Min(MarketSpent, Math.Max(kept.ConsumablesSpent, progress?.ConsumablesSpent ?? 0));
         foreach (var st in File!.Steps)
             for (var i = 0; i < st.Lines.Count; i++)
                 if (kept.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
@@ -331,13 +334,18 @@ public sealed partial class RunEngine : IDisposable
         // Items chosen to be gathered in place of bought (GatherInsteadOfBuying): still so after a reload.
         foreach (var (stepId, adds) in Core.GatherInstead.Load(record.GatherInstead))
             File = Core.GatherInstead.Apply(File, stepId, adds);
+        // Steps added to buy consumables: there again too.
+        foreach (var buy in record.Consumables) File = Consumables.Apply(File, buy);
+        // Failed steps tried again for less than they were planned for.
+        File = RunRetry.WithNeeds(File, record.Needs);
         OverLimit = null;
         taken.Add(file.Guid);
         lineSpent.Clear();
         purchase = null;
         visited = false;
         EndedAt = null;
-        VendorSpent = MarketSpent = 0;
+        VendorSpent = MarketSpent = ConsumablesSpent = 0;
+        unreadSaid = false;
         Message = null;
         Doing = null;
         HeldForYou = false;
@@ -431,12 +439,7 @@ public sealed partial class RunEngine : IDisposable
         if (WhyNotOn() is { } blocked) return blocked;
         var batches = Core.GatherInstead.Load(kept.GatherInstead);
         batches.Add((step.Id, adds));
-        var changed = Core.GatherInstead.Apply(file, step.Id, adds);
-        // The steps' states and notes, the added steps' among them (waiting).
-        var byId = file.Steps.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
-        states = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? states[i] : StepState.Waiting).ToArray();
-        notes = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? notes[i] : null).ToArray();
-        File = changed;
+        StepsAdded(Core.GatherInstead.Apply(file, step.Id, adds));
         kept.GatherInstead = Core.GatherInstead.Save(batches);
         Keep();
         OverLimit = null;
@@ -448,6 +451,56 @@ public sealed partial class RunEngine : IDisposable
         }
         Touch(true);
         return null;
+    }
+
+    /// <summary>The run with steps added: each step keeps its state and note, and the added ones wait.</summary>
+    private void StepsAdded(RunFile changed)
+    {
+        var byId = File!.Steps.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        states = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? states[i] : StepState.Waiting).ToArray();
+        notes = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? notes[i] : null).ToArray();
+        File = changed;
+    }
+
+    /// <summary>
+    /// Tries again what failed: that step (null: every one), after any that failed to get what it's made of. Under way,
+    /// they come right after the step in hand; a paused run carries on with them. Returns why not, or null.
+    /// </summary>
+    public string? Retry(string? stepId)
+    {
+        if (!Active || File is not { } file) return "that run has ended.";
+        var again = RunRetry.Steps(file.Steps, states, stepId, InGame.RecipeIngredients);
+        if (again.Count == 0) return "that step is no longer marked as failed.";
+        foreach (var i in again)
+        {
+            states[i] = StepState.Waiting;
+            notes[i] = null;
+        }
+        Say(HelperNames.Ledger, $"Retrying, as you asked: {string.Join(", ", again.Select(i => StepMath.Label(file.Steps[i], InGame.ItemName)))}.");
+        if (Status == RunStatus.Paused)
+        {
+            if (WhyNotOn() is { } blocked) Message = $"Can't retry yet: {blocked} Resume when you can.";
+            else
+            {
+                if (states[StepIndex] == StepState.Running) states[StepIndex] = StepState.Waiting;
+                CarryOn();
+                BeginStep(NextFrom(0));
+            }
+        }
+        Touch(true);
+        return null;
+    }
+
+    /// <summary>A new run of what failed in the one that ended here (that step; null: every one), or null when nothing did.</summary>
+    public RunFile? RetryRun(string? stepId)
+    {
+        if (Active || File is not { } file) return null;
+        var again = RunRetry.Steps(file.Steps, states, stepId, InGame.RecipeIngredients, ended: true);
+        // (Each for what it was short of, as BeginStep has it for a run still in hand.)
+        var needs = again.Select(i => file.Steps[i]).Where(s => kept.ShortBy.ContainsKey(s.Id))
+            .ToDictionary(s => s.Id, s => RunRetry.Left(s, Have(s.Line), kept.ShortBy[s.Id]).Line.Need);
+        var run = RunRetry.Make(RunRetry.WithNeeds(file, needs), states, again, RunSpent, ConsumablesSpent, Guid.NewGuid(), DateTime.UtcNow);
+        return run.Steps.Count > 0 ? run : null;
     }
 
     /// <summary>
@@ -524,6 +577,12 @@ public sealed partial class RunEngine : IDisposable
         }
         HaltStep();
         states[StepIndex] = StepState.Skipped;
+        // Skipping what buys consumables means doing without: no other is added.
+        if (Consumables.Adds(step))
+        {
+            kept.NoConsumables = true;
+            Keep();
+        }
         Say(HelperNames.Ledger, $"Skipped: {StepMath.Label(step, InGame.ItemName)}.");
         Status = RunStatus.Running;
         Message = null;
@@ -614,15 +673,17 @@ public sealed partial class RunEngine : IDisposable
         segments.Clear();
         segment = -1;
         gatherHeld = false;
+        workWaits = false;
     }
 
     // ---------------------------------------------------------------------------------------------
     // Steps.
 
-    private int NextFrom(int from) => StepMath.NextStep(states, from);
+    /// <summary>The next step still to do from there, else one before it.</summary>
+    private int NextFrom(int from) => StepMath.NextStep(states, from) is >= 0 and var next ? next : StepMath.NextStep(states);
 
-    /// <summary>The step after the one in hand: a gather step passed over for one that opened sooner comes first.</summary>
-    private int NextAfter() => File == null ? -1 : GatherOrder.After(File.Steps, states, StepIndex);
+    /// <summary>The step after the one in hand: one before it that still waits (passed over, or to be tried again) comes first.</summary>
+    private int NextAfter() => GatherOrder.After(states, StepIndex);
 
     private void BeginStep(int index)
     {
@@ -648,6 +709,20 @@ public sealed partial class RunEngine : IDisposable
         CopyText = null;
         HeldForYou = false;
         slotsAtStepStart = InGame.FreeSlots();
+        leavingLogSince = null;
+        workWaits = false;
+        // It fell short before: only what it was short of then is made, not what was made and used since as well.
+        if (kept.ShortBy.Remove(step.Id, out var shortBy))
+        {
+            var rest = RunRetry.Left(step, Have(step.Line), shortBy);
+            if (!ReferenceEquals(rest, step))
+            {
+                kept.Needs[step.Id] = rest.Line.Need;
+                File = RunRetry.WithNeeds(File, kept.Needs);
+                step = rest;
+            }
+            Keep();
+        }
         Touch(true);
         // (A market step left on another world still has its way home to go.)
         var away = step.Kind == RunStepKind.Market && visited && InGame.CurrentWorld() != InGame.HomeWorld();
@@ -659,19 +734,45 @@ public sealed partial class RunEngine : IDisposable
             EndStep();
             return;
         }
+        // Consumables the crafts will be short of: bought on the same trip to the market.
+        if (step.Kind == RunStepKind.Market && !Consumables.Adds(step) && BuyConsumablesBefore(index)) return;
         Say(HelperNames.Ledger, $"Step {index + 1}: {StepMath.Label(step, InGame.ItemName)}.");
-        switch (step.Kind)
+        if (step.Kind == RunStepKind.Craft)
         {
-            case RunStepKind.Gather:
-                BeginGather(step);
-                break;
-            case RunStepKind.Craft:
-                BeginCraft();
-                break;
-            default:
-                BeginClicks(step);
-                break;
+            if (ConsumablesReady(step)) BeginCraft();
         }
+        // Gathering, shopping and retainers take travel, which the game refuses until you're out of crafting.
+        else if (OutOfCrafting(DateTime.UtcNow)) BeginWork(step);
+        else workWaits = true;
+    }
+
+    /// <summary>The step in hand isn't begun yet: it waits for you to be out of crafting (<see cref="OutOfCrafting"/>).</summary>
+    private bool workWaits;
+
+    private void BeginWork(RunStep step)
+    {
+        if (step.Kind == RunStepKind.Gather) BeginGather(step);
+        else BeginClicks(step);
+    }
+
+    private void TickWaits(RunStep step)
+    {
+        var now = DateTime.UtcNow;
+        if (OutOfCrafting(now))
+        {
+            workWaits = false;
+            BeginWork(step);
+            return;
+        }
+        if (now - leavingLogSince > LeaveCraftWait)
+        {
+            StepProblem("You're still crafting (or the crafting log is open?): finish and close it, then Resume.");
+            return;
+        }
+        var waiting = $"Waiting for crafting to end · {HelperNames.Ledger}";
+        if (Doing == waiting) return;
+        Doing = waiting;
+        Touch();
     }
 
     /// <summary>The step is through: on to the next (or the end).</summary>
@@ -693,6 +794,9 @@ public sealed partial class RunEngine : IDisposable
     {
         if (Current is not { } step) return;
         HaltStep();
+        // How many it's short of now, for a retry: what it did make may be used by then.
+        kept.ShortBy[step.Id] = StepMath.Missing(step.Kind, step.Line, Have(step.Line));
+        Keep();
         states[StepIndex] = StepState.Failed;
         notes[StepIndex] = why;
         Doing = null;
@@ -792,6 +896,11 @@ public sealed partial class RunEngine : IDisposable
         if (step == null)
         {
             Finish();
+            return;
+        }
+        if (workWaits)
+        {
+            TickWaits(step);
             return;
         }
         switch (step.Kind)

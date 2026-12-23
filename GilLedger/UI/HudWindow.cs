@@ -410,7 +410,7 @@ public sealed class HudWindow : Window, IDisposable
         Kit.Gap(10);
         var dl = Kit.Dl;
         var w = Kit.Width;
-        var max = run.File.AnyPrice ? 0 : (long)run.File.MaxGil;
+        var max = run.File.AnyPrice ? 0 : (long)run.File.Agreed;
         var at = Kit.At;
         Kit.Label(new Vector2(at.X, at.Y + S(2)), run.File.AnyPrice ? "BUYING · ANY PRICE · SPENT" : "BUYING · SPENT OF AGREED", Palette.Muted);
         var spent = spentText.Get((run.Spent, max), static k => k.Max > 0 ? $"{Ui.Gil(k.Spent)} / {Ui.Gil(k.Max)}" : Ui.Gil(k.Spent));
@@ -520,7 +520,7 @@ public sealed class HudWindow : Window, IDisposable
         }
         if (promptLines.TryGetValue(run.Id, out var line)) return line;
         if (promptLines.Count > 32) promptLines.Clear();
-        var max = (long)run.File.MaxGil;
+        var max = (long)run.File.Agreed;
         var minutes = (double)run.File.Estimate.Minutes;
         line = run.Name
                + (minutes > 0 ? $" · {Ui.About(minutes)}" : string.Empty)

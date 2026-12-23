@@ -18,6 +18,9 @@ public static class UiTable
     /// <summary>A gathering node's windows (normal, and collectables): while one is open you're "gathering", and the game takes no gear change or craft.</summary>
     public static readonly string[] GatheringWindows = { "Gathering", "GatheringMasterpiece" };
 
+    /// <summary>The crafting log (and Cosmic Exploration's): while one is open after a craft you're "preparing to craft", and the game takes no teleport or gear change. [Artisan: PreCrafting.TaskExitCraft]</summary>
+    public static readonly string[] CraftingLogs = { "RecipeNote", "WKSRecipeNotebook" };
+
     /// <summary>The bag windows, whichever layout you use; an item menu is opened "from" the open one.</summary>
     public static readonly string[] BagWindows = { "Inventory", "InventoryLarge", "InventoryExpansion" };
 

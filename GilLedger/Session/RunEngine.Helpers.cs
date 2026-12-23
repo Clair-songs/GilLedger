@@ -225,7 +225,7 @@ public sealed partial class RunEngine
             {
                 StepProblem($"GatherBuddy Reborn has nothing it can gather{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
                             + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come to your bags. "
-                            + "The node may be used up until it opens again, or it may count what your retainers hold (its \"Check Retainer Inventories\" setting: the run counts your bags only), or not gather them at your level. Gather them yourself and Resume, or Skip.");
+                            + "The node may be used up until it opens again, or GatherBuddy Reborn may count what your retainers hold (its \"Check Retainer Inventories\" setting: the run counts your bags only), or may not gather them at your level. Gather them yourself and Resume, or Skip.");
                 return;
             }
             var words = TimedWords(missing) ?? $"GatherBuddy Reborn is waiting{(string.IsNullOrEmpty(status) ? "." : $": {status}")}";
@@ -356,6 +356,33 @@ public sealed partial class RunEngine
         if (!Artisan.Installed) StepProblem(HelperCheck.StepProblem(HelperNames.Artisan, Artisan.State));
     }
 
+    /// <summary>Since when the crafting log has been waited for to close, and when it was last closed.</summary>
+    private DateTime? leavingLogSince;
+    private DateTime logClosedAt;
+
+    /// <summary>How long a craft under way may take to end before a step that isn't a craft.</summary>
+    private static readonly TimeSpan LeaveCraftWait = TimeSpan.FromMinutes(3);
+
+    /// <summary>
+    /// True once you're not crafting. Artisan leaves its log open when it stops itself (its food ran out) or is asked to
+    /// stop, and the game takes no teleport or gear change then: the craft under way is waited for, then the log closed.
+    /// </summary>
+    private bool OutOfCrafting(DateTime now)
+    {
+        if (!InGame.Crafting)
+        {
+            leavingLogSince = null;
+            return true;
+        }
+        leavingLogSince ??= now;
+        if (InGame.PreparingToCraft && now - logClosedAt > TimeSpan.FromSeconds(2))
+        {
+            logClosedAt = now;
+            foreach (var log in UiTable.CraftingLogs) GameUi.FireValues(log, true, -1);
+        }
+        return false;
+    }
+
     /// <summary>
     /// Puts on the craft job's gear set with the highest item level, and waits for the game to (true once
     /// settled). A job with no set, or a set the game didn't put on, is left to Artisan, and the log says so.
@@ -385,6 +412,11 @@ public sealed partial class RunEngine
             return true;
         }
         if (InGame.CurrentGearSet() == best.Id && InGame.CurrentJob() == job) return true;
+        if (!OutOfCrafting(now) && now - leavingLogSince < GearWait)
+        {
+            gearDone = false;
+            return false;
+        }
         InGame.EquipGearSet(best.Id);
         Say(HelperNames.Ledger, $"Putting on gear set {best.Id + 1} \"{best.Name}\" (item level {best.ItemLevel}) for {step.Job}"
             + (sets.Count > 1 ? $": the highest of your {sets.Count} {step.Job} sets." : "."));
@@ -517,11 +549,12 @@ public sealed partial class RunEngine
         craftIdleSince ??= now;
         if (!craftSeenBusy && now - craftAskedAt > TimeSpan.FromSeconds(20))
         {
+            if (ConsumablesRanOut(step)) return;
             // Nothing made at all: most likely the materials aren't there (the site leaves out what nobody can get).
             FailStep($"Artisan didn't start crafting {name} (no materials for it in your bags, or the job's gear set missing?).");
             return;
         }
-        if (craftSeenBusy && now - craftIdleSince.Value > TimeSpan.FromSeconds(4))
+        if (craftSeenBusy && now - craftIdleSince.Value > TimeSpan.FromSeconds(4) && !ConsumablesRanOut(step))
             FailStep($"Artisan stopped with {done} of {of} × {name} made (out of materials, a craft failed, or Artisan turned itself off after the game refused it: see the chat).");
     }
 }

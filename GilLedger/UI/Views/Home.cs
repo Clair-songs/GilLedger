@@ -254,7 +254,7 @@ public sealed partial class MainWindow
         runFacts.Add(new Kit.Fact("Steps", stepsText.Get(((long)done << 20) | (long)of, static k => $"{k >> 20} / {k & 0xFFFFF}")));
         runFacts.Add(new Kit.Fact("Elapsed", ElapsedText(run)));
         runFacts.Add(new Kit.Fact("Left, about", LeftText(run)));
-        var max = run.File.AnyPrice ? -1 : (long)run.File.MaxGil;
+        var max = run.File.AnyPrice ? -1 : (long)run.File.Agreed;
         runFacts.Add(new Kit.Fact("Spent", spentText.Get(run.Spent, static v => Ui.Gil(v)), MaxGilNote(max),
             max > 0 && run.Spent > max ? Palette.Loss : null));
         return runFacts;
@@ -269,6 +269,12 @@ public sealed partial class MainWindow
 
     private string LeftText(RunState run) =>
         run.Left is { } left ? leftText.Get((long)left.TotalMinutes, static m => Ui.Minutes(m)) : "—";
+
+    private readonly Memo<int> retryWords = new();
+
+    /// <summary>What Retry does with this run now.</summary>
+    private static string RetryTip(RunState run) => !Ui.Going(run.Status) ? "Starts a new run of just what failed, and any steps it depends on that aren't done"
+        : run.Status == RunStatus.Paused ? "Tries it again now, after any failed steps it depends on" : "Tries it again after the step in hand, and after any failed steps it depends on";
 
     /// <summary>
     /// The run's buttons, wrapping when narrow: Continue (when a click is held for you), Pause or
@@ -344,7 +350,17 @@ public sealed partial class MainWindow
                     }, danger: true);
             }
         }
-        else
+        var failed = 0;
+        foreach (var s in run.Steps)
+            if (s.State == StepState.Failed) failed++;
+        if (failed > 0)
+        {
+            var again = retryWords.Get(failed, static n => n == 1 ? "Retry failed step" : $"Retry {n} failed steps");
+            if (Kit.Button(Ids.Of("##run-retry-all", where), row.Next(Kit.ButtonWidth(again, BtnSize.Tiny, Icon.Refresh), h), again, Btn.Glass, BtnSize.Tiny, Icon.Refresh,
+                    0, session.Remaking != null || session.Starting != null, RetryTip(run)))
+                Later(() => session.Retry(null));
+        }
+        if (!Ui.Going(run.Status))
         {
             const string delete = "Delete";
             if (Kit.Button(Ids.Of("##run-delete", where), row.Next(Kit.ButtonWidth(delete, BtnSize.Tiny, Icon.Trash), h), delete, Btn.Glass, BtnSize.Tiny, Icon.Trash,
@@ -467,7 +483,7 @@ public sealed partial class MainWindow
     private string InboxLine(WaitingRun run)
     {
         if (inboxLines.TryGetValue(run.Id, out var line)) return line;
-        var max = (long)run.File.MaxGil;
+        var max = (long)run.File.Agreed;
         var minutes = (double)run.File.Estimate.Minutes;
         line = $"Sent {Ui.When(run.SentAt)} · {Ui.Plural(run.File.Steps.Count, "step", "steps")}"
                + (run.File.AnyPrice ? " · any price" : max > 0 ? $" · up to {Ui.Gil(max)} gil" : string.Empty)

@@ -132,6 +132,12 @@ public sealed record RunLine(uint Item, int Amount, int Need, bool Hq = false)
 
     /// <summary>Market: where the item can be gathered instead (null when it can't be, or the site didn't say).</summary>
     public GatherNode? Gather { get; init; }
+
+    /// <summary>
+    /// Market: food, medicine or a manual for the crafts, added by the plugin (<see cref="Consumables"/>; never in a
+    /// run file): bought with the run's gil for consumables, and only in the quality Artisan uses.
+    /// </summary>
+    public bool Consumable { get; init; }
 }
 
 /// <summary>
@@ -173,6 +179,29 @@ public sealed record RunFile(
     /// your gil, and your market ceiling in Settings when set, still stop it. The cheapest listings are still bought first.
     /// </summary>
     public bool AnyPrice { get; init; }
+
+    /// <summary>
+    /// Buy consumables if needed (<c>consumablesGil</c>, ticked on the site): the most gil the food, medicine and
+    /// manuals Artisan uses for the run's crafts may cost, apart from <see cref="MaxGil"/> (0: not ticked).
+    /// </summary>
+    public long ConsumablesGil { get; init; }
+
+    /// <summary>The most the run may spend in all: its gil, and what it may spend on consumables.</summary>
+    public long Agreed => MaxGil + ConsumablesGil;
+
+    /// <summary>What it may spend, in words: "up to 120,000 gil agreed, and 10,000 for food and medicine".</summary>
+    public string AgreedWords
+    {
+        get
+        {
+            var own = AnyPrice ? "buying at any price" : MaxGil > 0 ? $"up to {MaxGil:N0} gil agreed" : null;
+            return ConsumablesGil <= 0 ? own ?? "no gil agreed"
+                : own == null ? $"up to {ConsumablesGil:N0} gil for food and medicine" : $"{own}, and up to {ConsumablesGil:N0} for food and medicine";
+        }
+    }
+
+    /// <summary>The run whose steps left this one carries on (<c>restOf</c>), or null.</summary>
+    public string? RestOf { get; init; }
 
     /// <summary>The run's id as a Guid (the site's uuid), or Guid.Empty when it isn't one.</summary>
     public Guid Guid => Guid.TryParse(Id, out var g) ? g : Guid.Empty;
@@ -228,7 +257,12 @@ public sealed record RunFile(
             estimate = new RunEstimate(JsonRead.Num(e, "sellFor") ?? 0, JsonRead.Num(e, "spend") ?? 0, JsonRead.Num(e, "tax") ?? 0,
                 JsonRead.Num(e, "gathered") ?? 0, JsonRead.Num(e, "profit") ?? 0, JsonRead.Num(e, "minutes") ?? 0);
 
-        return new RunFile(id.Trim(), name, createdAt, character, targets, maxGil, steps, estimate) { AnyPrice = JsonRead.Bool(o, "anyPrice") };
+        return new RunFile(id.Trim(), name, createdAt, character, targets, maxGil, steps, estimate)
+        {
+            AnyPrice = JsonRead.Bool(o, "anyPrice"),
+            ConsumablesGil = Math.Clamp(JsonRead.Long(o, "consumablesGil") ?? 0, 0, 999_999_999),
+            RestOf = JsonRead.Str(o, "restOf"),
+        };
     }
 
     private static RunStep Step(JsonNode? n, int index)
@@ -358,6 +392,8 @@ public sealed record RunFile(
             },
         };
         if (AnyPrice) file["anyPrice"] = true;
+        if (ConsumablesGil > 0) file["consumablesGil"] = ConsumablesGil;
+        if (RestOf != null) file["restOf"] = RestOf;
         return file;
     }
 
@@ -421,6 +457,9 @@ public sealed record RunProgress(
     /// <summary>It's holding for you in the game (a click not yet seen working, a list to import): <c>heldForYou</c>.</summary>
     public bool HeldForYou { get; init; }
 
+    /// <summary>What of <see cref="Spent"/> went on consumables: <c>consumablesSpent</c>.</summary>
+    public long ConsumablesSpent { get; init; }
+
     /// <summary>The most log lines sent (the newest, newest first).</summary>
     public const int LogLines = 40;
 
@@ -446,6 +485,7 @@ public sealed record RunProgress(
         if (Message != null) o["message"] = Message;
         if (Doing != null) o["doing"] = Doing;
         if (HeldForYou) o["heldForYou"] = true;
+        if (ConsumablesSpent > 0) o["consumablesSpent"] = ConsumablesSpent;
         return o;
     }
 
@@ -468,6 +508,7 @@ public sealed record RunProgress(
         {
             Doing = JsonRead.Str(o, "doing"),
             HeldForYou = JsonRead.Bool(o, "heldForYou"),
+            ConsumablesSpent = Math.Max(0, JsonRead.Long(o, "consumablesSpent") ?? 0),
         };
     }
 }

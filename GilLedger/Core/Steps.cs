@@ -79,11 +79,11 @@ public static class StepMath
         return Math.Clamp(left, 0, Math.Max(0, craft.Crafts));
     }
 
-    /// <summary>The first step from <paramref name="from"/> that isn't done or skipped, or -1 when none is left.</summary>
+    /// <summary>The first step from <paramref name="from"/> still to do (not done, skipped or failed), or -1 when none is left.</summary>
     public static int NextStep(IReadOnlyList<StepState> states, int from = 0)
     {
         for (var i = Math.Max(0, from); i < states.Count; i++)
-            if (states[i] is not (StepState.Done or StepState.Skipped)) return i;
+            if (states[i] is not (StepState.Done or StepState.Skipped or StepState.Failed)) return i;
         return -1;
     }
 
@@ -171,17 +171,13 @@ public static class GatherOrder
     }
 
     /// <summary>
-    /// The step after <paramref name="current"/> is through: a gather step passed over for one that opened
-    /// sooner comes first, before the run goes past their row; else the next not done or skipped.
+    /// The step after <paramref name="current"/> is through: one before it still waiting comes first (a gather step
+    /// passed over for one that opened sooner, or a failed step you asked to retry); else the next still to do.
     /// </summary>
-    public static int After(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int current)
+    public static int After(IReadOnlyList<StepState> states, int current)
     {
-        if (current >= 0 && current < steps.Count && steps[current].Kind == RunStepKind.Gather)
-        {
-            var (start, _) = Block(steps, current);
-            for (var i = start; i < current; i++)
-                if (states[i] == StepState.Waiting) return i;
-        }
+        for (var i = 0; i < Math.Min(current, states.Count); i++)
+            if (states[i] == StepState.Waiting) return i;
         return StepMath.NextStep(states, current + 1);
     }
 
@@ -347,7 +343,10 @@ public static class RunPickup
             states[i] = p.State is StepState.Done or StepState.Skipped or StepState.Failed ? p.State : StepState.Waiting;
             notes[i] = p.Note;
         }
-        var step = Math.Clamp(progress?.Step ?? 0, 0, Math.Max(0, file.Steps.Count - 1));
+        // Its place by the step's id: the run then may have had steps added since that aren't known here anymore.
+        var step = progress?.Step ?? 0;
+        if (progress != null && step >= 0 && step < progress.Steps.Count && file.Steps.ToList().FindIndex(s => s.Id == progress.Steps[step].Id) is >= 0 and var at) step = at;
+        step = Math.Clamp(step, 0, Math.Max(0, file.Steps.Count - 1));
         return (states, notes, step);
     }
 

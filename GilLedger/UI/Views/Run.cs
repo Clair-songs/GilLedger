@@ -79,7 +79,7 @@ public sealed partial class MainWindow
         // Made again when the file changes (any price, gathering instead: the same run, another file).
         if (ReferenceEquals(runLineFor, run.File)) return runLine;
         runLineFor = run.File;
-        var max = (long)run.File.MaxGil;
+        var max = (long)run.File.Agreed;
         var minutes = (double)run.File.Estimate.Minutes;
         var profit = (long)run.File.Estimate.Profit;
         return runLine = Ui.Plural(run.Steps.Count, "step", "steps")
@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         var pad = S(12);
         var gap = S(10);
         var numW = S(22);
-        var stateW = S(64);
+        var stateW = S(66);
         var progW = MathF.Min(S(150), MathF.Max(S(90), w * 0.24f));
         var byW = w >= S(520) ? S(124) : 0;
         var stepW = w - pad * 2 - numW - stateW - progW - byW - gap * (byW > 0 ? 4 : 3);
@@ -153,8 +153,21 @@ public sealed partial class MainWindow
             StepBar(new Vector2(xProg, at.Y + (rowH - S(16)) / 2), progW, s, stepCounts[i]);
             Txt.Line(dl, new Vector2(xState, at.Y), Ui.StateWord(s.State), Face.Sans, 12, now ? Palette.BlueSoft : Ui.StateColor(s.State), 36);
 
+            // Failed: a way to try it again beside the word.
+            var onRetry = false;
+            if (s.State == StepState.Failed)
+            {
+                var size = S(22);
+                var rp = new Vector2(xState + stateW - size, at.Y + (rowH - size) / 2);
+                onRetry = ImGui.IsMouseHoveringRect(rp, rp + new Vector2(size, size));
+                var id = run.File.Steps[i].Id;
+                if (Kit.Button(Ids.Of("##run-retry", i), rp, string.Empty, Btn.Quiet, BtnSize.Tiny, Icon.Refresh, size,
+                        session.Remaking != null || session.Starting != null, RetryTip(run), size))
+                    Later(() => session.Retry(id));
+            }
+
             // The step's note (why it failed, when a timed node opens) and its whole name, when pointed at.
-            if (!Kit.Blocked && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, at + new Vector2(w, rowH)))
+            if (!onRetry && !Kit.Blocked && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, at + new Vector2(w, rowH)))
             {
                 var tip = string.IsNullOrEmpty(s.Note) ? label : s.Note;
                 if (tip.Length > 0) Kit.Tooltip(tip);
@@ -316,7 +329,7 @@ public sealed partial class MainWindow
         if (who?.FreeSlots is { } slots)
             NumberRow("Free bag slots", nowSlots.Get(slots, static v => Ui.Count((int)v)), slots < config.KeepFreeSlots ? Palette.Loss : null);
         if (who?.Gil is { } gil) NumberRow("Gil now", nowGil.Get(gil, static v => Ui.Gil(v)));
-        var max = run.File.AnyPrice ? 0 : (long)run.File.MaxGil;
+        var max = run.File.AnyPrice ? 0 : (long)run.File.Agreed;
         NumberRow("Spent this run", nowSpent.Get(run.Spent, static v => v > 0 ? "−" + Ui.Gil(v) : "0"), run.Spent > 0 ? Palette.Loss : null);
         if (run.File.AnyPrice) NumberRow("Agreed on the site", "Any price", Palette.Muted);
         if (max > 0)

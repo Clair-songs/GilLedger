@@ -29,9 +29,9 @@ public class GatherOrderTests
     public void APassedOverStepComesBackBeforeTheCrafts()
     {
         var steps = new[] { Gather("s1", 10), Gather("s2", 2), Craft("s3") };
-        Assert.Equal(0, GatherOrder.After(steps, new[] { StepState.Waiting, StepState.Done, StepState.Waiting }, 1));
-        Assert.Equal(2, GatherOrder.After(steps, new[] { StepState.Done, StepState.Done, StepState.Waiting }, 0));
-        Assert.Equal(-1, GatherOrder.After(steps, new[] { StepState.Done, StepState.Done, StepState.Done }, 2));
+        Assert.Equal(0, GatherOrder.After(new[] { StepState.Waiting, StepState.Done, StepState.Waiting }, 1));
+        Assert.Equal(2, GatherOrder.After(new[] { StepState.Done, StepState.Done, StepState.Waiting }, 0));
+        Assert.Equal(-1, GatherOrder.After(new[] { StepState.Done, StepState.Done, StepState.Done }, 2));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class GatherOrderTests
         Assert.Equal(0, GatherOrder.Soonest(steps, Waiting(3), 0, At(1)));
         // A step that isn't a gather step is begun as it is.
         Assert.Equal(1, GatherOrder.Soonest(steps, Waiting(3), 1, At(1)));
-        Assert.Equal(2, GatherOrder.After(steps, new[] { StepState.Done, StepState.Done, StepState.Waiting }, 1));
+        Assert.Equal(2, GatherOrder.After(new[] { StepState.Done, StepState.Done, StepState.Waiting }, 1));
     }
 
     [Fact]

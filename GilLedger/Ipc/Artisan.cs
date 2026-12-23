@@ -28,6 +28,11 @@ public sealed class Artisan
     public const string InternalName = "Artisan";
 
     private readonly IpcGuard guard = Plugins.Guard(HelperNames.Artisan);
+
+    /// <summary>Its consumables settings, read directly (its IPC can't say them); a failure there is logged as a warning.</summary>
+    private readonly ArtisanDirect direct = new();
+
+    private readonly IpcGuard directGuard = new($"{HelperNames.Artisan} (consumables, directly)", (ex, what) => Services.Log.Warning(ex, what));
     private readonly ICallGateSubscriber<ushort, int, object> craftItem;
     private readonly ICallGateSubscriber<bool> isBusy;
     private readonly ICallGateSubscriber<bool> isListRunning;
@@ -66,6 +71,9 @@ public sealed class Artisan
 
     public bool? Endurance => guard.Call<bool?>("GetEnduranceStatus", () => getEndurance.InvokeFunc(), null);
 
+    /// <summary>The food, medicine and manuals it's set to use for a recipe (null: it couldn't be read).</summary>
+    public ArtisanConsumables? ConsumablesOf(uint recipe) => Installed ? directGuard.Call<ArtisanConsumables?>("its consumables", () => direct.Read(recipe), null) : null;
+
     /// <summary>Endurance mode off: the crafting started by <see cref="Craft"/> stops after the craft under way.</summary>
     public bool StopEndurance() => guard.Do("SetEnduranceStatus", () => setEndurance.InvokeAction(false));
 
@@ -76,6 +84,7 @@ public sealed class Artisan
     public (int Answered, int Asked) Probe()
     {
         guard.Reset();
+        directGuard.Reset();
         var answered = 0;
         if (Busy != null) answered++;
         if (ListRunning != null) answered++;

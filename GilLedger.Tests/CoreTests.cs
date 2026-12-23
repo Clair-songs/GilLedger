@@ -82,7 +82,7 @@ public class StepMathTests
     public void NextStepPassesWhatsThrough()
     {
         var states = new[] { StepState.Done, StepState.Skipped, StepState.Failed, StepState.Waiting };
-        Assert.Equal(2, StepMath.NextStep(states));
+        Assert.Equal(3, StepMath.NextStep(states));
         Assert.Equal(3, StepMath.NextStep(states, 3));
         Assert.Equal(-1, StepMath.NextStep(states, 4));
         Assert.Equal(-1, StepMath.NextStep(new[] { StepState.Done }));

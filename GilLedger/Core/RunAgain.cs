@@ -66,6 +66,7 @@ public static class RunAgain
             Name = Name(run.Name),
             CreatedAt = RunProgress.Iso(now),
             Steps = steps,
+            RestOf = null,
         };
     }
 }

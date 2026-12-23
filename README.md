@@ -6,7 +6,7 @@ A Dalamud plugin for Final Fantasy XIV that carries out crafting, gathering and 
 
 **It drives your character and spends gil.** Automation is against Square Enix's terms of service: use it at your own
 risk. This is an early version: runs have bought, gathered and crafted in the game, but taking things from retainers and
-entrusting to them hasn't been tried yet. Start with a small run and a low gil limit, and stay at the keyboard.
+entrusting to them haven't been tried yet. Start with a small run and a low gil limit, and stay at the keyboard.
 
 ## Install
 
@@ -43,13 +43,14 @@ act as your plugin, so don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.35): the site's new address, GatherBuddy Reborn lists made for each
+Since then (0.1.1 to 0.1.36): the site's new address, GatherBuddy Reborn lists made for each
 run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
 gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
 that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting
 in the job's best gear set, buying at any price (also from a run in progress), a choice to gather instead when a run
 would go past its gil, a Plugins tab that installs the plugins it needs, more vendors found, market board searches that
-find crowded names, a run for each of two game windows, runs picked up again after a reload or a crash, clearer wording,
+find crowded names, a run for each of two game windows, runs picked up again after a reload or a crash,
+failed steps that can be tried again, the food and medicine the crafts need bought when missing, clearer wording,
 and bug fixes. Each version's notes are at the end of
 [DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to date from the original's.
 

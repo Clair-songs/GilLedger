@@ -52,7 +52,9 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 
 The run file is the site's (`public/app.js` writes it from `public/planner.js`'s plan), in camelCase JSON: `format` "market-ledger-run", `version`
 1, `id` (the site's uuid), `name`, `createdAt`, `character`, `targets`, `maxGil`, `steps`,
-`estimate`, and `anyPrice` (true only when ticked: buy past `maxGil` and each line's price). Each step has an `id` and a `kind`:
+`estimate`, `anyPrice` (true only when ticked: buy past `maxGil` and each line's price), `consumablesGil` (only when
+**Buy consumables if needed** is ticked: the most the crafts' food and medicine may cost, apart from `maxGil`), and
+`restOf` (the run whose steps left it carries on). Each step has an `id` and a `kind`:
 
 | kind | lines | done by |
 | --- | --- | --- |
@@ -114,6 +116,12 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   a list to import into GatherBuddy Reborn, something to do by hand), Continue (the window's or
   the HUD's) or `/gilledger resume`, all in the game, is the go-ahead; the site's resume isn't (it's said
   in the progress): what's held is held for someone watching the game.
+  **Retry** (beside a step's Failed, or for every failed step in the run's controls) sets the step waiting again, with the
+  failed ones before it that make or get what it's made of (`Core/RunRetry.cs`): they come right after the step in hand,
+  and a paused run carries on with them. For a run that has ended, it sends the site a new run of just those steps
+  (`ml_plugin_run_again`) and starts it, with `restOf` only when it has every step not done (the site's Carry on in a new
+  run goes away then). A failed craft makes only what it was short of when it failed (`RunRecord.ShortBy`, `Needs`); other
+  lines keep their need, so nothing is bought or made twice.
   **Skip** marks the step skipped and goes on. **Stop** ends the run and lets go of everything.
 - **A craft that falls short** (Artisan stops with fewer made than needed, or makes none: the site
   leaves out materials nobody can get) marks its step failed with a note and the run goes on; the
@@ -196,10 +204,21 @@ change. (GatherBuddy counts normal quality only; the run counts HQ too, so it ma
 Auto-gather off first; Artisan idle first (`IsBusy`, waited for up to 3 minutes); and no longer
 gathering (`InGame.Gathering`: auto-gather turned off with a node's window open leaves you "gathering",
 when the game refuses gear changes and crafts, and Artisan turns itself off after five refusals), the
-node's window closed for you, the run paused when you're still gathering after 30 s. Then the job's saved
+node's window closed for you, the run paused when you're still gathering after 30 s. (The other way round, a gather,
+market, vendor or retainer step, or a gear change, waits until you're out of crafting, `OutOfCrafting`: Artisan leaves
+its log open when it stops itself, and the game takes no teleport while "preparing to craft". The craft under way is
+waited for, then the log closed; paused after 3 minutes.) Then the job's saved
 gear set with the highest item level is put on (`GearChoice.Best`, from `RaptureGearsetModule`, a set
 missing its main hand left out; among equals the lowest number), waited for up to 5 s, so Artisan,
 already on the job, keeps it; no set, or one that didn't go on, is left to Artisan and said in the log.
+Consumables: the food, medicine and manuals Artisan is set to use for the recipe are read in its loaded code
+(`Core/ArtisanDirect.cs`; its IPC can't say them), left out where Artisan leaves them out (a job far above the
+recipe's level, quick synthesis). A run with `consumablesGil` counts how many its crafts left take beyond what you hold
+(`Core/Consumables.cs`, 55 s a craft) and adds a market step that buys them: before its first market step, or right
+before the craft that lacks them. They're bought on the world you're on, only in the quality Artisan uses, within `consumablesGil`
+(any price or not), your market ceiling and your gil. Skipping that step means doing without for the rest of the run.
+When Artisan would refuse to craft for want of them and they can't be bought (not ticked, or not sold on the market),
+the run pauses and names them. If Artisan's settings can't be read (another version), it crafts as before.
 Then `Artisan.CraftItem(recipe, syntheses left)`, which selects the recipe and starts its Endurance mode
 for that many. Watched through your bags; Artisan going idle for 4 s with the line short ends the step
 as fallen short (above); Artisan busy for 10 minutes without one more made (stuck on a window) pauses
@@ -516,6 +535,17 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.36 (2026-12-23)
+
+Retry for failed steps: an icon beside Failed in the Run tab, and one button for all of them, also once the run has
+ended (a new run of just those). Buy consumables if needed, a tick on the site when planning a run: the food and
+medicine Artisan is set to use are bought when you're short of them, with gil of their own. Without it, a craft Artisan
+would refuse for want of them pauses the run and names them, instead of failing step after step. Artisan's settings
+are read directly, checked against 5.0.4.0. A failed craft tried again makes only what it was short of when it failed.
+Artisan's crafting log, left open when it stops itself, is closed before a step that travels: the game refuses a
+teleport until then. Clearer wording. In the game, a new run of 12 steps that had failed for want of food was made, and
+its first craft went through; buying consumables and closing the log before travel were tried only outside it.
 
 ### 0.1.35 (2026-12-23)
 
