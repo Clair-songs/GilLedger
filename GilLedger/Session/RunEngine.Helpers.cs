@@ -33,6 +33,12 @@ public sealed partial class RunEngine
     /// <summary>Since when GatherBuddy Reborn hasn't answered whether it's on, and since when it's waited with nothing to wait for.</summary>
     private DateTime? gatherSilentSince;
 
+    /// <summary>When it answered again after not answering, with auto-gather off: it was updated or reloaded, and the step goes on.</summary>
+    private DateTime? gatherBackSince;
+
+    /// <summary>GatherBuddy Reborn was off when the step began: its list is made once it's back.</summary>
+    private bool gatherToBegin;
+
     private DateTime? gatherIdleSince;
 
     /// <summary>The timed nodes used up until they open again.</summary>
@@ -41,21 +47,37 @@ public sealed partial class RunEngine
     /// <summary>How long GatherBuddy Reborn may wait with nothing it can gather before the run pauses (no timed node's window to come).</summary>
     private static readonly TimeSpan GatherIdleWait = TimeSpan.FromSeconds(90);
 
+    /// <summary>How long GatherBuddy Reborn may be off (turned off, or being updated) before the run pauses.</summary>
+    private static readonly TimeSpan GatherAwayWait = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long GatherBuddy Reborn is given to finish loading once it's back.</summary>
+    private static readonly TimeSpan GatherLoadWait = TimeSpan.FromSeconds(2);
+
+    private const string GatherAway = "GatherBuddy Reborn is off (being updated?): the run goes on when it's back.";
+
     /// <summary>A gather line your bags don't hold all of yet.</summary>
     private bool ToGather(RunLine l) => !StepMath.LineDone(RunStepKind.Gather, l, Have(l));
+
+    /// <summary>"8 × Raw Rhodochrosite, 2 × …": what your bags still lack of those lines.</summary>
+    private string StillToCome(RunStep step, IEnumerable<RunLine> of) =>
+        string.Join(", ", of.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
 
     private void BeginGather(RunStep step)
     {
         nodes.Begin();
+        gatherToBegin = false;
         gatherStarted = false;
         gatherHeld = false;
         gatherOffSince = null;
         gatherSilentSince = null;
+        gatherBackSince = null;
         gatherIdleSince = null;
         gatherBegan = DateTime.UtcNow;
         if (!GatherBuddy.Installed)
         {
-            StepProblem(HelperCheck.StepProblem(HelperNames.GatherBuddy, GatherBuddy.State));
+            // Held back for an update, it won't come back by itself. Off, it may be being updated: waited for (TickGather).
+            if (GatherBuddy.State == HelperState.Outdated) StepProblem(HelperCheck.StepProblem(HelperNames.GatherBuddy, GatherBuddy.State));
+            else gatherToBegin = true;
             return;
         }
         var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
@@ -142,6 +164,22 @@ public sealed partial class RunEngine
             EndStep();
             return;
         }
+        if (gatherToBegin)
+        {
+            if (!GatherBuddy.Installed)
+            {
+                gatherBackSince = null;
+                GatherNotAnswering(now);
+                return;
+            }
+            // (A moment to finish loading.)
+            gatherBackSince ??= now;
+            if (now - gatherBackSince.Value < GatherLoadWait) return;
+            GatherGoesOn();
+            Say(HelperNames.Ledger, "GatherBuddy Reborn is back: starting the gathering.");
+            BeginGather(step);
+            return;
+        }
         if (!gatherStarted)
         {
             // One helper at a time: Artisan finishes first.
@@ -153,9 +191,11 @@ public sealed partial class RunEngine
             }
             if (!GatherBuddy.SetEnabled(true))
             {
-                StepProblem("GatherBuddy Reborn didn't answer when asked to auto-gather. Turn it on yourself (/gbr auto) and Resume, or Skip.");
+                GatherNotAnswering(now);
                 return;
             }
+            gatherSilentSince = null;
+            GatherGoesOn();
             gatherStarted = true;
             gatherOffSince = null;
             Say(HelperNames.GatherBuddy, "Auto-gather on.");
@@ -181,19 +221,26 @@ public sealed partial class RunEngine
         }
         if (enabled == null)
         {
-            // Not answering at all (unloaded, or another version): nothing to watch it by.
-            gatherSilentSince ??= now;
-            if (now - gatherSilentSince.Value > TimeSpan.FromSeconds(30))
-                StepProblem("GatherBuddy Reborn stopped answering (unloaded, or updated?). Check it in the Plugins tab, then Resume; or Skip.");
+            GatherNotAnswering(now);
             return;
         }
-        gatherSilentSince = null;
+        if (gatherSilentSince != null)
+        {
+            gatherSilentSince = null;
+            gatherBackSince = now;
+        }
+        if (enabled == true) gatherBackSince = null;
+        if (gatherBackSince is { } back)
+        {
+            GatherAfterRestart(step, back, now);
+            return;
+        }
         if (enabled == false)
         {
             gatherOffSince ??= now;
             if (now - gatherOffSince.Value > TimeSpan.FromSeconds(5))
                 StepProblem($"GatherBuddy Reborn stopped auto-gathering{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
-                            + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to gather. Resume to try again, or Skip. (If it counts your retainers' items, its \"Check Retainer Inventories\" setting, it may think it has them already.)");
+                            + $"{StillToCome(step, missing)} still to gather. Resume to try again, or Skip. (If it counts your retainers' items, its \"Check Retainer Inventories\" setting, it may think it has them already.)");
             return;
         }
         gatherOffSince = null;
@@ -208,7 +255,7 @@ public sealed partial class RunEngine
             if (used.Count > 0)
             {
                 Keep();
-                Say(HelperNames.Ledger, $"The node is used up for now, with {string.Join(", ", used.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come: the rest when it opens again.");
+                Say(HelperNames.Ledger, $"The node is used up for now, with {StillToCome(step, used)} still to come: the rest when it opens again.");
             }
             // Another gather step's node opens before this one's: that step meanwhile. (Not when the lists are
             // imported by hand: each change of step would ask you to again.)
@@ -224,7 +271,7 @@ public sealed partial class RunEngine
             if (!windowToCome && nodes.Idle(missing, gatherIdleSince.Value, now) > GatherIdleWait)
             {
                 StepProblem($"GatherBuddy Reborn has nothing it can gather{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
-                            + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come to your bags. "
+                            + $"{StillToCome(step, missing)} still to come to your bags. "
                             + "The node may be used up until it opens again, or GatherBuddy Reborn may count what your retainers hold (its \"Check Retainer Inventories\" setting: the run counts your bags only), or may not gather them at your level. Gather them yourself and Resume, or Skip.");
                 return;
             }
@@ -248,6 +295,54 @@ public sealed partial class RunEngine
             Doing = doing;
             Touch();
         }
+    }
+
+    /// <summary>
+    /// GatherBuddy Reborn isn't answering at all: nothing to watch it by. Turned off or being updated, it may come back,
+    /// and is waited for; loaded and silent, it's another version. Pauses when it takes too long.
+    /// </summary>
+    private void GatherNotAnswering(DateTime now)
+    {
+        gatherSilentSince ??= now;
+        var silent = now - gatherSilentSince.Value;
+        if (GatherBuddy.Installed)
+        {
+            if (silent > TimeSpan.FromSeconds(30))
+                StepProblem("GatherBuddy Reborn isn't answering (another version?). Check it in the Plugins tab, then Resume; or Skip.");
+        }
+        else if (silent > GatherAwayWait)
+            StepProblem($"GatherBuddy Reborn has been off for {GatherAwayWait.TotalMinutes:0} minutes. Turn it on in /xlplugins, then Resume; or Skip.");
+        else if (Message != GatherAway)
+        {
+            Status = RunStatus.Waiting;
+            HeldForYou = false;
+            Message = GatherAway;
+            Say(HelperNames.Ledger, GatherAway);
+            Touch(true);
+        }
+    }
+
+    /// <summary>
+    /// GatherBuddy Reborn was updated or reloaded while the step went, which leaves auto-gather off: once its lists can be
+    /// reached again, the run's list is made anew and auto-gather turned on. (Turned off by you, it answers all along: that pauses.)
+    /// </summary>
+    private void GatherAfterRestart(RunStep step, DateTime back, DateTime now)
+    {
+        // (A moment to finish loading.)
+        if (now - back < GatherLoadWait) return;
+        var byHand = kept.GatherList.Length == 0;
+        if (!GatherBuddy.Installed || (!byHand && GatherBuddy.Lists == null))
+        {
+            if (now - back > TimeSpan.FromSeconds(30))
+                StepProblem("GatherBuddy Reborn restarted (updated or reloaded?), and its lists can't be reached yet. Check it in the Plugins tab, then Resume; or Skip.");
+            return;
+        }
+        gatherBackSince = null;
+        GatherGoesOn();
+        Say(HelperNames.Ledger, "GatherBuddy Reborn restarted (updated or reloaded?): going on with the gathering.");
+        // (A list imported by hand is still there: only auto-gather is turned on again.)
+        if (byHand) gatherStarted = false;
+        else BeginGather(step);
     }
 
     /// <summary>No longer waiting for a node: the run is going again.</summary>
@@ -323,6 +418,10 @@ public sealed partial class RunEngine
 
     /// <summary>How long the game may take to put a gear set on before Artisan is left to choose.</summary>
     private static readonly TimeSpan GearWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>Since when a gear change has waited for the game not to be busy (the market board just closed), and when it was last asked for.</summary>
+    private DateTime? gearBusySince;
+    private DateTime gearLastAsked;
     private bool craftSeenBusy;
     private DateTime craftAskedAt;
     private DateTime craftBegan;
@@ -353,6 +452,7 @@ public sealed partial class RunEngine
         craftBegan = DateTime.UtcNow;
         gearDone = false;
         gearAsked = null;
+        gearBusySince = null;
         if (!Artisan.Installed) StepProblem(HelperCheck.StepProblem(HelperNames.Artisan, Artisan.State));
     }
 
@@ -420,7 +520,16 @@ public sealed partial class RunEngine
                 gearDone = true;
                 return true;
             }
-            if (now - asked.At < GearWait) return false;
+            if (now - asked.At < GearWait)
+            {
+                // The game may have refused it (a window still closing): asked again.
+                if (now - gearLastAsked > TimeSpan.FromSeconds(1.5) && NotBusy())
+                {
+                    gearLastAsked = now;
+                    InGame.EquipGearSet(asked.Set.Id);
+                }
+                return false;
+            }
             Say(HelperNames.Ledger, $"Gear set {asked.Set.Id + 1} didn't go on (a duty, combat, or a window open?): Artisan picks the {step.Job} set.");
             gearAsked = null;
             gearDone = true;
@@ -440,6 +549,12 @@ public sealed partial class RunEngine
             gearDone = false;
             return false;
         }
+        if (!NotBusy() && now - (gearBusySince ??= now) < GearWait)
+        {
+            gearDone = false;
+            return false;
+        }
+        gearLastAsked = now;
         InGame.EquipGearSet(best.Id);
         Say(HelperNames.Ledger, $"Putting on gear set {best.Id + 1} \"{best.Name}\" (item level {best.ItemLevel}) for {step.Job}"
             + (sets.Count > 1 ? $": the highest of your {sets.Count} {step.Job} sets." : "."));

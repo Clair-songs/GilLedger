@@ -3,7 +3,7 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.37.0",
+    "AssemblyVersion": "0.1.38.0",
     "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1798051152,
+    "LastUpdate": 1798052806,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "A run no longer gets stuck at a gathering node: its window is closed before the run travels to buy, for example food and medicine right after gathering. When a teleport is refused, the message says what to do. The texts about spending now mention the separate limit for food and medicine."
+    "Changelog": "If GatherBuddy Reborn is updated or turned off during a run, the run now waits up to 5 minutes for it and then goes on by itself, instead of pausing. The gear change before crafting waits for the market board to finish closing and is tried again if the game refuses it."
   }
 ]

@@ -173,8 +173,7 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
-  is unchanged in 7.5.8.20 (commit 284c058, 11 Dec 2026), and runs make their lists with 7.5.8.29 in the game
-  (commit c07981f, 22 Dec 2026).
+  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026), and runs make their lists with it in the game.
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -199,8 +198,10 @@ waiting with no timed window still to open (GatherBuddy's "No available items to
 gather them at your level, or it counts your retainers' items too, its **Check Retainer Inventories**
 setting with Allagan Tools, while the run counts your bags only) pauses the run after 90 s, saying so;
 so does auto-gather turning itself off for 5 s with lines still short (with GatherBuddy's own status),
-or GatherBuddy not answering at all for 30 s. GatherBuddy's status lines go to the run's log as they
-change. (GatherBuddy counts normal quality only; the run counts HQ too, so it may gather a little more.)
+or GatherBuddy loaded but not answering for 30 s, or turned off for 5 minutes (`GatherAwayWait`; the run says it's
+waiting for it, also when it's off as the step begins: `gatherToBegin`). When it answers again before that with
+auto-gather off, it was updated or reloaded: the run's list is made anew and auto-gather turned on
+(`GatherAfterRestart`). GatherBuddy's status lines go to the run's log as they change. (GatherBuddy counts normal quality only; the run counts HQ too, so it may gather a little more.)
 
 ### Crafting (`RunEngine.Helpers.cs`, `Ipc/Artisan.cs`)
 
@@ -213,7 +214,8 @@ its log open when it stops itself, and the game takes no teleport while "prepari
 waited for, then the log closed; paused after 3 minutes. A market, vendor or retainer step waits until you're no
 longer gathering too, `OutOfGathering`: the same window closed, the same 30 s.) Then the job's saved
 gear set with the highest item level is put on (`GearChoice.Best`, from `RaptureGearsetModule`, a set
-missing its main hand left out; among equals the lowest number), waited for up to 5 s, so Artisan,
+missing its main hand left out; among equals the lowest number), once the game isn't busy (a market board
+just closed; 5 s at most), asked again every 1.5 s and waited for up to 5 s, so Artisan,
 already on the job, keeps it; no set, or one that didn't go on, is left to Artisan and said in the log.
 Consumables: the food, medicine and manuals Artisan is set to use for the recipe are read in its loaded code
 (`Core/ArtisanDirect.cs`; its IPC can't say them), left out where Artisan leaves them out (a job far above the
@@ -539,6 +541,15 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.38 (2026-12-23)
+
+GatherBuddy Reborn updated, reloaded or turned off during a gather step, or as one begins, no longer ends in a pause:
+the run waits up to 5 minutes for it (`GatherAwayWait`), then makes its list anew and turns auto-gather on again
+(`GatherNotAnswering`, `GatherAfterRestart`). Held back as outdated, it still pauses the run at once. The gear change
+before a craft waits until the game isn't busy (a market board just closed) and is asked for again when refused. Its
+lists' parts were compared with 7.5.8.30's code. Neither the waiting nor the gear change has been seen working in the
+game yet.
 
 ### 0.1.37 (2026-12-23)
 

@@ -547,10 +547,13 @@ public sealed partial class RunEngine
     }
 
     /// <summary>You're free to use something: landed, and the game not busy with a bell, an event or a menu still closing.</summary>
-    private static bool FreeToUse()
+    private static bool FreeToUse() => Movement.Landed && NotBusy();
+
+    /// <summary>The game isn't busy with a bell, an event or a menu still closing: it takes a gear change then.</summary>
+    private static bool NotBusy()
     {
         var c = Services.Condition;
-        return Movement.Landed && !c[ConditionFlag.OccupiedSummoningBell] && !c[ConditionFlag.OccupiedInEvent]
+        return !c[ConditionFlag.OccupiedSummoningBell] && !c[ConditionFlag.OccupiedInEvent]
                && !c[ConditionFlag.OccupiedInQuestEvent] && !c[ConditionFlag.Occupied] && !c[ConditionFlag.Occupied30]
                && !c[ConditionFlag.Occupied33] && !c[ConditionFlag.Occupied38] && !c[ConditionFlag.Occupied39] && !c[ConditionFlag.Casting];
     }
