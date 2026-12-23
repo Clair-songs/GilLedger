@@ -5,8 +5,8 @@ A Dalamud plugin for Final Fantasy XIV that carries out crafting, gathering and 
 [Market Ledger](https://github.com/koko-puffs/market-ledger-plugin) by koko (version 0.1.2, commit c3fdb5f).
 
 **It drives your character and spends gil.** Automation is against Square Enix's terms of service: use it at your own
-risk. This is an early version: buying, crafting, gathering and retainer steps have hardly been tried in the game. Start
-with a small run and a low gil limit, and stay at the keyboard.
+risk. This is an early version: runs have bought, gathered and crafted in the game, but taking things from retainers and
+entrusting to them hasn't been tried yet. Start with a small run and a low gil limit, and stay at the keyboard.
 
 ## Install
 
@@ -21,16 +21,16 @@ with a small run and a low gil limit, and stay at the keyboard.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
    That page has these steps too.
 
-Gil Ledger makes each run's auto-gather list in GatherBuddy Reborn directly, in its loaded code (checked with 7.5.8.9 and
-7.5.8.20). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
+Gil Ledger makes each run's auto-gather list in GatherBuddy Reborn directly, in its loaded code (it works with
+7.5.8.29). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
 a later version move what Gil Ledger reaches, a gathering step waits for you to paste the list in its Auto-Gather tab
 (Import from TeamCraft) instead; the run window copies it for you.
 
 ## What it tells the site
 
-Your character's name and world, job levels, gil, what you hold (bags, crystals, saddlebags, and retainers as you open
-them), your retainers' listings and sales, and how a run is going. Anyone with your token can act as your plugin, so
-don't share it.
+Your character's name and world, job levels, gil, free bag slots, what you hold (bags, crystals, currencies, saddlebags,
+and retainers as you open them), your retainers' listings and sales, and how a run is going. Anyone with your token can
+act as your plugin, so don't share it.
 
 ## What was changed from Market Ledger
 
@@ -43,12 +43,14 @@ don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.35): the site's new address, GatherBuddy Reborn lists made for each run, a Site setup steps button while the plugin isn't linked, gathering that takes the timed node
-opening soonest first (and another one while a node is closed or used up), helpers that are turned off told apart from missing ones, deleting runs from the plugin, a
-History tab with Run again, crafting in the job's best gear set, buying at any price (also from a run in progress),
-a choice to gather instead when a run would go past its gil,
-a Plugins tab that installs the plugins it needs,
-more vendors found, market board searches that find crowded names, clearer wording, and bug fixes. Each version's notes are at the end of
+Since then (0.1.1 to 0.1.35): the site's new address, GatherBuddy Reborn lists made for each
+run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
+gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
+that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting
+in the job's best gear set, buying at any price (also from a run in progress), a choice to gather instead when a run
+would go past its gil, a Plugins tab that installs the plugins it needs, more vendors found, market board searches that
+find crowded names, a run for each of two game windows, runs picked up again after a reload or a crash, clearer wording,
+and bug fixes. Each version's notes are at the end of
 [DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to date from the original's.
 
 ## Building

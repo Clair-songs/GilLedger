@@ -42,9 +42,9 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   asks again. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
-- **Little of it has been tried in the game yet.** It loads, links to the site and takes runs; buying,
-  crafting, gathering and retainer steps have hardly been run. It compiles against Dalamud 15 and its
-  Core is unit-tested; the clicks come from Decorium's plugin, where they were recorded working. The
+- **The retainer steps haven't been tried in the game yet.** Runs have bought from vendors and on the market,
+  gathered and crafted there; none has taken things from a retainer or entrusted to one. It compiles against
+  Dalamud 15 and its Core is unit-tested; the clicks come from Decorium's plugin, where they were recorded working. The
   clicks not yet seen working anywhere (opening a retainer's item menu, entrusting) hold the run until
   you press Continue, until you turn on **Trust the new clicks**.
 
@@ -162,7 +162,8 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
-  is unchanged in 7.5.8.20 (commit 284c058, 11 Dec 2026).
+  is unchanged in 7.5.8.20 (commit 284c058, 11 Dec 2026), and runs make their lists with 7.5.8.29 in the game
+  (commit c07981f, 22 Dec 2026).
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -182,7 +183,7 @@ auto-gather waits (`GatherOrder.Meanwhile`): when another step of the row opens 
 goes to it and comes back (not when the lists are imported by hand: each change would ask for that again).
 A timed node gives only so much each time it opens: when something was gathered since it opened and
 auto-gather has then been idle for 20 s, the node is taken as used up until its next window (`NodeWatch`),
-also after a pause. Auto-gather
+also after a pause or a reload (`RunRecord.NodesUsedUntil`). Auto-gather
 waiting with no timed window still to open (GatherBuddy's "No available items to gather": it can't
 gather them at your level, or it counts your retainers' items too, its **Check Retainer Inventories**
 setting with Allagan Tools, while the run counts your bags only) pauses the run after 90 s, saying so;
@@ -290,7 +291,7 @@ The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 | plugin (internal name) | calls used | where in its source |
 | --- | --- | --- |
 | Artisan (`Artisan`) | `Artisan.CraftItem` (ushort recipe, int amount), `Artisan.IsBusy` → bool, `Artisan.IsListRunning` → bool, `Artisan.GetEnduranceStatus` → bool, `Artisan.SetEnduranceStatus` (bool), `Artisan.GetStopRequest` → bool | `Artisan/IPC/IPC.cs`, `IPC.Init`, lines 41–52 (commit a6118e6). `SetStopRequest` (line 49) exists and isn't used (above). |
-| GatherBuddy Reborn (`GatherBuddyReborn`) | `GatherBuddyReborn.Version` → int, `.IsAutoGatherEnabled` → bool, `.SetAutoGatherEnabled` (bool), `.IsAutoGatherWaiting` → bool, `.GetAutoGatherStatusText` → string | `GatherBuddy/Plugin/GatherBuddyIpc.cs` (published by its EzIPC, `Plugin/EzIpc.cs`, prefix its InternalName; upstream main, commit a204f2f) |
+| GatherBuddy Reborn (`GatherBuddyReborn`) | `GatherBuddyReborn.IsAutoGatherEnabled` → bool, `.SetAutoGatherEnabled` (bool), `.IsAutoGatherWaiting` → bool, `.GetAutoGatherStatusText` → string | `GatherBuddy/Plugin/GatherBuddyIpc.cs` (published by its EzIPC, `Plugin/EzIpc.cs`, prefix its InternalName; upstream main, commit a204f2f) |
 | … lists directly (no IPC) | its `GatherBuddy.AutoGather` → `_plugin` → `AutoGatherListsManager` (`Lists`, `AddList`, `ToggleList`, `DeleteList`), `AutoGatherList` (`Name`, `Description`, `Enabled`, `Add`), `GatherBuddy.GameData` (`Gatherables`, `Fishes`) | `GatherBuddy/GatherBuddy.cs`, `AutoGather/AutoGather.cs`, `AutoGather/Lists/AutoGatherListsManager*.cs`, `AutoGather/Lists/AutoGatherList.cs`, `GatherBuddy.GameData/GameData.cs` (upstream main, commit 24f24fd = 7.5.8.9), and the names checked in its built DLL |
 | … with list IPC | `.GetAutoGatherLists` → Dictionary&lt;string, bool&gt;, `.SetAutoGatherList` (string, Dictionary&lt;uint, uint&gt;, string?) → int, `.SetAutoGatherListEnabled` (string, bool) → bool, `.DeleteAutoGatherList` (string) → bool | the same file on HenryBaylis/GatherBuddyReborn `feature/autogather-list-ipc` (commit 240b220), and `AutoGather/Lists/AutoGatherListsManager.External.cs`. (Upstream's EzIPC publishes functions of at most one argument; the fork's, up to four, which these need.) |
 | vnavmesh (`vnavmesh`) | `vnavmesh.Nav.IsReady`, `.SimpleMove.PathfindAndMoveTo` (Vector3, bool) → bool, `.SimpleMove.PathfindAndMoveCloseTo` (Vector3, bool, float range) → bool (an older vnavmesh without it: walked to the spot), `.SimpleMove.PathfindInProgress`, `.Query.Mesh.NearestPointReachable` (Vector3, float, float) → Vector3?, `.Path.IsRunning`, `.Path.Stop`, `.Nav.PathfindCancelAll` (only while a path is being worked out: it reloads the mesh) | `vnavmesh/IPCProvider.cs`, lines 17, 25, 37, 42–43, 53–55 (commit 6fc8072; master, November 2026) |
@@ -373,8 +374,9 @@ A currency read in two of these is counted once (the larger: it's the same balan
 `ml_plugin_hello`), id 0 and nothing held are left out; each amount is at most 100,000,000, and 200
 currencies at most (the lowest ids), as the site keeps them. Should reading them throw, only the
 currencies are left out (said once in the log): the bags, saddlebags and retainers are still sent.
-**Not checked in the game yet**: which
-items the Currency container and the buckets hold is as FFXIVClientStructs' notes and other plugins
+In the game, a character's
+seals, scrips, tomestones, MGP, Bicolor Gemstones and others reach the site; the amounts haven't been compared one by
+one. Which items the Currency container and the buckets hold is as FFXIVClientStructs' notes and other plugins
 (GatherBuddy Reborn's vendor currencies) say.
 
 **Listings** (`Game/RetainerMarket.cs`): while the retainer's sell list (`RetainerSellList`) is open,
@@ -466,11 +468,13 @@ Say pauses and stops in chat (on). The character key's salt. Version 1, fields o
 its default).
 
 A run in hand isn't kept there but in a file of its own (`Core/RunStore.cs`: `runs/<its id>.json` in the plugin's
-config folder): the character carrying it out, what each of its market lines has spent, and whether you chose any
-price or gathering instead. So two game windows each keep their own run. It goes when the site has heard the run's
+config folder): the character carrying it out, what each of its market lines has spent, whether you chose any
+price or gathering instead, its list in GatherBuddy Reborn and those of yours it turned off, and which timed nodes are
+used up. So two game windows each keep their own run. It goes when the site has heard the run's
 end, and when GatherBuddy Reborn's lists are back as they were (`RunStore.Forget`). Written onto the disk itself
-(`JsonFolder.Write`); one damaged all the same is picked up from what the site has, saying what's forgotten. Until 0.1.32 one run was kept in the settings (`RunInHand`, `LineSpent`, `AnyPriceRun`, `GatherInsteadRun`,
-`GatherInstead`): `Configuration.MoveRun` moves it to its file, once.
+(`JsonFolder.Write`); one damaged all the same is picked up from what the site has, saying what's forgotten. Until 0.1.32 one run
+was kept in the settings (`RunInHand`, `LineSpent`, `AnyPriceRun`, `GatherInsteadRun`, `GatherInstead`):
+`Configuration.MoveRun` moves it to its file, once.
 
 ## Commands
 
