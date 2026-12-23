@@ -477,7 +477,7 @@ public sealed record RunProgress(
 /// <c>status</c>, <c>command</c>, and, where the site sends them, <c>run</c> (the run file) and
 /// <c>progress</c>). A file or progress that can't be read is null.
 /// </summary>
-public sealed record ActiveRun(Guid Id, RunStatus? Status, string? Command, RunFile? File, RunProgress? Progress)
+public sealed record ActiveRun(Guid Id, RunFile? File, RunProgress? Progress)
 {
     public static ActiveRun? From(JsonObject a)
     {
@@ -494,7 +494,7 @@ public sealed record ActiveRun(Guid Id, RunStatus? Status, string? Command, RunF
                 file = null;
             }
         }
-        return new ActiveRun(id, RunWords.Status(JsonRead.Str(a, "status")), JsonRead.Str(a, "command"), file, RunProgress.From(a["progress"]))
+        return new ActiveRun(id, file, RunProgress.From(a["progress"]))
         {
             Name = JsonRead.Str(a, "name"),
             TakenKey = JsonRead.Str(a, "taken_key"),

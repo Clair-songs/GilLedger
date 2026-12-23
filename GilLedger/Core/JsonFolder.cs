@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 
 namespace GilLedger.Core;
@@ -41,6 +42,24 @@ public sealed class JsonFolder<T> where T : class
         }
     }
 
+    /// <summary>There's a file for it, but what's in it is no use (empty or cut short: the power went as it was written).</summary>
+    public bool Damaged(string name)
+    {
+        try
+        {
+            return Has(name) && JsonSerializer.Deserialize<T>(File.ReadAllText(PathOf(name))) == null;
+        }
+        catch (JsonException)
+        {
+            return true;
+        }
+        catch (Exception)
+        {
+            // Not readable just now (in use, say): it may well be whole.
+            return false;
+        }
+    }
+
     /// <summary>The names kept, the one written last first.</summary>
     public IReadOnlyList<string> Names()
     {
@@ -67,9 +86,14 @@ public sealed class JsonFolder<T> where T : class
         try
         {
             Directory.CreateDirectory(folder);
-            // Whole or not at all: written beside it, then put in its place.
+            // Whole or not at all: written beside it and onto the disk itself (a power cut loses what Windows still
+            // holds in memory), then put in its place.
             var temp = $"{PathOf(name)}.{Environment.ProcessId}.tmp";
-            File.WriteAllText(temp, json);
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write))
+            {
+                file.Write(Encoding.UTF8.GetBytes(json));
+                file.Flush(true);
+            }
             File.Move(temp, PathOf(name), true);
         }
         catch (Exception ex)

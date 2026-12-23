@@ -298,7 +298,7 @@ public sealed class HudWindow : Window, IDisposable
         if (can > 0)
         {
             Kit.Gap(6);
-            Lines.Para($"Gathering {can} of the {over.Items.Count} items takes {Ui.About(over.Minutes)} and saves about {Ui.Gil(over.Saves)} gil.", Palette.Soft, 12, 18);
+            Lines.Para($"Gathering {(over.Items.Count == 1 ? "the last item" : $"{can} of the {over.Items.Count} items")} takes {Ui.About(over.Minutes)} and saves about {Ui.Gil(over.Saves)} gil.", Palette.Soft, 12, 18);
         }
         Kit.Gap(8);
         var b = Kit.At;

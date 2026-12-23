@@ -228,22 +228,38 @@ public sealed class NodeWatch
     private readonly Dictionary<uint, DateTime> gotAt = new();
     private readonly Dictionary<uint, DateTime> usedUntil = new();
 
-    /// <summary>A new run: nothing known.</summary>
-    public void Clear()
+    /// <summary>A run taken in hand: what was kept of its nodes before a reload (nothing for a new one).</summary>
+    public void Load(RunRecord record)
     {
         had.Clear();
         gotAt.Clear();
         usedUntil.Clear();
+        foreach (var (item, at) in record.NodesGotAt) gotAt[item] = at;
+        foreach (var (item, until) in record.NodesUsedUntil) usedUntil[item] = until;
+    }
+
+    /// <summary>What's known of the nodes, kept with the run: a reload in a used up node's window still knows it is.</summary>
+    public void Save(RunRecord record)
+    {
+        record.NodesGotAt = new(gotAt);
+        record.NodesUsedUntil = new(usedUntil);
     }
 
     /// <summary>A step begins: what came to your bags before it wasn't gathered by it.</summary>
     public void Begin() => had.Clear();
 
-    /// <summary>What your bags hold of an item now: more than last time was gathered.</summary>
-    public void Count(uint item, int have, DateTime utc)
+    /// <summary>
+    /// What your bags hold of an item now: more than last time was gathered. True when it's the first gathered of
+    /// it for a minute (worth keeping: <see cref="Save"/>).
+    /// </summary>
+    public bool Count(uint item, int have, DateTime utc)
     {
-        if (had.TryGetValue(item, out var before) && have > before) gotAt[item] = utc;
+        var got = had.TryGetValue(item, out var before) && have > before;
         had[item] = have;
+        if (!got) return false;
+        var first = !gotAt.TryGetValue(item, out var last) || utc - last > TimeSpan.FromMinutes(1);
+        gotAt[item] = utc;
+        return first;
     }
 
     /// <summary>The node's window now or next (<see cref="Eorzea.NextWindow"/>), the one after when it's used up for now.</summary>

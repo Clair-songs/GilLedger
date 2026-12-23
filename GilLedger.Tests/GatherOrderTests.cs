@@ -109,6 +109,50 @@ public class GatherOrderTests
     }
 
     [Fact]
+    public void AUsedUpNodeIsStillKnownAfterAReload()
+    {
+        var step = Step("s3", Line(3, 6, 18));
+        var folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gl-" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            var (store, run) = (new RunStore(folder, (ex, _) => throw ex), System.Guid.NewGuid());
+            NodeWatch Reloaded(NodeWatch before)
+            {
+                var record = new RunRecord();
+                before.Save(record);
+                store.Put(run, record);
+                var after = new NodeWatch();
+                after.Load(store.Get(run)!);
+                after.Begin();
+                return after;
+            }
+
+            // Gathered from, then reloaded before it was taken as used up: it still is, with nothing more gathered.
+            var nodes = new NodeWatch();
+            Assert.False(nodes.Count(3, 0, At(6)));
+            Assert.True(nodes.Count(3, 4, At(6).AddSeconds(20)));
+            Assert.False(nodes.Count(3, 8, At(6).AddSeconds(25)));
+            nodes = Reloaded(nodes);
+            nodes.Count(3, 8, At(6).AddSeconds(60));
+            Assert.Single(nodes.UseUp(step, step.Lines, At(6).AddSeconds(60), At(6).AddSeconds(80)));
+
+            // Reloaded once it was: it waits for the next window, not for something to gather.
+            nodes = Reloaded(nodes);
+            var next = nodes.Next(3, step.Lines[0].Timed!, At(6).AddSeconds(100));
+            Assert.False(next.Open);
+            Assert.Equal(At(18), next.OpensAt);
+
+            // Another run knows nothing of it.
+            nodes.Load(new RunRecord());
+            Assert.True(nodes.Next(3, step.Lines[0].Timed!, At(6).AddSeconds(100)).Open);
+        }
+        finally
+        {
+            System.IO.Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
     public void AClosedWindowSendsTheRunToAStepThatOpensSooner()
     {
         var steps = new[] { Step("s1", Line(1, 6, 18)), Step("s2", Line(2, 8, 20)), Step("s3", Line(3, 6, 18)) };
@@ -139,7 +183,7 @@ public class GatherOrderTests
         nodes.Count(1, 50, At(7));
         Assert.Empty(nodes.UseUp(step, step.Lines, At(18), At(18).AddSeconds(90)));
         // A new run knows nothing of the last.
-        nodes.Clear();
+        nodes.Load(new RunRecord());
         Assert.Empty(nodes.UseUp(step, step.Lines, At(6), At(7).AddSeconds(30)));
     }
 

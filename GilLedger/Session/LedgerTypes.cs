@@ -30,7 +30,7 @@ public sealed record WaitingRun(Guid Id, string Name, DateTime SentAt, RunFile F
 /// <param name="Label">"Gather Ra'Kaznar Ore and 1 more".</param>
 /// <param name="Kind">The step's kind as the run file writes it: "withdraw", "vendor", "market", "gather", "craft", "entrust".</param>
 /// <param name="By">The helper doing it: "Artisan", "GatherBuddy Reborn", "Gil Ledger"…</param>
-public sealed record StepProgress(string Id, StepState State, int Done, int Of, string? Note, string Label, string Kind, string By);
+public sealed record StepProgress(StepState State, int Done, int Of, string? Note, string Label, string Kind, string By);
 
 /// <summary>One line of the run's log (<see cref="At"/> in UTC).</summary>
 public sealed record LogLine(DateTime At, string Who, string Text);

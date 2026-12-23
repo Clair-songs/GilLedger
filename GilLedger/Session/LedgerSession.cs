@@ -19,7 +19,6 @@ namespace GilLedger.Session;
 /// </summary>
 public sealed class LedgerSession : IDisposable
 {
-    private readonly Configuration config;
     private readonly Vendors vendors = new();
     private readonly HoldingsReader holdings = new();
     private readonly AllaganTools allagan = new();
@@ -30,7 +29,6 @@ public sealed class LedgerSession : IDisposable
 
     public LedgerSession(Configuration config)
     {
-        this.config = config;
         // A file for each run in hand: another game client's run is kept apart from this one's.
         runs = new RunStore(Path.Combine(Services.PluginInterface.GetPluginConfigDirectory(), "runs"),
             (ex, what) => Services.Log.Warning(ex, $"Gil Ledger (the run in hand) {what}"));
@@ -42,7 +40,7 @@ public sealed class LedgerSession : IDisposable
         sync.FinalTaken += (id, status) =>
         {
             // The site has heard this run's end: it's nobody's to pick up again.
-            if (RunWords.Finished(status)) runs.Remove(id);
+            if (RunWords.Finished(status)) runs.Forget(id);
         };
         vendors.WarmUp();
         InGame.WarmUpBoardItems();
@@ -103,7 +101,7 @@ public sealed class LedgerSession : IDisposable
                 Steps = steps.Select((s, i) =>
                 {
                     var step = file.Steps[i];
-                    return new StepProgress(s.Id, s.State, s.Done, s.Of, s.Note, StepMath.Label(step, InGame.ItemName), RunWords.Of(step.Kind), StepMath.By(step.Kind));
+                    return new StepProgress(s.State, s.Done, s.Of, s.Note, StepMath.Label(step, InGame.ItemName), RunWords.Of(step.Kind), StepMath.By(step.Kind));
                 }).ToList(),
                 Spent = engine.Spent,
                 StartedAt = engine.StartedAt,
@@ -340,13 +338,13 @@ public sealed class LedgerSession : IDisposable
             Changed?.Invoke();
             return;
         }
-        if (runs.Get(mine) is { } left) engine.PutListsBack(left);
+        if (runs.Get(mine) is { } left) engine.PutListsBack(mine, left);
         // The site didn't send the run itself: it can't be carried on, so the site hears it's stopped.
         var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. To carry on, use Run again in History (or on the site): it counts what's left from your bags.";
         JsonObject? progress = null;
         if (run.Progress is { } p) progress = (p with { Status = RunStatus.Stopped, Message = message, UpdatedAt = DateTime.UtcNow }).ToJson();
         sync.QueueFinal(mine, run.Name ?? mine.ToString(), RunStatus.Stopped, progress, run.TakenKey);
-        runs.Remove(mine);
+        runs.Forget(mine);
     }
 
     /// <summary>
@@ -387,7 +385,7 @@ public sealed class LedgerSession : IDisposable
             notice = null;
             if (later.Remove(runId)) laterVersion++;
             engine.Forget(runId);
-            runs.Remove(runId);
+            runs.Forget(runId);
             Changed?.Invoke();
         });
     }

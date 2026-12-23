@@ -25,6 +25,11 @@ public sealed class RunRecord
     /// <summary>Your own lists it turned off there meanwhile (null: it hasn't yet).</summary>
     public List<string>? ListsOff { get; set; }
 
+    /// <summary>When each timed node's item was last gathered, and until when its node is used up (<see cref="NodeWatch"/>).</summary>
+    public Dictionary<uint, DateTime> NodesGotAt { get; set; } = new();
+
+    public Dictionary<uint, DateTime> NodesUsedUntil { get; set; } = new();
+
     /// <summary>GatherBuddy Reborn's lists aren't as they were before the run (<see cref="GatherLists.PutBack"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool ListsToPutBack => GatherList.Length > 0 || ListsOff is { Count: > 0 };
@@ -48,7 +53,14 @@ public sealed class RunStore
 
     public void Put(Guid run, RunRecord record) => files.Put(Name(run), record);
 
-    public void Remove(Guid run) => files.Remove(Name(run));
+    /// <summary>
+    /// A run no longer in hand: its file goes, unless GatherBuddy Reborn's lists are still to be put back as they were
+    /// before it. Then it stays until they are (<see cref="PickUp"/> hands it over again at the next login).
+    /// </summary>
+    public void Forget(Guid run)
+    {
+        if (Get(run) is not { ListsToPutBack: true }) files.Remove(Name(run));
+    }
 
     /// <summary>The runs kept that are this character's, or nobody's known, the latest first.</summary>
     public IReadOnlyList<Guid> Of(string? character) =>
@@ -59,16 +71,17 @@ public sealed class RunStore
     public void Began(Guid run, string character)
     {
         foreach (var other in Of(character))
-            if (other != run) Remove(other);
+            if (other != run) Forget(other);
     }
 
     /// <summary>
     /// The run to pick up again for <paramref name="character"/>, of those the site still has going
     /// (<paramref name="active"/>: each with the character it was taken by, when known), or null. One of this
-    /// character's that the site doesn't have going any more is forgotten (<paramref name="gone"/> has its record first);
-    /// another character's is left alone.
+    /// character's that the site doesn't have going any more is forgotten (<paramref name="gone"/> has it first, when its
+    /// lists are still to be put back); another character's is left alone. One whose file was damaged (a power cut as
+    /// it was written) is picked up too, when the site says it's this character's.
     /// </summary>
-    public Guid? PickUp(string? character, IReadOnlyCollection<(Guid Id, string? TakenKey)> active, Action<RunRecord>? gone = null)
+    public Guid? PickUp(string? character, IReadOnlyCollection<(Guid Id, string? TakenKey)> active, Action<Guid, RunRecord>? gone = null)
     {
         Guid? pick = null;
         foreach (var id in Of(character))
@@ -76,11 +89,13 @@ public sealed class RunStore
             var there = active.Where(a => a.Id == id).ToList();
             if (there.Count == 0)
             {
-                if (Get(id) is { } record) gone?.Invoke(record);
-                Remove(id);
+                if (Get(id) is { ListsToPutBack: true } record) gone?.Invoke(id, record);
+                Forget(id);
             }
             else if (pick == null && (string.IsNullOrEmpty(there[0].TakenKey) || there[0].TakenKey == character)) pick = id;
         }
+        foreach (var a in active)
+            if (pick == null && !string.IsNullOrEmpty(a.TakenKey) && a.TakenKey == character && files.Damaged(Name(a.Id))) pick = a.Id;
         return pick;
     }
 }

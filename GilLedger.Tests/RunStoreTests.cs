@@ -48,7 +48,7 @@ public sealed class RunStoreTests : IDisposable
     {
         Client().Put(RunA, Record("anna", 1));
         Client().Put(RunB, Record("bea", 2));
-        Client().Remove(RunA);
+        Client().Forget(RunA);
         Assert.False(Client().Has(RunA));
         Assert.Equal(RunB, Client().PickUp("bea", new (Guid, string?)[] { (RunB, "bea") }));
     }
@@ -86,13 +86,42 @@ public sealed class RunStoreTests : IDisposable
         Assert.Equal(next, Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna"), (next, "anna") }));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("{ \"Character\": \"an")]
+    [InlineData("null")]
+    public void A_file_damaged_by_a_power_cut_does_not_keep_the_run_from_being_picked_up(string left)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, RunA + ".json"), left);
+        // Only by the character the site names, and not while nobody is named.
+        Assert.Null(Client().PickUp("bea", new (Guid, string?)[] { (RunA, "anna") }));
+        Assert.Null(Client().PickUp("anna", new (Guid, string?)[] { (RunA, null) }));
+        Assert.Equal(RunA, Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna") }));
+        // A run with no file here is another PC's: never picked up.
+        Assert.Null(Client().PickUp("anna", new (Guid, string?)[] { (RunB, "anna") }));
+        // A whole one goes first.
+        Client().Put(RunB, Record("anna", 1));
+        Assert.Equal(RunB, Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna"), (RunB, "anna") }));
+        problems.Clear();
+    }
+
+    [Fact]
+    public void A_file_in_use_is_not_taken_as_damaged()
+    {
+        Client().Put(RunA, Record("anna", 5));
+        using (File.Open(Path.Combine(folder, RunA + ".json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Null(Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna") }));
+        problems.Clear();
+        Assert.Equal(RunA, Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna") }));
+    }
+
     [Fact]
     public void A_file_that_cannot_be_read_is_said_and_gone_without()
     {
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, RunA + ".json"), "{ not json");
         Assert.Null(Client().Get(RunA));
-        Assert.Null(Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna") }));
         Assert.NotEmpty(problems);
         problems.Clear();
         Client().Put(RunA, Record("anna", 5));

@@ -267,11 +267,14 @@ public class PacingTests
     {
         var b = new Backoff(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(12));
         b.Failed(T0);
-        Assert.Equal(T0.AddSeconds(5), b.Until);
+        Assert.False(b.Ready(T0.AddSeconds(4)));
+        Assert.True(b.Ready(T0.AddSeconds(5)));
         b.Failed(T0);
-        Assert.Equal(T0.AddSeconds(10), b.Until);
+        Assert.False(b.Ready(T0.AddSeconds(9)));
+        Assert.True(b.Ready(T0.AddSeconds(10)));
         b.Failed(T0);
-        Assert.Equal(T0.AddSeconds(12), b.Until);
+        Assert.False(b.Ready(T0.AddSeconds(11)));
+        Assert.True(b.Ready(T0.AddSeconds(12)));
         b.Succeeded();
         Assert.True(b.Ready(T0));
     }

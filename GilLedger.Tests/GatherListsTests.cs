@@ -64,7 +64,7 @@ public sealed class GatherListsTests
     }
 
     [Fact]
-    public void A_run_gone_from_the_site_hands_its_lists_over_before_it_is_forgotten()
+    public void A_run_gone_from_the_site_is_kept_until_its_lists_are_back()
     {
         var folder = Path.Combine(Path.GetTempPath(), "gl-" + Guid.NewGuid().ToString("N"));
         try
@@ -72,10 +72,23 @@ public sealed class GatherListsTests
             var (store, run) = (new RunStore(folder, (ex, _) => throw ex), Guid.NewGuid());
             store.Put(run, Record("Plugin"));
             var gone = new List<RunRecord>();
-            Assert.Null(store.PickUp("someone else", Array.Empty<(Guid, string?)>(), gone.Add));
+            Assert.Null(store.PickUp("someone else", Array.Empty<(Guid, string?)>(), (_, r) => gone.Add(r)));
             Assert.Empty(gone);
-            Assert.Null(store.PickUp("clair", Array.Empty<(Guid, string?)>(), gone.Add));
-            Assert.Equal(new[] { "Plugin" }, Assert.Single(gone).ListsOff);
+            // The run's end was heard, but the game closes before the lists are back: handed over again at each login.
+            store.Forget(run);
+            store.Began(Guid.NewGuid(), "clair");
+            for (var login = 1; login <= 2; login++)
+            {
+                Assert.Null(store.PickUp("clair", Array.Empty<(Guid, string?)>(), (_, r) => gone.Add(r)));
+                Assert.Equal(login, gone.Count);
+                Assert.Equal(new[] { "Plugin" }, gone[^1].ListsOff);
+                Assert.True(store.Has(run));
+            }
+            // They're back: it's forgotten the next time, and nothing is turned on again.
+            Assert.NotNull(GatherLists.PutBack(gone[^1], new Dictionary<string, bool>(lists), Enable, lists.Remove));
+            store.Put(run, gone[^1]);
+            Assert.Null(store.PickUp("clair", Array.Empty<(Guid, string?)>(), (_, r) => gone.Add(r)));
+            Assert.Equal(2, gone.Count);
             Assert.False(store.Has(run));
         }
         finally

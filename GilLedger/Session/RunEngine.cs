@@ -297,7 +297,8 @@ public sealed partial class RunEngine : IDisposable
     public void Adopt(RunFile file, RunProgress? progress, string? takenKey = null)
     {
         if (Active) return;
-        Take(file, runs.Get(file.Guid) ?? new RunRecord());
+        var record = runs.Get(file.Guid);
+        Take(file, record ?? new RunRecord());
         // The character it was being carried out by, as the site has it: only that one carries it on.
         if (!string.IsNullOrEmpty(takenKey)) RunKey = takenKey;
         var (s, n, step) = RunPickup.Restore(File!, progress);
@@ -311,12 +312,14 @@ public sealed partial class RunEngine : IDisposable
                 if (kept.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
         Keep();
         // Left as they were when the game crashed, say (put back already if the plugin was unloaded).
-        PutListsBack(kept);
+        PutListsBack(file.Guid, kept);
         StartedAt = progress?.StartedAt ?? DateTime.UtcNow;
         foreach (var l in (progress?.Log ?? Array.Empty<ProgressLog>()).Reverse()) log.Add(l.At, l.Who, l.Text);
         Status = RunStatus.Paused;
         Message = "Picked up again after the plugin loaded. Press Resume to carry on from what your bags hold.";
         Say(HelperNames.Ledger, $"Picked up \"{file.Name}\" again ({Spent:N0} gil spent before): paused until you Resume.");
+        if (record == null)
+            Say(HelperNames.Ledger, "What was kept of it on this PC was damaged (the power went, say): what each line had spent, and Any price or Gather instead if you chose them, are forgotten. Its total spending still counts. If it was gathering, check that your own GatherBuddy Reborn lists are on.");
         Touch(true);
     }
 
@@ -341,7 +344,7 @@ public sealed partial class RunEngine : IDisposable
         CopyText = null;
         siteNote = null;
         gatherHeld = false;
-        nodes.Clear();
+        nodes.Load(record);
         log.Clear();
         lastTerritory = InGame.Territory;
         runBy = Services.PlayerState.ContentId;
@@ -544,8 +547,10 @@ public sealed partial class RunEngine : IDisposable
         HeldForYou = false;
         CopyText = null;
         LetGo();
-        Say(HelperNames.Ledger, $"Stopped: {why} ({Spent:N0} gil spent).");
-        if (config.ChatMessages) Services.Chat.PrintError($"Stopped: {why}", "Gil Ledger");
+        // "Stopped by you." says so itself.
+        var said = why.StartsWith("Stopped", StringComparison.Ordinal) ? why : $"Stopped: {why}";
+        Say(HelperNames.Ledger, $"{said.TrimEnd('.')} ({Spent:N0} gil spent).");
+        if (config.ChatMessages) Services.Chat.PrintError(said, "Gil Ledger");
         Touch(true);
         RaiseEnded();
     }
@@ -573,7 +578,7 @@ public sealed partial class RunEngine : IDisposable
         CopyText = null;
         LetGo();
         var short_ = states.Count(st => st == StepState.Failed);
-        Say(HelperNames.Ledger, short_ == 0 ? $"Done: every step's through, {Spent:N0} gil spent." : $"Done, {short_} step{(short_ == 1 ? string.Empty : "s")} short (see their notes); {Spent:N0} gil spent.");
+        Say(HelperNames.Ledger, short_ == 0 ? $"Done: every step's through, {Spent:N0} gil spent." : $"Done, {short_} step{(short_ == 1 ? string.Empty : "s")} short (see {(short_ == 1 ? "its note" : "their notes")}); {Spent:N0} gil spent.");
         if (config.ChatMessages) Services.Chat.Print($"\"{File?.Name}\" is done.", "Gil Ledger");
         Touch(true);
         RaiseEnded();
@@ -583,7 +588,7 @@ public sealed partial class RunEngine : IDisposable
     private void LetGo()
     {
         AutoRetainer.LetBe();
-        if (kept.ListsToPutBack && !PutBackNow(kept)) PutListsBack(kept);
+        if (File is { } file && kept.ListsToPutBack && !PutBackNow(file.Guid, kept)) PutListsBack(file.Guid, kept);
     }
 
     /// <summary>Stops whatever the current step started: walking, travel, helpers, the clicks' windows.</summary>

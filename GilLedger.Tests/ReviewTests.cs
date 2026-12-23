@@ -93,7 +93,6 @@ public class PickUpTests
         };
         var read = ActiveRun.From(a)!;
         Assert.Equal(run.Guid, read.Id);
-        Assert.Equal(RunStatus.Paused, read.Status);
         Assert.Equal(run.Steps.Count, read.File!.Steps.Count);
         Assert.Equal(4200L, read.Progress!.Spent);
 
@@ -103,7 +102,6 @@ public class PickUpTests
         Assert.Equal("0123456789abcdef0123456789abcdef", bare.TakenKey);
         Assert.Null(bare.File);
         Assert.Null(bare.Progress);
-        Assert.Equal("pause", bare.Command);
 
         // A run that can't be read is no run; an id that isn't one is nothing.
         var bad = (JsonObject)a.DeepClone();

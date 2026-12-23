@@ -50,6 +50,7 @@ public sealed partial class RunEngine
         foreach (var s in file.Steps)
             for (var i = 0; i < s.Lines.Count; i++)
                 if (lineSpent.TryGetValue(s.Lines[i], out var gil)) kept.LineSpent[$"{s.Id}/{i}"] = gil;
+        nodes.Save(kept);
         runs.Put(file.Guid, kept);
     }
 
@@ -620,7 +621,7 @@ public sealed partial class RunEngine
         var past = over.Cost > over.Left ? $"the {MaxGil:N0} gil agreed" : "the run's price for it";
         var gather = over.Gatherable.Count();
         return StepOutcome.Halt(gather > 0
-            ? $"Buying {name} would go past {past}. Gather {gather} of the {over.Items.Count} items still to get instead, or buy at any price."
+            ? $"Buying {name} would go past {past}. Gather {(over.Items.Count == 1 ? "the last item" : $"{gather} of the {over.Items.Count} items still to get")} instead, or buy at any price."
             : $"Buying {name} would go past {past}, and none of what's left can be gathered now. Buy at any price, buy it yourself and Resume, or Skip.");
     }
 

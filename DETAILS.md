@@ -244,7 +244,7 @@ it, `NearestPointReachable`; a walk not moving for 12 s is asked again), the plu
 
 **The market**: lines grouped by world (yours, and "any", first); for another world, Lifestream's
 world visit from Limsa's aetheryte, and back to your home world after. Only a world Lifestream says is
-on your data centre (`CanVisitSameDC`) is visited: its `ChangeWorld` would cross data centres too. Limsa's boards, the board
+on your data center (`CanVisitSameDC`) is visited: its `ChangeWorld` would cross data centers too. Limsa's boards, the board
 searched by the item's name (`ItemSearch` [i:9, …, s:name, s:name, …]). The game's own lists don't hold a
 search by words' results, so its row is worked out (`InGame.GuessedSearchRow`): the board lists them in the
 order of their IDs, every item sold there whose name holds the words (Leather is row 52 of 241); that row and
@@ -468,7 +468,8 @@ its default).
 A run in hand isn't kept there but in a file of its own (`Core/RunStore.cs`: `runs/<its id>.json` in the plugin's
 config folder): the character carrying it out, what each of its market lines has spent, and whether you chose any
 price or gathering instead. So two game windows each keep their own run. It goes when the site has heard the run's
-end. Until 0.1.32 one run was kept in the settings (`RunInHand`, `LineSpent`, `AnyPriceRun`, `GatherInsteadRun`,
+end, and when GatherBuddy Reborn's lists are back as they were (`RunStore.Forget`). Written onto the disk itself
+(`JsonFolder.Write`); one damaged all the same is picked up from what the site has, saying what's forgotten. Until 0.1.32 one run was kept in the settings (`RunInHand`, `LineSpent`, `AnyPriceRun`, `GatherInsteadRun`,
 `GatherInstead`): `Configuration.MoveRun` moves it to its file, once.
 
 ## Commands
@@ -511,6 +512,16 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.35 (2026-12-23)
+
+A timed node that's used up is still known to be after a reload or a restart (`RunRecord.NodesUsedUntil`,
+`NodesGotAt`): resuming in its window waits for the next one, instead of pausing for having nothing to gather. A run's
+file is written onto the disk itself, so a power cut doesn't leave it empty; one damaged all the same no longer keeps
+the run from being picked up. Which of your GatherBuddy Reborn lists a run turned off stays on file until they're back
+on, also when the run has ended meanwhile and the game closes first. A few messages worded better ("Stopped by you" was
+said as "Stopped: Stopped by you."). Unused code taken out. In the game,
+a used up node was still known after a reload; the rest was tried only outside it.
 
 ### 0.1.34 (2026-12-23)
 

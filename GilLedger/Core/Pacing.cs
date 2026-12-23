@@ -21,9 +21,6 @@ public sealed class Backoff
 
     public bool Ready(DateTime now) => now >= until;
 
-    /// <summary>When it's ready again.</summary>
-    public DateTime Until => until;
-
     public void Failed(DateTime now)
     {
         wait = wait == TimeSpan.Zero ? first : TimeSpan.FromTicks(Math.Min(most.Ticks, wait.Ticks * 2));

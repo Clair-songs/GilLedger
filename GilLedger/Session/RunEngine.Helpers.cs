@@ -20,9 +20,9 @@ public sealed partial class RunEngine
 
     /// <summary>
     /// The runs whose lists in GatherBuddy Reborn are still to be put back (<see cref="RunRecord.GatherList"/>,
-    /// <see cref="RunRecord.ListsOff"/>): it couldn't be reached then, or the game crashed.
+    /// <see cref="RunRecord.ListsOff"/>): it couldn't be reached then, or the game crashed. Their files stay until they are.
     /// </summary>
-    private readonly List<RunRecord> listsWaiting = new();
+    private readonly List<(Guid Run, RunRecord Record)> listsWaiting = new();
 
     private DateTime listsNextTry;
     private DateTime? gatherOffSince;
@@ -78,12 +78,20 @@ public sealed partial class RunEngine
                 {
                     var off = lists.Where(l => l.Value && l.Key != name).Select(l => l.Key).ToList();
                     // Lists still off from before a crash are put back with this run's.
-                    var before = listsWaiting.SelectMany(r => r.ListsOff ?? new()).ToList();
-                    foreach (var old in listsWaiting.Select(r => r.GatherList).Where(g => g.Length > 0 && g != name)) GatherBuddy.DeleteList(old);
+                    var before = listsWaiting.SelectMany(w => w.Record.ListsOff ?? new()).ToList();
+                    foreach (var old in listsWaiting.Select(w => w.Record.GatherList).Where(g => g.Length > 0 && g != name)) GatherBuddy.DeleteList(old);
+                    var taken = listsWaiting.Where(w => w.Run != File.Guid).ToList();
                     listsWaiting.Clear();
                     // Kept with the run first: were the game to crash, they're still known to be turned back on.
                     kept.ListsOff = before.Concat(off).Distinct().ToList();
                     Keep();
+                    // (They're this run's to put back now, not the earlier ones'.)
+                    foreach (var (run, record) in taken)
+                    {
+                        record.GatherList = string.Empty;
+                        record.ListsOff = null;
+                        KeepOther(run, record);
+                    }
                     off.RemoveAll(l => !GatherBuddy.SetListEnabled(l, false));
                     if (off.Count > 0) Say(HelperNames.GatherBuddy, $"Turned off your lists meanwhile: {string.Join(", ", off)}.");
                 }
@@ -121,7 +129,9 @@ public sealed partial class RunEngine
     {
         if (gatherHeld) return;
         var now = DateTime.UtcNow;
-        foreach (var l in step.Lines) nodes.Count(l.Item, Have(l), now);
+        var news = false;
+        foreach (var l in step.Lines) news |= nodes.Count(l.Item, Have(l), now) && l.Timed != null;
+        if (news) Keep();
         var missing = step.Lines.Where(ToGather).ToList();
         if (missing.Count == 0)
         {
@@ -196,7 +206,10 @@ public sealed partial class RunEngine
             gatherIdleSince ??= now;
             var used = nodes.UseUp(step, missing, gatherIdleSince.Value, now);
             if (used.Count > 0)
+            {
+                Keep();
                 Say(HelperNames.Ledger, $"The node is used up for now, with {string.Join(", ", used.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come: the rest when it opens again.");
+            }
             // Another gather step's node opens before this one's: that step meanwhile. (Not when the lists are
             // imported by hand: each change of step would ask you to again.)
             if (kept.GatherList.Length > 0 && GatherOrder.Meanwhile(File!.Steps, states, StepIndex, now, nodes, ToGather) is { } other)
@@ -265,10 +278,11 @@ public sealed partial class RunEngine
     }
 
     /// <summary>A run's lists in GatherBuddy Reborn are put back once it can be reached (tried every few seconds, not while a run goes).</summary>
-    public void PutListsBack(RunRecord record)
+    public void PutListsBack(Guid run, RunRecord record)
     {
-        if (!record.ListsToPutBack || listsWaiting.Contains(record)) return;
-        listsWaiting.Add(record);
+        if (!record.ListsToPutBack) return;
+        listsWaiting.RemoveAll(w => w.Run == run);
+        listsWaiting.Add((run, record));
         listsNextTry = DateTime.UtcNow + TimeSpan.FromSeconds(3);
     }
 
@@ -276,17 +290,24 @@ public sealed partial class RunEngine
     {
         if (listsWaiting.Count == 0 || (Active && Status != RunStatus.Paused) || DateTime.UtcNow < listsNextTry) return;
         listsNextTry = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        listsWaiting.RemoveAll(PutBackNow);
+        listsWaiting.RemoveAll(w => PutBackNow(w.Run, w.Record));
     }
 
     /// <summary>The run's list in GatherBuddy Reborn deleted, and your own lists turned back on. False when it can't be reached now.</summary>
-    private bool PutBackNow(RunRecord record)
+    private bool PutBackNow(Guid run, RunRecord record)
     {
         if (!GatherBuddy.Installed || GatherLists.PutBack(record, GatherBuddy.Lists, GatherBuddy.SetListEnabled, GatherBuddy.DeleteList) is not { } done) return false;
         if (done.On.Count > 0) Say(HelperNames.GatherBuddy, $"Your lists are back on: {string.Join(", ", done.On)}.");
         if (done.Refused.Count > 0) Say(HelperNames.GatherBuddy, $"Couldn't turn these lists of yours back on (do it in its Auto-Gather tab): {string.Join(", ", done.Refused)}.");
         if (ReferenceEquals(record, kept) && Active) Keep();
+        else KeepOther(run, record);
         return true;
+    }
+
+    /// <summary>What's kept of a run not in hand any more, if it still has its file (the next login clears it away).</summary>
+    private void KeepOther(Guid run, RunRecord record)
+    {
+        if (runs.Has(run)) runs.Put(run, record);
     }
 
     // ---------------------------------------------------------------------------------------------
