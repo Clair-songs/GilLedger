@@ -66,5 +66,103 @@ public class GatherOrderTests
         });
         Assert.Equal(TimeSpan.FromSeconds(2 * 175), GatherOrder.Wait(step, At(1)));
         Assert.Equal(TimeSpan.Zero, GatherOrder.Wait(step, At(3)));
+        // Only what's still to gather counts: with the 3:00 node's all in your bags, it's the 10:00 one's.
+        Assert.Equal(TimeSpan.FromSeconds(7 * 175), GatherOrder.Wait(step, At(3), needed: l => l.Item == 1));
+    }
+
+    private static RunLine Line(uint item, params int[] spawns) => new(item, 64, 64) { Timed = new TimedWindow(spawns, 120) };
+
+    private static RunStep Step(string id, params RunLine[] lines) => new(id, RunStepKind.Gather, lines);
+
+    [Fact]
+    public void AUsedUpNodeWaitsForItsNextWindowWhileOthersGo()
+    {
+        // The run of 2026-12-23: Cochineal Pigment (6:00 and 18:00) stopped at 60 of 64 with its window still open.
+        var steps = new[] { Step("s2", Line(2, 0, 12)), Step("s3", Line(3, 6, 18)), Step("s4", Line(4, 8, 20)), Step("s7", Line(7, 10, 22)), Craft("s8") };
+        var states = new[] { StepState.Waiting, StepState.Running, StepState.Waiting, StepState.Waiting, StepState.Waiting };
+        var nodes = new NodeWatch();
+        var missing = steps[1].Lines;
+        nodes.Begin();
+        nodes.Count(3, 0, At(6));
+        nodes.Count(3, 60, At(6).AddSeconds(100));
+        var idle = At(6).AddSeconds(110);
+
+        // Not at once: it may only be between two swings.
+        Assert.Empty(nodes.UseUp(steps[1], missing, idle, idle.AddSeconds(10)));
+        Assert.Null(GatherOrder.Meanwhile(steps, states, 1, idle.AddSeconds(10), nodes));
+        Assert.Equal(missing, nodes.UseUp(steps[1], missing, idle, idle.AddSeconds(20)));
+
+        // Used up: it opens next at 18:00, and the 8:00 node is the soonest meanwhile.
+        var now = idle.AddSeconds(21);
+        var next = nodes.Next(3, missing[0].Timed!, now);
+        Assert.False(next.Open);
+        Assert.Equal(At(18), next.OpensAt);
+        Assert.Equal(2, GatherOrder.Meanwhile(steps, states, 1, now, nodes));
+        // Begun again after a pause, with the window still open: likewise.
+        nodes.Begin();
+        Assert.Equal(2, GatherOrder.Soonest(steps, states, 1, now, nodes));
+        // Marked once: nothing more to say about it.
+        Assert.Empty(nodes.UseUp(steps[1], missing, idle, now));
+        // And it's open again when its next window is.
+        Assert.True(nodes.Next(3, missing[0].Timed!, At(18)).Open);
+        Assert.Null(GatherOrder.Meanwhile(steps, states, 1, At(18), nodes));
+    }
+
+    [Fact]
+    public void AClosedWindowSendsTheRunToAStepThatOpensSooner()
+    {
+        var steps = new[] { Step("s1", Line(1, 6, 18)), Step("s2", Line(2, 8, 20)), Step("s3", Line(3, 6, 18)) };
+        var states = new[] { StepState.Running, StepState.Waiting, StepState.Waiting };
+        Assert.Null(GatherOrder.Meanwhile(steps, states, 0, At(7)));
+        Assert.Equal(1, GatherOrder.Meanwhile(steps, states, 0, At(8)));
+        // The same wait isn't sooner: no going back and forth between two that open together.
+        Assert.Null(GatherOrder.Meanwhile(new[] { steps[2], steps[0] }, new[] { StepState.Waiting, StepState.Running }, 1, At(9)));
+        // Nor to a step already through, or past a craft.
+        Assert.Null(GatherOrder.Meanwhile(steps, new[] { StepState.Running, StepState.Done, StepState.Waiting }, 0, At(8)));
+        Assert.Null(GatherOrder.Meanwhile(new[] { steps[0], Craft("c"), steps[1] }, states, 0, At(8)));
+    }
+
+    [Fact]
+    public void ANodeNothingCameFromIsNotUsedUp()
+    {
+        // Nothing gathered since it opened (your level, or your retainers counted): the run is to pause and say so.
+        var step = Step("s1", Line(1, 6, 18));
+        var nodes = new NodeWatch();
+        nodes.Count(1, 10, At(6));
+        Assert.Empty(nodes.UseUp(step, step.Lines, At(6), At(6).AddSeconds(90)));
+        Assert.Equal(TimeSpan.FromSeconds(90), nodes.Idle(step.Lines, At(6), At(6).AddSeconds(90)));
+        // Come in while the step was stopped (bought, or by hand): not gathered by it.
+        nodes.Begin();
+        nodes.Count(1, 40, At(6).AddSeconds(95));
+        Assert.Empty(nodes.UseUp(step, step.Lines, At(6), At(6).AddSeconds(130)));
+        // Gathered in the window before: says nothing about this one.
+        nodes.Count(1, 50, At(7));
+        Assert.Empty(nodes.UseUp(step, step.Lines, At(18), At(18).AddSeconds(90)));
+        // A new run knows nothing of the last.
+        nodes.Clear();
+        Assert.Empty(nodes.UseUp(step, step.Lines, At(6), At(7).AddSeconds(30)));
+    }
+
+    [Fact]
+    public void IdleTimeStartsWhenTheWindowOpens()
+    {
+        // Idle since 1:00 for the 6:00 window: at 6:00 it hasn't been idle at an open node yet.
+        var step = Step("s1", Line(1, 6, 18));
+        Assert.Equal(TimeSpan.FromSeconds(5), new NodeWatch().Idle(step.Lines, At(1), At(6).AddSeconds(5)));
+    }
+
+    [Fact]
+    public void OneNodeCanHoldSeveralLines()
+    {
+        // The first line's all gathered and the node is used up: the second waits for the next window too.
+        var step = Step("s1", Line(1, 6, 18), Line(2, 6, 18), Line(3, 8));
+        var nodes = new NodeWatch();
+        nodes.Count(1, 0, At(6));
+        nodes.Count(1, 64, At(6).AddSeconds(60));
+        var missing = step.Lines.Skip(1).ToList();
+        Assert.Equal(new uint[] { 2 }, nodes.UseUp(step, missing, At(6).AddSeconds(70), At(6).AddSeconds(95)).Select(l => l.Item));
+        // The third's window is still its own.
+        Assert.Equal(At(8), nodes.Next(3, step.Lines[2].Timed!, At(7)).OpensAt);
+        Assert.True(nodes.Next(3, step.Lines[2].Timed!, At(8)).Open);
     }
 }

@@ -3,7 +3,7 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.31.0",
+    "AssemblyVersion": "0.1.32.0",
     "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1797272247,
+    "LastUpdate": 1798009104,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "A shorter description of what the plugin does, still crediting koko's Market Ledger (AGPL-3.0). No other changes."
+    "Changelog": "Gathering no longer gets stuck at a timed node that is closed or used up: the run goes to another gathering step whose node opens sooner, and comes back for the rest. It used to pause or wait there, even with another node open."
   }
 ]

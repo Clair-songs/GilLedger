@@ -169,12 +169,16 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
 Then the plugin watches your bags: done when every line's need is met (auto-gather off). Auto-gather
 waiting (`IsAutoGatherWaiting`: a timed node's window isn't open) shows as the run *waiting*, with
 the window's Eorzea time when the line has one ("Waiting for Claro Walnut Log's window at 16:00 ET
-(in 4 min)"). **The run waits inside the gather step** for a timed node's window: no other step goes
-meanwhile (the site puts timed nodes in steps of their own, one for each zone and window, so the wait is
-theirs). So it waits no longer than it must, gather steps one after another are taken in the order their
+(in 4 min)"). The site puts timed nodes in steps of their own, one for each zone and window. So the run
+waits no longer than it must, gather steps one after another are taken in the order their
 nodes open (`Core/Steps.cs`, `GatherOrder`): a step is begun only when no other gather step of that row,
 not begun yet, opens sooner (an untimed node is open now; on a tie the earlier step goes), and one passed
-over comes back before the run goes past the row (to its crafts). Auto-gather
+over comes back before the run goes past the row (to its crafts). It's looked at again all the while
+auto-gather waits (`GatherOrder.Meanwhile`): when another step of the row opens strictly sooner, the run
+goes to it and comes back (not when the lists are imported by hand: each change would ask for that again).
+A timed node gives only so much each time it opens: when something was gathered since it opened and
+auto-gather has then been idle for 20 s, the node is taken as used up until its next window (`NodeWatch`),
+also after a pause. Auto-gather
 waiting with no timed window still to open (GatherBuddy's "No available items to gather": it can't
 gather them at your level, or it counts your retainers' items too, its **Check Retainer Inventories**
 setting with Allagan Tools, while the run counts your bags only) pauses the run after 90 s, saying so;
@@ -498,6 +502,15 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.32 (2026-12-23)
+
+Gathering no longer gets stuck at a timed node. A node that gave all it had while its window was still open counts
+as used up until it opens again (`NodeWatch`: something gathered since it opened, then auto-gather idle for 20 s);
+it paused the run after 90 s, and Resume went back to the same node. And while auto-gather waits, a gather step of
+the same row whose node opens sooner goes first (`GatherOrder.Meanwhile`): the order was only looked at when a step
+began, so a run could wait half an hour with another node open. Only what's still to gather counts in that order.
+The pause for having nothing to gather also says the node may be used up. Untried in the game when released.
 
 ### 0.1.31 (2026-12-14)
 

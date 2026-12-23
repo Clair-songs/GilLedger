@@ -43,8 +43,8 @@ don't share it.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.31): the site's new address, GatherBuddy Reborn lists made for each run, a Site setup steps button while the plugin isn't linked, gathering that takes the timed node
-opening soonest first, helpers that are turned off told apart from missing ones, deleting runs from the plugin, a
+Since then (0.1.1 to 0.1.32): the site's new address, GatherBuddy Reborn lists made for each run, a Site setup steps button while the plugin isn't linked, gathering that takes the timed node
+opening soonest first (and another one while a node is closed or used up), helpers that are turned off told apart from missing ones, deleting runs from the plugin, a
 History tab with Run again, crafting in the job's best gear set, buying at any price (also from a run in progress),
 a choice to gather instead when a run would go past its gil,
 a Plugins tab that installs the plugins it needs,

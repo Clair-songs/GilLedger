@@ -32,11 +32,18 @@ public sealed partial class RunEngine
 
     private DateTime? gatherIdleSince;
 
+    /// <summary>The timed nodes used up until they open again.</summary>
+    private readonly NodeWatch nodes = new();
+
     /// <summary>How long GatherBuddy Reborn may wait with nothing it can gather before the run pauses (no timed node's window to come).</summary>
     private static readonly TimeSpan GatherIdleWait = TimeSpan.FromSeconds(90);
 
+    /// <summary>A gather line your bags don't hold all of yet.</summary>
+    private bool ToGather(RunLine l) => !StepMath.LineDone(RunStepKind.Gather, l, Have(l));
+
     private void BeginGather(RunStep step)
     {
+        nodes.Begin();
         gatherStarted = false;
         gatherHeld = false;
         gatherOffSince = null;
@@ -105,9 +112,11 @@ public sealed partial class RunEngine
     {
         if (gatherHeld) return;
         var now = DateTime.UtcNow;
-        var missing = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
+        foreach (var l in step.Lines) nodes.Count(l.Item, Have(l), now);
+        var missing = step.Lines.Where(ToGather).ToList();
         if (missing.Count == 0)
         {
+            GatherGoesOn();
             if (gatherStarted && GatherBuddy.SetEnabled(false)) Say(HelperNames.GatherBuddy, "Auto-gather off: all gathered.");
             gatherStarted = false;
             if (gatherList != null) GatherBuddy.SetListEnabled(gatherList, false);
@@ -175,18 +184,27 @@ public sealed partial class RunEngine
         {
             // Waiting is right while a timed node's window is still to open. Otherwise it has nothing it can
             // gather ("No available items to gather"): not for long, or the run would wait for ever.
-            var windowToCome = missing.Any(l => l.Timed is { } w && !Eorzea.NextWindow(w, now).Open);
-            if (windowToCome) gatherIdleSince = null;
-            else
+            gatherIdleSince ??= now;
+            var used = nodes.UseUp(step, missing, gatherIdleSince.Value, now);
+            if (used.Count > 0)
+                Say(HelperNames.Ledger, $"The node is used up for now, with {string.Join(", ", used.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come: the rest when it opens again.");
+            // Another gather step's node opens before this one's: that step meanwhile. (Not when the lists are
+            // imported by hand: each change of step would ask you to again.)
+            if (gatherList != null && GatherOrder.Meanwhile(File!.Steps, states, StepIndex, now, nodes, ToGather) is { } other)
             {
-                gatherIdleSince ??= now;
-                if (now - gatherIdleSince.Value > GatherIdleWait)
-                {
-                    StepProblem($"GatherBuddy Reborn has nothing it can gather{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
-                                + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come to your bags. "
-                                + "It may count what your retainers hold (its \"Check Retainer Inventories\" setting: the run counts your bags only), or not gather them at your level. Gather them yourself and Resume, or Skip.");
-                    return;
-                }
+                HaltStep();
+                states[StepIndex] = StepState.Waiting;
+                GatherGoesOn();
+                BeginStep(other);
+                return;
+            }
+            var windowToCome = missing.Any(l => l.Timed is { } w && !nodes.Next(l.Item, w, now).Open);
+            if (!windowToCome && nodes.Idle(missing, gatherIdleSince.Value, now) > GatherIdleWait)
+            {
+                StepProblem($"GatherBuddy Reborn has nothing it can gather{(string.IsNullOrEmpty(status) ? string.Empty : $" (\"{status}\")")} with "
+                            + $"{string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} still to come to your bags. "
+                            + "The node may be used up until it opens again, or it may count what your retainers hold (its \"Check Retainer Inventories\" setting: the run counts your bags only), or not gather them at your level. Gather them yourself and Resume, or Skip.");
+                return;
             }
             var words = TimedWords(missing) ?? $"GatherBuddy Reborn is waiting{(string.IsNullOrEmpty(status) ? "." : $": {status}")}";
             if (Status != RunStatus.Waiting || Message != words)
@@ -200,12 +218,7 @@ public sealed partial class RunEngine
         else
         {
             gatherIdleSince = null;
-            if (Status == RunStatus.Waiting)
-            {
-                Status = RunStatus.Running;
-                Message = null;
-                Touch(true);
-            }
+            GatherGoesOn();
         }
         var doing = $"Gathering {InGame.ItemName(first.Item)} · {HelperNames.GatherBuddy}";
         if (Doing != doing)
@@ -215,15 +228,24 @@ public sealed partial class RunEngine
         }
     }
 
+    /// <summary>No longer waiting for a node: the run is going again.</summary>
+    private void GatherGoesOn()
+    {
+        if (Status != RunStatus.Waiting) return;
+        Status = RunStatus.Running;
+        Message = null;
+        Touch(true);
+    }
+
     /// <summary>"Waiting for Claro Walnut Log's window at 16:00 ET (in 4 min)", when a missing line is a timed node's.</summary>
-    private static string? TimedWords(IReadOnlyList<RunLine> missing)
+    private string? TimedWords(IReadOnlyList<RunLine> missing)
     {
         var now = DateTime.UtcNow;
         (RunLine Line, DateTime Opens, bool Open)? soonest = null;
         foreach (var l in missing)
         {
             if (l.Timed is not { } w) continue;
-            var (opens, _, open) = Eorzea.NextWindow(w, now);
+            var (opens, _, open) = nodes.Next(l.Item, w, now);
             if (soonest == null || opens < soonest.Value.Opens) soonest = (l, opens, open);
         }
         if (soonest is not { } s) return null;

@@ -342,6 +342,7 @@ public sealed partial class RunEngine : IDisposable
         CopyText = null;
         siteNote = null;
         gatherHeld = false;
+        nodes.Clear();
         log.Clear();
         lastTerritory = InGame.Territory;
         runBy = Services.PlayerState.ContentId;
@@ -615,7 +616,7 @@ public sealed partial class RunEngine : IDisposable
             return;
         }
         // Among gather steps one after another, the one whose node opens soonest goes first.
-        var soonest = GatherOrder.Soonest(File.Steps, states, index, DateTime.UtcNow);
+        var soonest = GatherOrder.Soonest(File.Steps, states, index, DateTime.UtcNow, nodes, ToGather);
         if (soonest != index)
         {
             if (states[index] == StepState.Running) states[index] = StepState.Waiting;

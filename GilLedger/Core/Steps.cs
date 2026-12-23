@@ -141,20 +141,33 @@ public static class GatherOrder
     /// <summary>
     /// The step to begin instead of <paramref name="index"/>: if it's a gather step, the one of its gather
     /// steps in a row (itself, or one not begun yet) that opens soonest; on a tie, the earlier one.
+    /// (<paramref name="nodes"/> and <paramref name="needed"/>: as in <see cref="Wait"/>.)
     /// </summary>
-    public static int Soonest(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int index, DateTime utc)
+    public static int Soonest(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int index, DateTime utc,
+        NodeWatch? nodes = null, Func<RunLine, bool>? needed = null)
     {
         if (index < 0 || index >= steps.Count || steps[index].Kind != RunStepKind.Gather) return index;
         var (start, end) = Block(steps, index);
         var best = index;
-        var bestWait = Wait(steps[index], utc);
+        var bestWait = Wait(steps[index], utc, nodes, needed);
         for (var i = start; i <= end; i++)
         {
             if (i == index || states[i] != StepState.Waiting) continue;
-            var wait = Wait(steps[i], utc);
+            var wait = Wait(steps[i], utc, nodes, needed);
             if (wait < bestWait || (wait == bestWait && i < best)) (best, bestWait) = (i, wait);
         }
         return best;
+    }
+
+    /// <summary>
+    /// The step to go on with while the one in hand waits for its node: one that opens before it does,
+    /// or null when it's right to wait where it is.
+    /// </summary>
+    public static int? Meanwhile(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int current, DateTime utc,
+        NodeWatch? nodes = null, Func<RunLine, bool>? needed = null)
+    {
+        var soonest = Soonest(steps, states, current, utc, nodes, needed);
+        return soonest != current && Wait(steps[soonest], utc, nodes, needed) < Wait(steps[current], utc, nodes, needed) ? soonest : null;
     }
 
     /// <summary>
@@ -172,14 +185,19 @@ public static class GatherOrder
         return StepMath.NextStep(states, current + 1);
     }
 
-    /// <summary>How long until a step's soonest node opens (zero when one is open, or isn't timed).</summary>
-    public static TimeSpan Wait(RunStep step, DateTime utc)
+    /// <summary>
+    /// How long until a step's soonest node opens (zero when one is open, or isn't timed). With
+    /// <paramref name="nodes"/>, a node used up for now counts from its next window; with
+    /// <paramref name="needed"/>, only the lines still to gather count.
+    /// </summary>
+    public static TimeSpan Wait(RunStep step, DateTime utc, NodeWatch? nodes = null, Func<RunLine, bool>? needed = null)
     {
         var wait = TimeSpan.MaxValue;
         foreach (var l in step.Lines)
         {
+            if (needed != null && !needed(l)) continue;
             if (l.Timed is not { } w) return TimeSpan.Zero;
-            var (opens, _, open) = Eorzea.NextWindow(w, utc);
+            var (opens, _, open) = nodes?.Next(l.Item, w, utc) ?? Eorzea.NextWindow(w, utc);
             var t = open ? TimeSpan.Zero : opens - utc;
             if (t < wait) wait = t;
         }
@@ -193,6 +211,75 @@ public static class GatherOrder
         while (start > 0 && steps[start - 1].Kind == RunStepKind.Gather) start--;
         while (end + 1 < steps.Count && steps[end + 1].Kind == RunStepKind.Gather) end++;
         return (start, end);
+    }
+}
+
+/// <summary>
+/// The timed nodes of a run: which are used up until they open again. A node gives only so much each time it
+/// opens, and GatherBuddy Reborn then has nothing to gather though the window is still open. A node counts as
+/// used up when something was gathered since it opened and GatherBuddy Reborn has been idle since. Pure, so it's tested.
+/// </summary>
+public sealed class NodeWatch
+{
+    /// <summary>How long GatherBuddy Reborn is idle at an open node before it's taken as used up.</summary>
+    public static readonly TimeSpan IdleWait = TimeSpan.FromSeconds(20);
+
+    private readonly Dictionary<uint, int> had = new();
+    private readonly Dictionary<uint, DateTime> gotAt = new();
+    private readonly Dictionary<uint, DateTime> usedUntil = new();
+
+    /// <summary>A new run: nothing known.</summary>
+    public void Clear()
+    {
+        had.Clear();
+        gotAt.Clear();
+        usedUntil.Clear();
+    }
+
+    /// <summary>A step begins: what came to your bags before it wasn't gathered by it.</summary>
+    public void Begin() => had.Clear();
+
+    /// <summary>What your bags hold of an item now: more than last time was gathered.</summary>
+    public void Count(uint item, int have, DateTime utc)
+    {
+        if (had.TryGetValue(item, out var before) && have > before) gotAt[item] = utc;
+        had[item] = have;
+    }
+
+    /// <summary>The node's window now or next (<see cref="Eorzea.NextWindow"/>), the one after when it's used up for now.</summary>
+    public (DateTime OpensAt, DateTime ClosesAt, bool Open) Next(uint item, TimedWindow w, DateTime utc)
+    {
+        if (!usedUntil.TryGetValue(item, out var until) || until <= utc) return Eorzea.NextWindow(w, utc);
+        var (opens, closes, _) = Eorzea.NextWindow(w, until);
+        return (opens, closes, false);
+    }
+
+    /// <summary>
+    /// How long GatherBuddy Reborn has had something open and not gathered it: since it went idle, or
+    /// since the last of these lines' open nodes opened, if that's later.
+    /// </summary>
+    public TimeSpan Idle(IReadOnlyList<RunLine> missing, DateTime idleSince, DateTime utc)
+    {
+        var since = idleSince;
+        foreach (var l in missing)
+            if (l.Timed is { } w && Next(l.Item, w, utc) is { Open: true } n && n.OpensAt > since) since = n.OpensAt;
+        return utc - since;
+    }
+
+    /// <summary>
+    /// Takes the open nodes of a step's missing lines as used up until they open again, when GatherBuddy Reborn
+    /// has been idle for <see cref="IdleWait"/> after gathering from the step in this window (one node can hold
+    /// several of its lines). The lines that are, or none: then it may be unable to gather them at all.
+    /// </summary>
+    public IReadOnlyList<RunLine> UseUp(RunStep step, IReadOnlyList<RunLine> missing, DateTime idleSince, DateTime utc)
+    {
+        var open = missing.Where(l => l.Timed is { } w && Next(l.Item, w, utc).Open).ToList();
+        if (open.Count == 0 || Idle(missing, idleSince, utc) < IdleWait) return Array.Empty<RunLine>();
+        var got = step.Lines.Any(l => l.Timed is { } w && gotAt.TryGetValue(l.Item, out var at)
+                                      && Eorzea.NextWindow(w, utc) is { Open: true } n && at >= n.OpensAt);
+        if (!got) return Array.Empty<RunLine>();
+        foreach (var l in open) usedUntil[l.Item] = Eorzea.NextWindow(l.Timed!, utc).ClosesAt;
+        return open;
     }
 }
 
