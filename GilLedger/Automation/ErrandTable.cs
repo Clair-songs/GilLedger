@@ -89,6 +89,9 @@ public static class ErrandTable
     /// <summary>The words of an entry that must never be chosen for a retrieve (it asks how many).</summary>
     public static readonly string[] RetrieveQuantityWords = { "Quantity" };
 
+    /// <summary>The game's "how many?" window. [ECommons: "InputNumeric"]</summary>
+    public const string InputNumeric = "InputNumeric";
+
     // ---------- the market board ----------
 
     /// <summary>The board's search window, open once the board is used. [ECommons: "ItemSearch"]</summary>

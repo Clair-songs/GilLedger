@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -22,6 +23,7 @@ public sealed class LedgerSession : IDisposable
     private readonly Vendors vendors = new();
     private readonly HoldingsReader holdings = new();
     private readonly AllaganTools allagan = new();
+    private readonly RunStore runs;
     private readonly RunEngine engine;
     private readonly SiteSync sync;
     private readonly List<Guid> later = new();
@@ -29,14 +31,18 @@ public sealed class LedgerSession : IDisposable
     public LedgerSession(Configuration config)
     {
         this.config = config;
-        engine = new RunEngine(config, vendors);
+        // A file for each run in hand: another game client's run is kept apart from this one's.
+        runs = new RunStore(Path.Combine(Services.PluginInterface.GetPluginConfigDirectory(), "runs"),
+            (ex, what) => Services.Log.Warning(ex, $"Gil Ledger (the run in hand) {what}"));
+        config.MoveRun(runs);
+        engine = new RunEngine(config, vendors, runs);
         sync = new SiteSync(config, engine, holdings, allagan);
         engine.CharacterKey = () => sync.Character?.Key;
         sync.ActiveSeen += PickUp;
         sync.FinalTaken += (id, status) =>
         {
             // The site has heard this run's end: it's nobody's to pick up again.
-            if (RunWords.Finished(status) && config.RunInHand == id.ToString()) SetRunInHand(null);
+            if (RunWords.Finished(status)) runs.Remove(id);
         };
         vendors.WarmUp();
         InGame.WarmUpBoardItems();
@@ -108,7 +114,6 @@ public sealed class LedgerSession : IDisposable
                 Left = engine.Left(),
                 HeldForYou = engine.HeldForYou,
                 CopyText = engine.CopyText,
-                SentAt = sentAt.TryGetValue(file.Guid, out var sent) ? sent : null,
                 OverLimit = engine.OverLimit,
             };
             return current;
@@ -256,9 +261,6 @@ public sealed class LedgerSession : IDisposable
     // ---------------------------------------------------------------------------------------------
     // What the windows do.
 
-    /// <summary>When each run started here was sent from the site (for the window).</summary>
-    private readonly Dictionary<Guid, DateTime> sentAt = new();
-
     /// <summary>The run being taken from the site (Start pressed, the site not answered yet), or null.</summary>
     public Guid? Starting { get; private set; }
 
@@ -296,7 +298,7 @@ public sealed class LedgerSession : IDisposable
             Notify($"\"{waiting.Name}\" can't start: {why}");
             return;
         }
-        var (file, name, sent) = (waiting.File, waiting.Name, waiting.SentAt);
+        var (file, name) = (waiting.File, waiting.Name);
         Starting = runId;
         notice = $"Taking \"{name}\" from the site…";
         NoticeIsProblem = false;
@@ -313,44 +315,24 @@ public sealed class LedgerSession : IDisposable
             notice = null;
             later.Remove(runId);
             laterVersion++;
-            sentAt[runId] = sent;
             // Asked a moment ago: something may have come up meanwhile (combat, say). Then it's in hand, paused.
             var now = engine.CanStart(file, overRunInHand: true);
             engine.Start(file, now == null ? null : $"It couldn't start yet: {now} Resume when it can.");
-            SetRunInHand(file.Id);
             sync.RunChanged();
             Changed?.Invoke();
         });
     }
 
-    private void SetRunInHand(string? id)
-    {
-        var value = id ?? string.Empty;
-        if (config.RunInHand == value) return;
-        config.RunInHand = value;
-        config.Save();
-    }
-
     /// <summary>
-    /// The first inbox after loading, and after each character you log in with: the run this plugin had in hand (its id kept in the settings), if the
+    /// The first inbox after loading, and after each character you log in with: the run this plugin had in hand (<see cref="RunStore"/>), if the
     /// site still has it going, is picked up again, paused; one the site can't hand back is said to be stopped.
     /// Runs taken by another install are left alone, and so is one another of your characters is carrying out
-    /// (another game client on this PC shares these settings: only that client picks it up).
+    /// (another game client on this PC shares the plugin's folder: only that client picks it up).
     /// </summary>
     private void PickUp(IReadOnlyList<ActiveRun> active)
     {
-        if (engine.Active || config.RunInHand.Length == 0 || !Guid.TryParse(config.RunInHand, out var mine)) return;
-        if (active.FirstOrDefault(a => a.Id == mine) is not { } run)
-        {
-            // Finished, or gone, on the site: nothing to pick up.
-            SetRunInHand(null);
-            return;
-        }
-        if (!string.IsNullOrEmpty(run.TakenKey) && sync.Character?.Key != run.TakenKey)
-        {
-            Services.Log.Information($"Gil Ledger: the run in hand ({run.File?.Name ?? mine.ToString()}) is another character's: left to that one's game.");
-            return;
-        }
+        if (engine.Active || runs.PickUp(sync.Character?.Key, active.Select(a => (a.Id, a.TakenKey)).ToList()) is not { } mine) return;
+        var run = active.First(a => a.Id == mine);
         if (run.File is { } file && file.Guid == mine)
         {
             engine.Adopt(file, run.Progress, run.TakenKey);
@@ -362,8 +344,8 @@ public sealed class LedgerSession : IDisposable
         var message = "Stopped: the plugin was reloaded and couldn't pick the run up again. To carry on, use Run again in History (or on the site): it counts what's left from your bags.";
         JsonObject? progress = null;
         if (run.Progress is { } p) progress = (p with { Status = RunStatus.Stopped, Message = message, UpdatedAt = DateTime.UtcNow }).ToJson();
-        sync.QueueFinal(mine, mine.ToString(), RunStatus.Stopped, progress, run.TakenKey);
-        SetRunInHand(null);
+        sync.QueueFinal(mine, run.Name ?? mine.ToString(), RunStatus.Stopped, progress, run.TakenKey);
+        runs.Remove(mine);
     }
 
     /// <summary>
@@ -403,9 +385,8 @@ public sealed class LedgerSession : IDisposable
             }
             notice = null;
             if (later.Remove(runId)) laterVersion++;
-            sentAt.Remove(runId);
             engine.Forget(runId);
-            if (config.RunInHand == runId.ToString()) SetRunInHand(null);
+            runs.Remove(runId);
             Changed?.Invoke();
         });
     }
@@ -526,7 +507,8 @@ public sealed class LedgerSession : IDisposable
         var rFound = rState == HelperState.Running;
         list.Add(Make(HelperNames.AutoRetainer, AutoRetainer.InternalName, false, rState, r.Version, rFound ? r.Probe() : (0, 1),
             "Held while a run goes, so it doesn't open retainers meanwhile; names your retainers.",
-            "It has no IPC to take things from retainers or give things to them: the plugin does that at the bell itself.", AutoRetainer.Calls));
+            r.NotHere ? "It isn't running in this game window (with two open, it runs in one only), so there's nothing to hold here."
+            : "It has no IPC to take things from retainers or give things to them: the plugin does that at the bell itself.", AutoRetainer.Calls));
 
         var t = allagan;
         var tState = t.State;
@@ -542,7 +524,7 @@ public sealed class LedgerSession : IDisposable
 
     private DateTime helpersAt;
 
-    /// <summary>Reads the settings again: a changed token links afresh (and the inbox is asked at once).</summary>
+    /// <summary>Links to the site afresh, with the token in the settings (and the inbox is asked at once).</summary>
     public void Refresh()
     {
         // Linked again (even with the same token: a link the site turned down is tried afresh).

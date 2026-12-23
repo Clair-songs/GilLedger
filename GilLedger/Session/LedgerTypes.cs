@@ -79,9 +79,6 @@ public sealed class RunState
     /// </summary>
     public string? CopyText { get; init; }
 
-    /// <summary>When the site sent it (null when not known: a run picked up again after loading).</summary>
-    public DateTime? SentAt { get; init; }
-
     /// <summary>The question when a market step would go past the gil agreed: gather instead, or buy at any price (null when none).</summary>
     public OverLimit? OverLimit { get; init; }
 }

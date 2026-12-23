@@ -53,13 +53,15 @@ public sealed partial class RunEngine : IDisposable
 
     private readonly Configuration config;
     private readonly Vendors vendors;
+    private readonly RunStore runs;
     private readonly StepQueue queue = new(() => DateTime.UtcNow);
     private readonly RunLog log = new();
 
-    public RunEngine(Configuration config, Vendors vendors)
+    public RunEngine(Configuration config, Vendors vendors, RunStore runs)
     {
         this.config = config;
         this.vendors = vendors;
+        this.runs = runs;
         queue.StepsPerTick = 4;
         queue.ActionGap = TimeSpan.FromMilliseconds(300);
         queue.Trace += (step, what) =>
@@ -142,6 +144,9 @@ public sealed partial class RunEngine : IDisposable
 
     /// <summary>What each market line has spent this run (its budget holds across pauses, resumes and the plugin reloading).</summary>
     private readonly Dictionary<RunLine, long> lineSpent = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>What's kept of the run in hand for after a reload (<see cref="Keep"/>).</summary>
+    private RunRecord kept = new();
 
     /// <summary>A purchase answered yes to and not seen to come yet: a run that pauses meanwhile still counts it.</summary>
     private Purchase? purchase;
@@ -262,8 +267,9 @@ public sealed partial class RunEngine : IDisposable
     public void Start(RunFile file, string? pausedWhy = null)
     {
         if (Active) Stop($"Put aside for \"{file.Name}\".");
-        Take(file);
-        KeepLineSpent();
+        Take(file, new RunRecord());
+        runs.Began(file.Guid, RunKey ?? string.Empty);
+        Keep();
         states = File!.Steps.Select(_ => StepState.Waiting).ToArray();
         notes = new string?[File.Steps.Count];
         StepIndex = 0;
@@ -291,7 +297,7 @@ public sealed partial class RunEngine : IDisposable
     public void Adopt(RunFile file, RunProgress? progress, string? takenKey = null)
     {
         if (Active) return;
-        Take(file);
+        Take(file, runs.Get(file.Guid) ?? new RunRecord());
         // The character it was being carried out by, as the site has it: only that one carries it on.
         if (!string.IsNullOrEmpty(takenKey)) RunKey = takenKey;
         var (s, n, step) = RunPickup.Restore(File!, progress);
@@ -302,7 +308,8 @@ public sealed partial class RunEngine : IDisposable
         MarketSpent = Math.Max(0, progress?.Spent ?? 0);
         foreach (var st in File!.Steps)
             for (var i = 0; i < st.Lines.Count; i++)
-                if (config.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
+                if (kept.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
+        Keep();
         StartedAt = progress?.StartedAt ?? DateTime.UtcNow;
         foreach (var l in (progress?.Log ?? Array.Empty<ProgressLog>()).Reverse()) log.Add(l.At, l.Who, l.Text);
         Status = RunStatus.Paused;
@@ -311,24 +318,14 @@ public sealed partial class RunEngine : IDisposable
         Touch(true);
     }
 
-    private void Take(RunFile file)
+    private void Take(RunFile file, RunRecord record)
     {
-        // Sent to buy at any price in the plugin (BuyAtAnyPrice): still so after a reload; another run isn't.
-        if (config.AnyPriceRun.Length > 0 && config.AnyPriceRun != file.Id)
-        {
-            config.AnyPriceRun = string.Empty;
-            config.Save();
-        }
-        File = config.AnyPriceRun == file.Id ? file with { AnyPrice = true } : file;
+        kept = record;
+        // Sent to buy at any price in the plugin (BuyAtAnyPrice): still so after a reload.
+        File = record.AnyPrice ? file with { AnyPrice = true } : file;
         // Items chosen to be gathered in place of bought (GatherInsteadOfBuying): still so after a reload.
-        if (config.GatherInsteadRun.Length > 0 && config.GatherInsteadRun != file.Id)
-        {
-            config.GatherInsteadRun = config.GatherInstead = string.Empty;
-            config.Save();
-        }
-        if (config.GatherInsteadRun == file.Id)
-            foreach (var (stepId, adds) in Core.GatherInstead.Load(config.GatherInstead))
-                File = Core.GatherInstead.Apply(File, stepId, adds);
+        foreach (var (stepId, adds) in Core.GatherInstead.Load(record.GatherInstead))
+            File = Core.GatherInstead.Apply(File, stepId, adds);
         OverLimit = null;
         taken.Add(file.Guid);
         lineSpent.Clear();
@@ -349,11 +346,20 @@ public sealed partial class RunEngine : IDisposable
         RunKey = CharacterKey();
     }
 
+    /// <summary>"Your bags are nearly full (3 free slots, 5 kept free)".</summary>
+    private string BagsNearlyFull()
+    {
+        var free = InGame.FreeSlots();
+        return $"Your bags are nearly full ({free} free slot{(free == 1 ? string.Empty : "s")}, {Math.Max(0, config.KeepFreeSlots)} kept free)";
+    }
+
     /// <summary>AutoRetainer held for the run, when that's asked for (on starting, and on resuming a run picked up again).</summary>
     private void HoldHelpers()
     {
         if (config.HoldAutoRetainer && AutoRetainer.Installed && !AutoRetainer.Held)
-            Say(HelperNames.AutoRetainer, AutoRetainer.Hold() ? "Held until the run's done." : "Didn't answer: not held.");
+            Say(HelperNames.AutoRetainer, AutoRetainer.Hold() ? "Held until the run's done."
+                : AutoRetainer.NotHere ? "Not running in this game window (with two open, it runs in one only): nothing to hold here."
+                : "Didn't answer: not held.");
     }
 
     /// <summary>Pauses: whatever a helper is doing stops, the step starts again on Resume.</summary>
@@ -365,8 +371,10 @@ public sealed partial class RunEngine : IDisposable
         Message = why;
         HeldForYou = false;
         Doing = null;
-        Say(HelperNames.Ledger, $"Paused: {why}");
-        if (config.ChatMessages) Services.Chat.Print($"Paused: {why}", "Gil Ledger");
+        // "Paused by you." says so itself.
+        var said = why.StartsWith("Paused", StringComparison.Ordinal) ? why : $"Paused: {why}";
+        Say(HelperNames.Ledger, said);
+        if (config.ChatMessages) Services.Chat.Print(said, "Gil Ledger");
         Touch(true);
     }
 
@@ -379,8 +387,8 @@ public sealed partial class RunEngine : IDisposable
     {
         if (!Active || File is not { } file || file.AnyPrice) return;
         File = file with { AnyPrice = true };
-        config.AnyPriceRun = file.Id;
-        config.Save();
+        kept.AnyPrice = true;
+        Keep();
         Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed and each line's price.");
         Touch(true);
     }
@@ -416,7 +424,7 @@ public sealed partial class RunEngine : IDisposable
         var adds = Core.GatherInstead.Adds(step, over);
         if (adds.Count == 0) return "none of it can be gathered.";
         if (WhyNotOn() is { } blocked) return blocked;
-        var batches = config.GatherInsteadRun == file.Id ? Core.GatherInstead.Load(config.GatherInstead) : new();
+        var batches = Core.GatherInstead.Load(kept.GatherInstead);
         batches.Add((step.Id, adds));
         var changed = Core.GatherInstead.Apply(file, step.Id, adds);
         // The steps' states and notes, the added steps' among them (waiting).
@@ -424,10 +432,8 @@ public sealed partial class RunEngine : IDisposable
         states = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? states[i] : StepState.Waiting).ToArray();
         notes = changed.Steps.Select(s => byId.TryGetValue(s.Id, out var i) ? notes[i] : null).ToArray();
         File = changed;
-        config.GatherInsteadRun = file.Id;
-        config.GatherInstead = Core.GatherInstead.Save(batches);
-        config.Save();
-        KeepLineSpent();
+        kept.GatherInstead = Core.GatherInstead.Save(batches);
+        Keep();
         OverLimit = null;
         Say(HelperNames.Ledger, $"Gathering instead of buying, as you said: {string.Join(", ", adds.Select(a => $"{a.Amount} × {InGame.ItemName(a.Item)}"))}.");
         if (Status == RunStatus.Paused)
@@ -491,7 +497,11 @@ public sealed partial class RunEngine : IDisposable
         Message = null;
         lastTerritory = InGame.Territory;
         runBy = Services.PlayerState.ContentId;
-        RunKey ??= CharacterKey();
+        if (RunKey == null && CharacterKey() is { } key)
+        {
+            RunKey = key;
+            Keep();
+        }
         HoldHelpers();
     }
 

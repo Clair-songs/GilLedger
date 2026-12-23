@@ -319,25 +319,6 @@ public static partial class Kit
         return w;
     }
 
-    /// <summary>The small outlined chip ("0 of 11 done"), 24 tall; green with a tick when it's all done.</summary>
-    public static float Chip(Vector2 pos, string text, bool done = false)
-    {
-        var tick = done ? S(12 + 6) : 0;
-        var w = S(10) * 2 + tick + Txt.Measure(text, Face.Sans, 12).X;
-        var h = S(24);
-        var dl = Dl;
-        if (done) dl.AddRectFilled(pos, pos + new Vector2(w, h), Palette.U32(Palette.SuccessWash), h / 2);
-        else dl.AddRect(pos + new Vector2(0.5f), pos + new Vector2(w, h) - new Vector2(0.5f), Palette.U32(Palette.LineStrong), h / 2, ImDrawFlags.None, 1f);
-        var x = pos.X + S(10);
-        if (done)
-        {
-            Icons.Draw(dl, Icon.Check, new Vector2(x, pos.Y + (h - S(12)) / 2), S(12), Palette.Success, 2.2f);
-            x += tick;
-        }
-        Txt.Line(dl, new Vector2(x, pos.Y), text, Face.Sans, 12, done ? Palette.Success : Palette.Soft, 24);
-        return w;
-    }
-
     // ---------------------------------------------------------------------------------------------
     // Small things.
 

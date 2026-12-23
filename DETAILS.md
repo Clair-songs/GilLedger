@@ -32,12 +32,12 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   gil agreed and the vendor's price, and each line's `maxPrice`
   (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. A run in progress can be sent to buy at any price
   from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
-  `AnyPriceRun`; the site isn't told). When a market board has listings the run could only buy by going past the
+  the run's own file, `RunRecord.AnyPrice`; the site isn't told). When a market board has listings the run could only buy by going past the
   gil agreed or a line's price, it pauses and asks (`RunEngine.AskOverLimit`, `GatherInstead.Build`): each item
   still to get with its market price, and for those you can gather (the site sends each market line's node as
   `gather`; your job level and GatherBuddy Reborn checked) the zone and about how long, timed windows waited for.
   **Gather instead** adds gather steps right after the market step and leaves its lines for those items with
-  nothing to buy (`GatherInstead.Apply`, kept across reloads in `GatherInsteadRun`/`GatherInstead`; the site shows
+  nothing to buy (`GatherInstead.Apply`, kept across reloads in `RunRecord.GatherInstead`; the site shows
   the added steps from the progress); **Buy anyway** is Any price; **Decide later** leaves it paused, and Resume
   asks again. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
@@ -90,12 +90,13 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   in hand stopped (the window asks you before; its last word still reaches the site) and this one
   begun. Something that came up during the asking (combat, say) leaves it in hand, paused.
   AutoRetainer is held (its "suppressed" state) when Settings → Hold AutoRetainer is on, and let be
-  when the run ends.
+  when the run ends. With two game windows open it runs in the first only (its IPC isn't there in the other:
+  `AutoRetainer.NotHere`), so the other's run says there's nothing to hold.
 - **After this run**: a run you marked so starts (taken from the site the same way) when the run in hand
   is done; not when it was stopped or failed.
 - **Unloading the plugin** (or the game closing) stops whatever the step started and leaves the run
-  paused ("The plugin was unloaded."); the site hears so (the plugin waits 2 s at most). The run's id is
-  kept in the settings (`RunInHand`), and on the first inbox after loading the plugin picks it up again,
+  paused ("The plugin was unloaded."); the site hears so (the plugin waits 2 s at most). The run is
+  kept in a file of its own (`runs/<its id>.json` in the plugin's config folder, `Core/RunStore.cs`), and on the first inbox after loading the plugin picks it up again,
   paused, from the progress the site kept (steps through, skipped or failed stay so; gil spent still
   counts against `maxGil`); Resume carries on from your bags. When the site doesn't send the run back
   (its inbox's `active` entries carry `run` and `progress` once the site has them), the site is told it's
@@ -329,7 +330,8 @@ not unlocked left out.
 
 **What retainers hold** (`Game/HoldingsReader.cs`): whenever a retainer's inventory window is open its
 seven pages and its crystals are counted (HQ and collectable copies as the item), and the saddlebags whenever the game
-has them; kept per character in `holdings.json` in the plugin's config folder, so they're still known
+has them; kept in a file for each character (`holdings/<content id>.json` in the plugin's config folder,
+`Core/JsonFolder.cs`; until 0.1.32 all in one `holdings.json`, still read for a character without a file), so they're still known
 after a restart. Allagan Tools' counts fill in retainers not seen (`Holdings.FromAllagan`: each item
 is CriticalCommonLib's `InventoryItem.ToNumeric()`, [0] container, [1] slot, [2] item, [3] quantity;
 only the bag pages and crystals count, not what's on the market, worn or gil), named from the game's
@@ -457,10 +459,14 @@ would otherwise throw the first time its icon is drawn).
 
 Token; Pause on a tell (on); Keep free bag slots (5); Market ceiling (0: only the run's gil); Trust
 the new clicks (off); Hold AutoRetainer (on); Show the HUD (on); Let the site pause and stop (on);
-Say pauses and stops in chat (on). The character key's salt. The site's id of the run in hand
-(`RunInHand`, empty when none), to pick it up again after a reload, and what each of its market lines
-has spent (`LineSpent`), so a line's own budget holds across a reload too. No migration: Version 1, fields
-only added (a missing one is its default).
+Say pauses and stops in chat (on). The character key's salt. Version 1, fields only added (a missing one is
+its default).
+
+A run in hand isn't kept there but in a file of its own (`Core/RunStore.cs`: `runs/<its id>.json` in the plugin's
+config folder): the character carrying it out, what each of its market lines has spent, and whether you chose any
+price or gathering instead. So two game windows each keep their own run. It goes when the site has heard the run's
+end. Until 0.1.32 one run was kept in the settings (`RunInHand`, `LineSpent`, `AnyPriceRun`, `GatherInsteadRun`,
+`GatherInstead`): `Configuration.MoveRun` moves it to its file, once.
 
 ## Commands
 
@@ -502,6 +508,16 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.33 (2026-12-23)
+
+Two game windows open no longer mix up their runs or counts. Each run in hand has a file of its own (`RunStore`), and
+so has what each character's retainers and saddlebags hold: both were in one file for all, so a window wrote its older
+copy over the other's (after a reload a run could be left alone, or count another run's spending against its lines'
+budgets). AutoRetainer not running in a second game window is said so, not "Didn't answer". The Run tab's summary line
+follows Any price and Gather instead; a pause of yours is no longer logged as "Paused: Paused by you.". Leftovers and
+repeated code taken out. In the game, a paused run moved to
+its own file and was picked up again with its spending; two runs at once were tried only outside it.
 
 ### 0.1.32 (2026-12-23)
 

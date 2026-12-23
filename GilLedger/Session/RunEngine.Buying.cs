@@ -38,19 +38,19 @@ public sealed partial class RunEngine
         }
         MarketSpent += gil;
         lineSpent[line] = lineSpent.GetValueOrDefault(line) + gil;
-        KeepLineSpent();
+        Keep();
     }
 
-    /// <summary>The market lines' spending kept in the settings, for a run picked up again after a reload.</summary>
-    private void KeepLineSpent()
+    /// <summary>The run in hand kept in its own file (<see cref="RunStore"/>), its market lines' spending with it, to be picked up again after a reload.</summary>
+    private void Keep()
     {
-        var kept = new Dictionary<string, long>();
-        foreach (var s in File?.Steps ?? Array.Empty<RunStep>())
+        if (File is not { } file) return;
+        kept.Character = RunKey ?? string.Empty;
+        kept.LineSpent = new();
+        foreach (var s in file.Steps)
             for (var i = 0; i < s.Lines.Count; i++)
-                if (lineSpent.TryGetValue(s.Lines[i], out var gil)) kept[$"{s.Id}/{i}"] = gil;
-        if (kept.Count == 0 && config.LineSpent.Count == 0) return;
-        config.LineSpent = kept;
-        config.Save();
+                if (lineSpent.TryGetValue(s.Lines[i], out var gil)) kept.LineSpent[$"{s.Id}/{i}"] = gil;
+        runs.Put(file.Guid, kept);
     }
 
     /// <summary>
@@ -273,7 +273,7 @@ public sealed partial class RunEngine
                     n = Math.Min(missing, Math.Min(MaxPerPurchase, stack));
                     if (MarketRule.VendorWhyNot(v.Price, n, GilCap, Spent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
-                    if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free).");
+                    if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"{BagsNearlyFull()}.");
                     var row = InGame.ShopRow(v.ShopId, line.Item);
                     if (row < 0)
                     {
@@ -339,7 +339,7 @@ public sealed partial class RunEngine
         var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
         var home = InGame.HomeWorld();
         var here = InGame.CurrentWorld();
-        // Your own world's (and "any") first, then each other world.
+        // The world you're on (and "any") first, then each other world.
         var byWorld = lines.GroupBy(l => string.IsNullOrEmpty(l.World) ? here : l.World!, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => string.Equals(g.Key, here, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var g in byWorld)
@@ -501,7 +501,7 @@ public sealed partial class RunEngine
                     }
                     // A listing it would have bought but for your bags: no other board helps, so the run waits for room.
                     if (roomShort)
-                        return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free): {missing} × {name} still to buy. Make room and Resume.");
+                        return StepOutcome.Halt($"{BagsNearlyFull()}: {missing} × {name} still to buy. Make room and Resume.");
                     // Listings it would buy at any price, but not within the run's prices and the gil agreed: you choose.
                     if (!AnyPrice)
                     {
@@ -642,14 +642,16 @@ public sealed partial class RunEngine
         return near.Concat(Enumerable.Range(0, RowsToTry)).Where(i => i >= 0).Distinct().ToList();
     }
 
+    /// <summary>The open listings window's title (the item's name), or null.</summary>
+    private static string? ListingsTitle() => GameUi.TextValues(ErrandTable.ItemSearchResult).TryGetValue(2, out var t) ? t.Trim() : null;
+
     /// <summary>
     /// Another item's listings are open, not <paramref name="name"/>'s: by the window's title (the item's name),
     /// else by what the board sent last (which can be the last item's, coming late) or the game's search.
     /// </summary>
     private static bool OtherItemOpen(uint itemId, string name)
     {
-        var title = GameUi.TextValues(ErrandTable.ItemSearchResult).TryGetValue(2, out var t) ? t.Trim() : string.Empty;
-        if (title.Length > 0) return !string.Equals(title, name, StringComparison.OrdinalIgnoreCase);
+        if (ListingsTitle() is { Length: > 0 } title) return !string.Equals(title, name, StringComparison.OrdinalIgnoreCase);
         var shown = BoardListings.Shown;
         var other = InGame.ListingsItem();
         return (shown != 0 && shown != itemId) || (other != 0 && other != itemId);
@@ -667,9 +669,9 @@ public sealed partial class RunEngine
         var searches = 1;
         var pickedAt = DateTime.MinValue;
         DateTime? redoAt = null;
-        // The listings window's title: the item's name.
         bool TitleIs(string? title) => title is { Length: > 0 } && string.Equals(title, name, StringComparison.OrdinalIgnoreCase);
-        string? Title() => GameUi.TextValues(ErrandTable.ItemSearchResult).TryGetValue(2, out var t) ? t.Trim() : null;
+        // Types the name into the board's search and searches.
+        bool Search() => GameUi.FireValues(ErrandTable.ItemSearch, true, ErrandTable.SearchByWords, null, null, name, name, null, null, null);
         bool Opened()
         {
             if (!GameUi.IsOpen(ErrandTable.ItemSearchResult) || OtherItemOpen(itemId, name)) return false;
@@ -677,7 +679,7 @@ public sealed partial class RunEngine
             if ((DateTime.UtcNow - BoardListings.AskedAt(itemId)).TotalSeconds <= 10) return false;
             // Nothing came for 10 s: none listed, only when the board sent this item's history (it always does when
             // it answers; a board asked too often doesn't).
-            return BoardListings.Shown == itemId || (!BoardListings.Hooked && TitleIs(Title()));
+            return BoardListings.Shown == itemId || (!BoardListings.Hooked && TitleIs(ListingsTitle()));
         }
         Step YouOpen(string what, string why)
         {
@@ -715,8 +717,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (Opened()) return StepOutcome.Done;
-                    if (name.Length == 0 || GameUi.IsOpen(ErrandTable.ItemSearchResult)
-                        || !GameUi.FireValues(ErrandTable.ItemSearch, true, ErrandTable.SearchByWords, null, null, name, name, null, null, null))
+                    if (name.Length == 0 || GameUi.IsOpen(ErrandTable.ItemSearchResult) || !Search())
                     {
                         queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
                         return StepOutcome.Done;
@@ -749,7 +750,7 @@ public sealed partial class RunEngine
                     if (Opened()) return StepOutcome.Done;
                     var now = DateTime.UtcNow;
                     var resultOpen = GameUi.IsOpen(ErrandTable.ItemSearchResult);
-                    var title = resultOpen ? Title() : null;
+                    var title = resultOpen ? ListingsTitle() : null;
                     var shown = BoardListings.Shown;
                     var waited = (now - BoardListings.AskedAt(itemId)).TotalSeconds > 10;
                     // Its own window, but the board sent nothing for it in 10 s (asked too often): opened again a little later.
@@ -799,7 +800,7 @@ public sealed partial class RunEngine
                     {
                         redoAt = null;
                         searches++;
-                        if (!GameUi.FireValues(ErrandTable.ItemSearch, true, ErrandTable.SearchByWords, null, null, name, name, null, null, null))
+                        if (!Search())
                         {
                             queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
                             return StepOutcome.Done;

@@ -365,16 +365,20 @@ public sealed class SiteSync : IDisposable
                 if (!r.Ok)
                 {
                     Services.Log.Debug($"Gil Ledger: {function} didn't go: {r.Why}");
-                    if (r.TokenRefused || (r.Hint == "off"))
-                    {
-                        Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
-                        offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
-                        Version++;
-                    }
+                    Unlinked(r);
                 }
                 then(r);
             });
         }, TaskScheduler.Default);
+    }
+
+    /// <summary>A token the site refused, or a site turned off (asked again later), unlinks.</summary>
+    private void Unlinked(RpcResult r)
+    {
+        if (!r.TokenRefused && r.Hint != "off") return;
+        Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
+        offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
+        Version++;
     }
 
     private static JsonNode? Body(RpcResult r)
@@ -683,23 +687,11 @@ public sealed class SiteSync : IDisposable
         // The sending this is (a run sent again since is refused), and who carries it out.
         if (sentAtWords.TryGetValue(file.Guid, out var sentAt)) args["p_sent_at"] = sentAt;
         if (Character?.Key is { Length: > 0 } key) args["p_key"] = key;
-        var gen = generation;
-        site.Call("ml_plugin_run_update", args).ContinueWith(t =>
+        Once("ml_plugin_run_update", args, r =>
         {
-            var r = t.Status == TaskStatus.RanToCompletion ? t.Result : new RpcResult(false, null, "The call failed.", Unreachable: true);
-            answers.Enqueue(() =>
-            {
-                claiming = false;
-                if (gen != generation) r = new RpcResult(false, null, "The link changed meanwhile: try again.");
-                else if (r.TokenRefused || r.Hint == "off")
-                {
-                    Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
-                    offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
-                    Version++;
-                }
-                then(r);
-            });
-        }, TaskScheduler.Default);
+            claiming = false;
+            then(r);
+        });
     }
 
     /// <summary>The runs deleted here: never offered again.</summary>
@@ -793,12 +785,7 @@ public sealed class SiteSync : IDisposable
             answers.Enqueue(() =>
             {
                 if (gen != generation) r = new RpcResult(false, null, "The link changed meanwhile: try again.");
-                else if (r.TokenRefused || r.Hint == "off")
-                {
-                    Link = new LinkState.Refused(r.Why ?? "The site turned the link down.");
-                    offRetryAt = r.Hint == "off" ? DateTime.UtcNow + OffRetry : null;
-                    Version++;
-                }
+                else Unlinked(r);
                 then(r);
             });
         }, TaskScheduler.Default);

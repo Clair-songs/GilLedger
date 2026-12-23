@@ -21,7 +21,8 @@ public sealed partial class MainWindow
     private readonly List<Memo<long>> stepCounts = new();
     private readonly Dictionary<long, string> logTimes = new();
     private readonly Dictionary<string, string> logWho = new();
-    private readonly Dictionary<string, string> runLines = new();
+    private string runLine = string.Empty;
+    private RunFile? runLineFor;
     private readonly Memo<long> nowSlots = new();
     private readonly Memo<long> nowGil = new();
     private readonly Memo<long> nowSpent = new();
@@ -75,17 +76,16 @@ public sealed partial class MainWindow
     /// <summary>"7 steps · up to 120,000 gil · about 40 min · makes about 230,000", once per run.</summary>
     private string RunSummary(RunState run)
     {
-        var id = run.File.Id ?? string.Empty;
-        if (runLines.TryGetValue(id, out var line)) return line;
-        if (runLines.Count > 32) runLines.Clear();
+        // Made again when the file changes (any price, gathering instead: the same run, another file).
+        if (ReferenceEquals(runLineFor, run.File)) return runLine;
+        runLineFor = run.File;
         var max = (long)run.File.MaxGil;
         var minutes = (double)run.File.Estimate.Minutes;
         var profit = (long)run.File.Estimate.Profit;
-        line = Ui.Plural(run.Steps.Count, "step", "steps")
+        return runLine = Ui.Plural(run.Steps.Count, "step", "steps")
                + (run.File.AnyPrice ? " · any price" : max > 0 ? $" · up to {Ui.Gil(max)} gil" : string.Empty)
                + (minutes > 0 ? $" · {Ui.About(minutes)}" : string.Empty)
                + (profit != 0 ? $" · {(profit > 0 ? "+" : "−")}{Ui.Gil(Math.Abs(profit))} gil, about" : string.Empty);
-        return runLines[id] = line;
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -74,6 +74,12 @@ public sealed class AutoRetainer
 
     public bool Held => heldByUs;
 
+    /// <summary>
+    /// Loaded, but not running in this game window: with a second game client open AutoRetainer starts in the
+    /// first only (its <c>FFXIVInstanceMonitor</c>), so in the other its IPC isn't there.
+    /// </summary>
+    public bool NotHere => Installed && !getSuppressed.HasFunction;
+
     /// <summary>AutoRetainer is doing something; false when it doesn't answer.</summary>
     public bool Busy => guard.Call("PluginState.IsBusy", () => isBusy.InvokeFunc(), false);
 

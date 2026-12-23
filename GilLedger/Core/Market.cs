@@ -14,9 +14,6 @@ namespace GilLedger.Core;
 /// </summary>
 public static class MarketRule
 {
-    /// <summary>The board's tax on a purchase (5%), when a listing doesn't say its own.</summary>
-    public const double Tax = 0.05;
-
     /// <summary>A listing's whole cost with tax: its own tax when the game says it, else 5% rounded up.</summary>
     public static long Cost(uint unitPrice, int quantity, uint totalTax)
     {

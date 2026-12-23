@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
+using System.Threading.Tasks;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 using GilLedger.Automation;
@@ -15,8 +15,8 @@ namespace GilLedger.Game;
 /// <summary>
 /// What the character you're playing holds, for the site (<c>ml_plugin_holdings</c>): your bags, the
 /// crystals and your currencies (<see cref="ReadCurrencies"/>), read whenever asked; the saddlebags and each retainer as last seen open (a retainer's bags
-/// whenever its inventory window is open, as Decorium's plugin counts them), kept per character in
-/// holdings.json in the plugin's folder so they're still known after a restart; and Allagan Tools'
+/// whenever its inventory window is open, as Decorium's plugin counts them), kept in a file for each character
+/// (<see cref="JsonFolder{T}"/>, in the plugin's folder: two game clients share it) so they're still known after a restart; and Allagan Tools'
 /// counts of your retainers when it's installed (the plugin's own count of a retainer wins). Framework
 /// thread only (the file is written in the background).
 /// </summary>
@@ -47,24 +47,46 @@ public sealed unsafe class HoldingsReader
         public Seen? Saddlebag { get; set; }
     }
 
-    private readonly string path;
-    private readonly object writing = new();
-    private Dictionary<string, CharacterRecord> record = new();
+    private readonly string old;
+    private readonly JsonFolder<CharacterRecord> files;
+    private Task writing = Task.CompletedTask;
     private DateTime nextLook;
-    private long saveNumber;
-    private long writtenNumber;
+
+    /// <summary>The character last read, and what's kept of it.</summary>
+    private (string Who, CharacterRecord Record) current = (string.Empty, new());
 
     public HoldingsReader()
     {
-        path = Path.Combine(Services.PluginInterface.GetPluginConfigDirectory(), "holdings.json");
+        var folder = Services.PluginInterface.GetPluginConfigDirectory();
+        old = Path.Combine(folder, "holdings.json");
+        files = new JsonFolder<CharacterRecord>(Path.Combine(folder, "holdings"),
+            (ex, what) => Services.Log.Warning(ex, $"Gil Ledger (what your retainers hold) {what}"));
+    }
+
+    /// <summary>
+    /// What's kept of a character, read when it's another than the last (the other game client may have had it
+    /// meanwhile); from holdings.json, where all of them were kept before 0.1.33, when it has no file yet.
+    /// </summary>
+    private CharacterRecord Mine(string me)
+    {
+        if (current.Who == me) return current.Record;
+        // One of this client's own saves still on its way is let land first.
+        writing.Wait(TimeSpan.FromSeconds(1));
+        var record = files.Has(me) ? files.Get(me) : Before(me);
+        current = (me, record ?? new CharacterRecord());
+        return current.Record;
+    }
+
+    private CharacterRecord? Before(string me)
+    {
         try
         {
-            if (File.Exists(path)) record = JsonSerializer.Deserialize<Dictionary<string, CharacterRecord>>(File.ReadAllText(path)) ?? new();
+            return File.Exists(old) ? JsonSerializer.Deserialize<Dictionary<string, CharacterRecord>>(File.ReadAllText(old))?.GetValueOrDefault(me) : null;
         }
         catch (Exception ex)
         {
             Services.Log.Warning(ex, "Gil Ledger couldn't read holdings.json: retainers are counted again as you open them");
-            record = new();
+            return null;
         }
     }
 
@@ -83,7 +105,7 @@ public sealed unsafe class HoldingsReader
         if (me.Length == 0 || me == "0") return;
         var mgr = InventoryManager.Instance();
         if (mgr == null) return;
-        if (!record.TryGetValue(me, out var mine)) record[me] = mine = new CharacterRecord();
+        var mine = Mine(me);
 
         // The saddlebags, while the game has them (it sends them when you open them).
         if (Read(mgr, SaddleBags) is { } bag && Changed(mine.Saddlebag, SaddlebagPlace, bag))
@@ -232,11 +254,11 @@ public sealed unsafe class HoldingsReader
             if (!currencyFailed) Services.Log.Warning(ex, "Gil Ledger couldn't read your currencies: the rest of what you hold is still sent");
             currencyFailed = true;
         }
-        record.TryGetValue(me, out var mine);
-        if (mine?.Saddlebag is { } sb) places.Add(new Place(SaddlebagPlace, "saddlebag", sb.Items));
+        var mine = Mine(me);
+        if (mine.Saddlebag is { } sb) places.Add(new Place(SaddlebagPlace, "saddlebag", sb.Items));
         var seen = new HashSet<ulong>();
         // The site keeps 12 retainers a character at most: the ones seen most lately.
-        foreach (var r in (mine?.Retainers ?? new List<Seen>()).OrderByDescending(r => r.SeenAt).Take(MaxRetainers))
+        foreach (var r in mine.Retainers.OrderByDescending(r => r.SeenAt).Take(MaxRetainers))
         {
             seen.Add(r.Id);
             places.Add(new Place(r.Name, "retainer", r.Items));
@@ -255,35 +277,8 @@ public sealed unsafe class HoldingsReader
 
     private void Save()
     {
-        string json;
-        try
-        {
-            json = JsonSerializer.Serialize(record);
-        }
-        catch (Exception ex)
-        {
-            Services.Log.Warning(ex, "Gil Ledger couldn't save what your retainers hold");
-            return;
-        }
-        // Numbered: two saves close together can run in either order, and the older mustn't land last.
-        var number = Interlocked.Increment(ref saveNumber);
-        System.Threading.Tasks.Task.Run(() =>
-        {
-            try
-            {
-                lock (writing)
-                {
-                    if (number <= writtenNumber) return;
-                    var temp = path + ".tmp";
-                    File.WriteAllText(temp, json);
-                    File.Move(temp, path, true);
-                    writtenNumber = number;
-                }
-            }
-            catch (Exception ex)
-            {
-                Services.Log.Warning(ex, "Gil Ledger couldn't save what your retainers hold");
-            }
-        });
+        var (me, json) = (current.Who, JsonSerializer.Serialize(current.Record));
+        // One after the other: of two saves close together, the older mustn't land last.
+        writing = writing.ContinueWith(_ => files.Write(me, json), TaskScheduler.Default);
     }
 }

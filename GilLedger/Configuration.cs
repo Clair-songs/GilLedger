@@ -51,25 +51,34 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Pauses, stops and the end of a run said in chat.</summary>
     public bool ChatMessages { get; set; } = true;
 
-    /// <summary>
-    /// The site's id of the run in hand (empty: none), kept so the plugin picks it up again after it's
-    /// reloaded (paused), and never takes up another install's.
-    /// </summary>
+    // Before 0.1.33 the run in hand was kept here, one for both game clients: read once into Core.RunStore
+    // (MoveRun), then left empty.
+
     public string RunInHand { get; set; } = string.Empty;
 
-    /// <summary>What each market line of the run in hand has spent ("step id/line"), so its budget holds across a reload.</summary>
     public Dictionary<string, long> LineSpent { get; set; } = new();
 
-    /// <summary>The site's id of the run in hand when you sent it to buy at any price in the plugin (empty: none), so it still does after a reload.</summary>
     public string AnyPriceRun { get; set; } = string.Empty;
 
-    /// <summary>
-    /// The site's id of the run in hand when you chose to gather what a market step would go past the gil agreed
-    /// for (empty: none), and what was chosen (<see cref="Core.GatherInstead.Save"/>), so a reload makes the same run.
-    /// </summary>
     public string GatherInsteadRun { get; set; } = string.Empty;
 
     public string GatherInstead { get; set; } = string.Empty;
+
+    /// <summary>A run in hand kept in the settings by an earlier version goes to its own file (unless it has one).</summary>
+    public void MoveRun(Core.RunStore runs)
+    {
+        if (RunInHand.Length == 0 && LineSpent.Count == 0 && AnyPriceRun.Length == 0 && GatherInsteadRun.Length == 0) return;
+        if (Guid.TryParse(RunInHand, out var run) && !runs.Has(run))
+            runs.Put(run, new Core.RunRecord
+            {
+                LineSpent = LineSpent,
+                AnyPrice = AnyPriceRun == RunInHand,
+                GatherInstead = GatherInsteadRun == RunInHand ? GatherInstead : string.Empty,
+            });
+        RunInHand = AnyPriceRun = GatherInsteadRun = GatherInstead = string.Empty;
+        LineSpent = new();
+        Save();
+    }
 
     /// <summary>
     /// Saves the settings. Two game clients on this PC share the file, so a setting this one didn't change since it

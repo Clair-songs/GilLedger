@@ -13,7 +13,7 @@ namespace GilLedger.Game;
 /// <param name="Price">Gil for one (the item's PriceMid, what a gil shop asks).</param>
 /// <param name="ShopName">The shop's name as the NPC's menu lists it, or empty.</param>
 /// <param name="District">A residential district's key ("mist") when the NPC stands in one, else null.</param>
-public sealed record VendorOffer(uint ItemId, uint Price, uint NpcId, string NpcName, uint ShopId, string ShopName, uint TerritoryId, string PlaceName, Vector3? Position, string? District)
+public sealed record VendorOffer(uint Price, uint NpcId, string NpcName, uint ShopId, string ShopName, uint TerritoryId, string PlaceName, Vector3? Position, string? District)
 {
     public bool Located => TerritoryId != 0 && Position != null;
 
@@ -268,7 +268,7 @@ public sealed class Vendors
                     foreach (var spot in at)
                     {
                         var (place, district) = PlaceOf(spot.Territory);
-                        l.Add(new VendorOffer(item, price, npc, name, shop, shopNames[shop], spot.Territory, place, spot.Position, district));
+                        l.Add(new VendorOffer(price, npc, name, shop, shopNames[shop], spot.Territory, place, spot.Position, district));
                     }
                 }
         }

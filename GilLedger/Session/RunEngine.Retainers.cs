@@ -174,7 +174,7 @@ public sealed partial class RunEngine
                     }
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), slot.Quantity, stack))
-                        return StepOutcome.Halt($"Your bags are nearly full ({InGame.FreeSlots()} free slot{(InGame.FreeSlots() == 1 ? string.Empty : "s")}, {config.KeepFreeSlots} kept free): the stack of {slot.Quantity} needs more.");
+                        return StepOutcome.Halt($"{BagsNearlyFull()}: the stack of {slot.Quantity} needs more.");
                     before = InGame.BagCount(line.Item);
                     menuReopened = false;
                     guessByHand = () => InGame.BagCount(line.Item) > before;
@@ -219,9 +219,9 @@ public sealed partial class RunEngine
                 Label = $"{name} comes to your bags",
                 Run = () =>
                 {
-                    if (GameUi.IsOpen("InputNumeric"))
+                    if (GameUi.IsOpen(ErrandTable.InputNumeric))
                     {
-                        GameUi.Close("InputNumeric");
+                        GameUi.Close(ErrandTable.InputNumeric);
                         return StepOutcome.Halt($"The game asked how many {name} to take (crystals do): take them yourself, then Resume.");
                     }
                     var now = InGame.BagCount(line.Item);
@@ -305,9 +305,9 @@ public sealed partial class RunEngine
                 Label = $"{name} goes to the retainer",
                 Run = () =>
                 {
-                    if (GameUi.IsOpen("InputNumeric"))
+                    if (GameUi.IsOpen(ErrandTable.InputNumeric))
                     {
-                        GameUi.Close("InputNumeric");
+                        GameUi.Close(ErrandTable.InputNumeric);
                         return StepOutcome.Halt("The game asked how many to entrust: that isn't done yet.");
                     }
                     var now = InGame.BagCount(line.Item);
