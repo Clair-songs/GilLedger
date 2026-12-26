@@ -35,11 +35,12 @@ public static class Unstuck
         times <= Asides ? UnstuckMove.Aside : canTeleport ? UnstuckMove.Teleport : UnstuckMove.GiveUp;
 
     /// <summary>Where the step aside goes, at your height: a little back and to one side of the way on, then the other, then straight back.</summary>
+    /// <param name="times">Times stuck here, this one included (<see cref="Asides"/> at most).</param>
     public static Vector3 Spot(Vector3 me, Vector3 to, int times)
     {
         var on = new Vector2(to.X - me.X, to.Z - me.Z);
         on = on.LengthSquared() < 0.01f ? Vector2.UnitY : Vector2.Normalize(on);
-        var turn = (((times - 1) % Asides) switch { 0 => 110f, 1 => -110f, _ => 180f }) * MathF.PI / 180f;
+        var turn = (times switch { 1 => 110f, 2 => -110f, _ => 180f }) * MathF.PI / 180f;
         var (sin, cos) = MathF.SinCos(turn);
         return new Vector3(me.X + (on.X * cos - on.Y * sin) * AsideYalms, me.Y, me.Z + (on.X * sin + on.Y * cos) * AsideYalms);
     }

@@ -20,7 +20,7 @@ public sealed record ArtisanConsumables(uint Food, bool FoodHq, uint Medicine, b
 /// Dalamud or game references, so it's tested.
 /// </summary>
 /// <remarks>
-/// What's used, checked in Artisan's source (PunishXIV/Artisan, commit 516afcb, 11 Dec 2026) and in the built 5.0.4.0:
+/// What's used, checked in Artisan's source (PunishXIV/Artisan, commit 516afcb, 11 Dec 2026) and in the built 5.0.4.0 and 5.0.5.0:
 /// the static field <c>Artisan.Artisan.P</c>, its <c>Config</c>: <c>RecipeConfigs</c> (recipe → its settings),
 /// <c>AbortIfNoFoodPot</c>, <c>ConsumableLevelGapDifference</c>, <c>QuickSynthMode</c>, <c>UseConsumablesQuickSynth</c>;
 /// and <c>Artisan.CraftingLogic.RecipeConfig</c>'s <c>RequiredFood</c>, <c>RequiredFoodHQ</c>, <c>RequiredPotion</c>,

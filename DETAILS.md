@@ -174,7 +174,8 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
-  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026), and runs make their lists with it in the game.
+  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026) and still there in 7.5.8.31, with which runs have gathered in
+  the game.
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -276,8 +277,10 @@ aetheryte again, then the run pauses. One step aside freed a walk in Solution Ni
 
 **The aethernet** (`Core/Aethernet.cs`, tested; `Game/AethernetMap.cs`; `RunEngine.AethernetSteps`): before any walk in a city
 (to a vendor, a market board or a summoning bell), the aethernet is taken when it leaves at least 60 yalms less to walk,
-between stops you're attuned to in the same zone (Lifestream's `AethernetTeleportById`). The stops' spots come from the zone's `planmap.lgb`.
-When it doesn't take you, you walk, and that zone's aethernet isn't tried again in the step. Seen working in Old Sharlayan and Solution Nine on 26 December 2026.
+between stops you're attuned to in the same zone (Lifestream's `AethernetTeleportById`). A stop that can't be got to is
+left, and you walk. The stops' spots come from the zone's `planmap.lgb`.
+When it doesn't take you, you walk, and that zone's aethernet isn't tried again in the step. Seen working in Old Sharlayan, Solution Nine and
+Limsa Lominsa on 26 December 2026. The board nearest Limsa's aetheryte is 45 yalms from it, so a run arriving there walks to it.
 
 **Scrips and tomestones** (`RunEngine.Exchange.cs`; `Core/Coins.cs`, tested): `Vendors` also reads the shops that take
 crafters' and gatherers' scrips and Allagan tomestones, never others' (SpecialShop, reached as the gil shops are, or as a
@@ -579,6 +582,16 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.41 (2026-12-26)
+
+Fixes to 0.1.40's travel. Lifestream counts an aethernet trip as over once it has clicked the stop, a moment before the
+loading screen: a trip that took over 6 seconds to get that far was taken for one that failed, and its loading screen
+could pause the run as an unexpected zone change. Now only 6 seconds on end with nothing happening count
+(`TripWatch`, tested), and a loading screen is waited for. A stop that can't be walked to no longer pauses the run: you
+walk to where you were going. Stuck on the way to a stop, you no longer go back to the aetheryte only to
+make for the same stop again. The log's line about a walk that's stuck is in plain words. In the game, a run took the
+aethernet both ways across Limsa Lominsa, once walking to a shard first; none of what was fixed has come up there yet.
 
 ### 0.1.40 (2026-12-26)
 

@@ -228,7 +228,7 @@ public static unsafe class InGame
         if (c[ConditionFlag.WatchingCutscene] || c[ConditionFlag.WatchingCutscene78] || c[ConditionFlag.OccupiedInCutSceneEvent]) return "A cutscene started.";
         if (c[ConditionFlag.LoggingOut]) return "You're logging out.";
         if (c[ConditionFlag.Unconscious]) return "You were knocked out.";
-        if (!travelling && (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51])) return "You changed zones when no travel was asked for.";
+        if (!travelling && Loading) return "You changed zones when no travel was asked for.";
         return null;
     }
 
@@ -241,18 +241,22 @@ public static unsafe class InGame
     /// <summary>A craft is under way, or the crafting log still open after one.</summary>
     public static bool Crafting => PreparingToCraft || Services.Condition[ConditionFlag.Crafting] || Services.Condition[ConditionFlag.ExecutingCraftingAction];
 
+    /// <summary>A loading screen: between zones, or taken across one by the aethernet.</summary>
+    public static bool Loading => Services.Condition[ConditionFlag.BetweenAreas] || Services.Condition[ConditionFlag.BetweenAreas51];
+
     /// <summary>Between zones, teleporting, or casting (a teleport's cast).</summary>
-    public static bool Moving => Services.Condition[ConditionFlag.BetweenAreas] || Services.Condition[ConditionFlag.BetweenAreas51]
+    public static bool Moving => Loading
                                  || Services.Condition[ConditionFlag.Casting] || Services.Condition[ConditionFlag.Jumping61]
                                  || Services.Condition[ConditionFlag.WaitingToVisitOtherWorld];
 
-    /// <summary>What the game is doing with you, for the log: your spot, the conditions that are on, and the windows with the focus.</summary>
+    /// <summary>What the game is doing with you, for the log, in sentences: your spot, the conditions that are on, and the windows with the focus.</summary>
     public static string Doing()
     {
         var on = Enum.GetValues<ConditionFlag>().Distinct().Where(f => f is not (ConditionFlag.None or ConditionFlag.NormalConditions) && Services.Condition[f]).Select(f => f.ToString()).ToList();
-        var at = Me is { } me ? $"at {me.X:0.0}, {me.Y:0.0}, {me.Z:0.0}" : "nowhere";
+        var at = Me is { } me ? $"You're at {me.X:0.0}, {me.Y:0.0}, {me.Z:0.0} in {ZoneName(Territory)}." : "You're not in the world.";
         var windows = GameUi.Focused();
-        return $"{at} in zone {Territory}; {(on.Count > 0 ? string.Join(", ", on) : "nothing special on")}{(windows.Count > 0 ? $"; window in front: {string.Join(", ", windows)}" : string.Empty)}";
+        var busy = on.Count > 0 ? $"The game has you as: {string.Join(", ", on)}." : "The game isn't keeping you busy.";
+        return $"{at} {busy}{(windows.Count > 0 ? $" Window in front: {string.Join(", ", windows)}." : string.Empty)}";
     }
 
     /// <summary>Standing still somewhere: logged in, not between zones, the player there.</summary>
@@ -624,6 +628,10 @@ public static unsafe class InGame
     /// <summary>An item by its name in your client's language, or 0 (none, or the names aren't read yet).</summary>
     public static uint ItemByName(string name) =>
         itemsByName is { } names && names.TryGetValue(name, out var id) ? id : 0;
+
+    /// <summary>A zone's name as the map shows it, or its number.</summary>
+    public static string ZoneName(uint territory) =>
+        Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t) && t.PlaceName.ValueNullable?.Name.ExtractText() is { Length: > 0 } name ? name : $"zone {territory}";
 
     /// <summary>The territory's own name ("s1h1"), for telling residential wards.</summary>
     public static string TerritoryName(uint territory) =>

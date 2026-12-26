@@ -37,6 +37,21 @@ public class AethernetTests
     }
 
     [Fact]
+    public void ASlowTripIsntGivenUpJustBeforeItsLoadingScreen()
+    {
+        var trip = new TripWatch();
+        var at = new DateTime(2026, 12, 26, 12, 0, 0);
+        Assert.False(trip.GaveUp(false, at));
+        // Eight seconds to walk up to the aetheryte and click, then idle for a second before the loading screen.
+        for (var s = 1; s <= 8; s++) Assert.False(trip.GaveUp(true, at.AddSeconds(s)));
+        Assert.False(trip.GaveUp(false, at.AddSeconds(9)));
+        Assert.False(trip.GaveUp(true, at.AddSeconds(10)));
+        // Idle for six seconds on end: it isn't coming.
+        Assert.False(trip.GaveUp(false, at.AddSeconds(11)));
+        Assert.True(trip.GaveUp(false, at.AddSeconds(17)));
+    }
+
+    [Fact]
     public void NoAethernetOrOneStopMeansWalking()
     {
         Assert.Null(Aethernet.Way(Vector3.Zero, new(300, 0, 0), Array.Empty<AethernetStop>()));

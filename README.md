@@ -22,7 +22,7 @@ entrusting to them haven't been tried yet. Start with a small run and a low gil 
    That page has these steps too.
 
 Gil Ledger makes each run's auto-gather list in GatherBuddy Reborn directly, in its loaded code (it works with
-7.5.8.30). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
+7.5.8.31). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
 a later version move what Gil Ledger reaches, a gathering step waits for you to paste the list in its Auto-Gather tab
 (Import from TeamCraft) instead; the run window copies it for you.
 
@@ -49,7 +49,7 @@ settings turns it off.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.40): the site's new address, GatherBuddy Reborn lists made for each
+Since then (0.1.1 to 0.1.41): the site's new address, GatherBuddy Reborn lists made for each
 run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
 gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
 that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting

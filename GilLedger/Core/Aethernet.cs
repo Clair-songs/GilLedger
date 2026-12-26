@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 
@@ -29,5 +30,20 @@ public static class Aethernet
         foreach (var s in stops)
             if (best is not { } b || Vector3.DistanceSquared(p, s.At) < Vector3.DistanceSquared(p, b.At)) best = s;
         return best;
+    }
+}
+
+/// <summary>Tells a trip that never started from one whose loading screen is still to come: idle for a while on end, not since it was asked for.</summary>
+public sealed class TripWatch
+{
+    public static readonly TimeSpan IdleFor = TimeSpan.FromSeconds(6);
+    private DateTime? idleSince;
+
+    /// <param name="busy">On the way: the helper at work, or you not standing still.</param>
+    public bool GaveUp(bool busy, DateTime now)
+    {
+        if (busy) idleSince = null;
+        else idleSince ??= now;
+        return idleSince is { } since && now - since >= IdleFor;
     }
 }
