@@ -583,6 +583,14 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 
 ## Release notes
 
+### 0.1.42 (2026-12-26)
+
+Collectables are counted. The game's own count of an item is asked for normal and high-quality copies, and leaves
+collectables out, so a Rarefied craft would have looked like none were made. An item that can be a collectable is
+now counted slot by slot in your bags, as what you hold is sent to the site. The site plans what can't be sold on the
+market board too: Universalis refuses a request for nothing but such items, and the planner took that for an outage.
+In the game, a run bought the materials for one Rarefied Mythrite Sallet, crafted it and finished.
+
 ### 0.1.41 (2026-12-26)
 
 Fixes to 0.1.40's travel. Lifestream counts an aethernet trip as over once it has clicked the stop, a moment before the

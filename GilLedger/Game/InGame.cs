@@ -68,27 +68,46 @@ public static unsafe class InGame
         return mgr == null ? 0 : mgr->GetGil();
     }
 
-    /// <summary>How many of an item your bags hold (HQ copies too).</summary>
+    /// <summary>How many of an item your bags hold (HQ and collectable copies too).</summary>
     public static int BagCount(uint itemId)
     {
         var mgr = InventoryManager.Instance();
         if (mgr == null) return 0;
         // Crystals live in their own bag: counted there (as the site counts a line's need, the crystal bag with the bags).
-        if (IsCrystal(itemId)) return CrystalCount(mgr, itemId);
+        if (IsCrystal(itemId)) return SlotCount(mgr, itemId, CrystalBag);
+        // The game's own count leaves collectables out, so a Rarefied craft looked like none were made: counted
+        // slot by slot, as what you hold is sent to the site.
+        if (CanBeCollectable(itemId)) return SlotCount(mgr, itemId, Bags);
         return mgr->GetInventoryItemCount(itemId, false, false, false, 0) + mgr->GetInventoryItemCount(itemId, true, false, false, 0);
     }
 
-    private static int CrystalCount(InventoryManager* mgr, uint itemId)
+    private static readonly InventoryType[] CrystalBag = { InventoryType.Crystals };
+
+    private static int SlotCount(InventoryManager* mgr, uint itemId, InventoryType[] places)
     {
-        var c = mgr->GetInventoryContainer(InventoryType.Crystals);
-        if (c == null || !c->IsLoaded) return 0;
         var n = 0;
-        for (var i = 0; i < c->Size; i++)
+        foreach (var place in places)
         {
-            var item = c->GetInventorySlot(i);
-            if (item != null && !item->IsEmpty() && item->GetBaseItemId() == itemId) n += (int)item->GetQuantity();
+            var c = mgr->GetInventoryContainer(place);
+            if (c == null || !c->IsLoaded) continue;
+            for (var i = 0; i < c->Size; i++)
+            {
+                var item = c->GetInventorySlot(i);
+                if (item != null && !item->IsEmpty() && item->GetBaseItemId() == itemId) n += (int)item->GetQuantity();
+            }
         }
         return n;
+    }
+
+    private static readonly Dictionary<uint, bool> Collectables = new();
+
+    /// <summary>Copies of it can be collectables (the Item sheet's IsCollectable): always for a Rarefied craft, by choice for some of what's gathered.</summary>
+    private static bool CanBeCollectable(uint itemId)
+    {
+        if (Collectables.TryGetValue(itemId, out var can)) return can;
+        can = Services.Data.GetExcelSheet<Item>().TryGetRow(itemId, out var item) && (item.IsCollectable || item.AlwaysCollectable);
+        Collectables[itemId] = can;
+        return can;
     }
 
     /// <summary>How many normal-quality copies of an item your bags hold: what a bought one stacks onto.</summary>

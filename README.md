@@ -49,7 +49,7 @@ settings turns it off.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.41): the site's new address, GatherBuddy Reborn lists made for each
+Since then (0.1.1 to 0.1.42): the site's new address, GatherBuddy Reborn lists made for each
 run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
 gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
 that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting
