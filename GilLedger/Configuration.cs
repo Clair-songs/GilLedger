@@ -33,6 +33,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>The most the market board may spend in one run, all together, in gil (0: only the gil agreed for the run).</summary>
     public int MarketCeiling { get; set; }
 
+    /// <summary>What a run's planned worlds run out of is looked for on the others it may buy on (Universalis is asked which).</summary>
+    public bool TryOtherWorlds { get; set; } = true;
+
+    /// <summary>What a run's planned worlds run out of is bought from a vendor when one sells it: for gil, scrips or tomestones.</summary>
+    public bool TryVendors { get; set; } = true;
+
     /// <summary>
     /// Clicks not yet seen working in the game (opening a retainer's item menu, entrusting) go without
     /// holding for you. Off: the run holds before each until you press Continue.

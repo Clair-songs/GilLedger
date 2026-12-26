@@ -37,6 +37,46 @@ public static class ErrandTable
     /// </summary>
     public static readonly UiCall ShopBuy = new(Shop, "i:0 i:{row} i:{count} empty", true, "Recording 2");
 
+    // ---------- scrips and tomestones ----------
+    // What GatherBuddy Reborn (7.5.8.30, its VendorInteractionHelper) sends these windows; seen working in the game
+    // on 2026-12-26 (the Scrip Exchange and Zircon, Solution Nine).
+
+    /// <summary>A scrip exchange's window: a page (Crafters' Scrip (Materials)…), a list within it, and its items. [GatherBuddy Reborn]</summary>
+    public const string InclusionShop = "InclusionShop";
+
+    /// <summary>Opens a page of the scrip exchange (0 is the first). [GatherBuddy Reborn]</summary>
+    public static readonly UiCall ExchangePage = new(InclusionShop, "i:12 u:{page}", false, "GatherBuddy Reborn");
+
+    /// <summary>The scrip exchange's drop-down list of pages (its node), so it shows the page opened. [GatherBuddy Reborn]</summary>
+    public const uint ExchangePageList = 7;
+
+    /// <summary>Opens a list of the page (1 is the first). [GatherBuddy Reborn]</summary>
+    public static readonly UiCall ExchangeList = new(InclusionShop, "i:13 u:{list}", false, "GatherBuddy Reborn");
+
+    /// <summary>Exchanges for <c>count</c> of the item in row <c>row</c> of the list shown. [GatherBuddy Reborn]</summary>
+    public static readonly UiCall ScripBuy = new(InclusionShop, "i:14 u:{row} u:{count}", true, "GatherBuddy Reborn");
+
+    /// <summary>Where the scrip exchange's values say how many items the list shows, the first one's id, and how far apart they are. [GatherBuddy Reborn]</summary>
+    public const int ScripRows = 298, ScripFirst = 300, ScripEach = 18;
+
+    /// <summary>A tomestone shop's window. [GatherBuddy Reborn]</summary>
+    public const string ExchangeCurrency = "ShopExchangeCurrency";
+
+    /// <summary>Exchanges for <c>count</c> of the item in row <c>row</c>. [GatherBuddy Reborn]</summary>
+    public static readonly UiCall TomestoneBuy = new(ExchangeCurrency, "i:0 i:{row} i:{count} empty", true, "GatherBuddy Reborn");
+
+    /// <summary>The windows these shops may ask in (else a yes/no), what says yes in them, and the second one's Exchange button (its node). [GatherBuddy Reborn]</summary>
+    public const string ExchangeCurrencyDialog = "ShopExchangeCurrencyDialog";
+
+    public static readonly string[] ExchangeQuestions = { "ShopExchangeItemDialog", ExchangeCurrencyDialog };
+
+    public const string ExchangeYes = "i:0";
+
+    public const uint ExchangeCurrencyButton = 17;
+
+    /// <summary>Every window a vendor's shop has, its questions first: what's closed after it.</summary>
+    public static readonly string[] ShopWindows = { "ShopExchangeItemDialog", ExchangeCurrencyDialog, InclusionShop, ExchangeCurrency, Shop };
+
     /// <summary>The menu some NPCs open first ("Purchase Furnishings (Tier 1)", "Purchase Items"). [ECommons]</summary>
     public const string SelectString = "SelectString";
 

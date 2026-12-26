@@ -109,8 +109,14 @@ public sealed record RunLine(uint Item, int Amount, int Need, bool Hq = false)
     /// <summary>Withdraw: the retainer's name.</summary>
     public string? Retainer { get; init; }
 
-    /// <summary>Vendor: gil for one.</summary>
+    /// <summary>Vendor: gil for one, or what one exchange costs in <see cref="Currency"/>.</summary>
     public long Price { get; init; }
+
+    /// <summary>Vendor: what it's paid in (<see cref="Coins"/>), the currency's item, or 0 for gil.</summary>
+    public uint Currency { get; init; }
+
+    /// <summary>Vendor: how many one exchange gives (for gil 1).</summary>
+    public int Gives { get; init; } = 1;
 
     /// <summary>Vendor: the NPC's name.</summary>
     public string? Npc { get; init; }
@@ -185,6 +191,12 @@ public sealed record RunFile(
     /// manuals Artisan uses for the run's crafts may cost, apart from <see cref="MaxGil"/> (0: not ticked).
     /// </summary>
     public long ConsumablesGil { get; init; }
+
+    /// <summary>
+    /// Where the site was set to buy (<c>buyOn</c>): data centers as Universalis names them, or one world. What the
+    /// planned worlds run out of is looked for there (<see cref="Elsewhere"/>). Empty: the site didn't say.
+    /// </summary>
+    public IReadOnlyList<string> BuyOn { get; init; } = Array.Empty<string>();
 
     /// <summary>The most the run may spend in all: its gil, and what it may spend on consumables.</summary>
     public long Agreed => MaxGil + ConsumablesGil;
@@ -261,6 +273,7 @@ public sealed record RunFile(
         {
             AnyPrice = JsonRead.Bool(o, "anyPrice"),
             ConsumablesGil = Math.Clamp(JsonRead.Long(o, "consumablesGil") ?? 0, 0, 999_999_999),
+            BuyOn = (o["buyOn"] as JsonArray)?.Select(p => p is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : string.Empty).Where(p => p.Length > 0).ToArray() ?? Array.Empty<string>(),
             RestOf = JsonRead.Str(o, "restOf"),
         };
     }
@@ -310,7 +323,11 @@ public sealed record RunFile(
             case RunStepKind.Vendor:
                 var price = JsonRead.Long(l, "price") ?? -1;
                 if (price < 0) throw new FormatException($"A line of the run's {where} has no price.");
-                return line with { Price = price, Npc = JsonRead.Str(l, "npc"), Zone = JsonRead.Str(l, "zone") };
+                return line with
+                {
+                    Price = price, Npc = JsonRead.Str(l, "npc"), Zone = JsonRead.Str(l, "zone"),
+                    Currency = (uint)Math.Clamp(JsonRead.Long(l, "currency") ?? 0, 0, uint.MaxValue), Gives = Math.Clamp(JsonRead.Int(l, "gives") ?? 1, 1, 999),
+                };
             case RunStepKind.Market:
                 var max = JsonRead.Long(l, "maxPrice") ?? -1;
                 if (max <= 0) throw new FormatException($"A line of the run's {where} has no maxPrice.");
@@ -393,6 +410,7 @@ public sealed record RunFile(
         };
         if (AnyPrice) file["anyPrice"] = true;
         if (ConsumablesGil > 0) file["consumablesGil"] = ConsumablesGil;
+        if (BuyOn.Count > 0) file["buyOn"] = new JsonArray(BuyOn.Select(p => (JsonNode)JsonValue.Create(p)!).ToArray());
         if (RestOf != null) file["restOf"] = RestOf;
         return file;
     }
@@ -410,6 +428,8 @@ public sealed record RunFile(
                 o["price"] = l.Price;
                 o["npc"] = l.Npc;
                 o["zone"] = l.Zone;
+                if (l.Currency != 0) o["currency"] = l.Currency;
+                if (l.Gives > 1) o["gives"] = l.Gives;
                 break;
             case RunStepKind.Market:
                 o["maxPrice"] = l.MaxPrice;

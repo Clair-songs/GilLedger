@@ -73,6 +73,18 @@ public sealed partial class MainWindow
             config.MarketCeiling = Ceilings[Math.Clamp(step + cd, 0, Ceilings.Length - 1)];
             config.Save();
         }
+        if (SwitchRow(i++, "##set-vendors", "Try vendors", "When the market board has run out of something", config.TryVendors,
+                "When the worlds a run was planned for have run out of something, or list it only past the run's prices or gil, the run buys it from a vendor if one sells it: for gil, at no more than the run's price for it (a run at any price tries a dearer vendor after the other worlds), or for crafters' and gatherers' scrips and Allagan tomestones you hold. It spends those without asking, and never other currencies. Off: only a run planned to buy from vendors does."))
+        {
+            config.TryVendors = !config.TryVendors;
+            config.Save();
+        }
+        if (SwitchRow(i++, "##set-elsewhere", "Try other worlds", "When a planned world has run out of something", config.TryOtherWorlds,
+                "When the worlds a run was planned for have run out of something, or list it only above the run's price, and no vendor has it, the run asks Universalis which other world has it and goes there, up to four. Only worlds you chose to buy on, at the same prices and within the same gil. Universalis is sent the items and the places to look in, nothing about you. Off: the run pauses instead."))
+        {
+            config.TryOtherWorlds = !config.TryOtherWorlds;
+            config.Save();
+        }
         if (SwitchRow(i++, "##set-trust", "Trust the new clicks", config.TrustClicks ? "Clicks not yet seen working go ahead by themselves" : "The run holds before each until you press Continue",
                 config.TrustClicks,
                 "Some of the game's windows Gil Ledger clicks through haven't been seen working yet (a retainer's item menu, entrusting). Until you trust them, the run holds before each and waits for Continue (in the HUD or the window), so you can watch it once. Either way, buying stays at or under each line's price and never goes past the agreed gil, unless the run buys at any price; food and medicine for the crafts stay within their own limit."))

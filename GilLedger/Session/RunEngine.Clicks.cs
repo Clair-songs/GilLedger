@@ -85,11 +85,12 @@ public sealed partial class RunEngine
             return;
         }
         var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
+        var also = alsoTried.Count + alsoVendors.Count > 0 ? $" Also tried: {string.Join("; ", alsoVendors.Concat(alsoTried))}." : string.Empty;
         StepProblem(step.Kind switch
         {
             RunStepKind.Market when Consumables.Adds(step) => $"Not bought: {words} (none listed in the quality Artisan uses). Buy them yourself and Resume, or Skip.",
-            RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.",
-            RunStepKind.Vendor => $"Not bought: {words}. Buy them yourself and Resume, or Skip.",
+            RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.{also}",
+            RunStepKind.Vendor => $"Not bought: {words}{(short_.Any(l => l.Currency != 0) ? " (too few scrips or tomestones, or a quest or aetheryte for the vendor is missing)" : string.Empty)}. Buy them yourself and Resume, or Skip.",
             RunStepKind.Withdraw => $"Not taken: {words}. Take them yourself and Resume, or Skip.",
             _ => $"Still in your bags: {words}. Entrust them yourself and Resume, or Skip.",
         });
@@ -98,11 +99,12 @@ public sealed partial class RunEngine
     private void TickClicks()
     {
         // Clicks not yet seen working wait for you (Continue) until you trust them.
-        queue.StepByStep = !config.TrustClicks && queue.Current is { IsAction: true, Key: Guess };
+        var ask = queue.Current is { IsAction: true, Key: Ask };
+        queue.StepByStep = ask || (!config.TrustClicks && queue.Current is { IsAction: true, Key: Guess });
         if (queue.State == QueueState.AwaitingContinue)
         {
             // Done by hand meanwhile (the item moved), or the new clicks trusted since: carried on, as Continue would.
-            if (config.TrustClicks)
+            if (config.TrustClicks && !ask)
             {
                 guessByHand = null;
                 queue.Continue();
@@ -115,7 +117,7 @@ public sealed partial class RunEngine
             }
             else
             {
-                var words = $"Next: {queue.Current?.Label}. This click hasn't been seen working in the game yet: watch it, and press Continue to let it go (or do it yourself). Settings → Trust the new clicks stops this.";
+                var words = ask ? queue.Current!.Label : $"Next: {queue.Current?.Label}. This click hasn't been seen working in the game yet: watch it, and press Continue to let it go (or do it yourself). Settings → Trust the new clicks stops this.";
                 if (!HeldForYou || Message != words)
                 {
                     Status = RunStatus.Waiting;

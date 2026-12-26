@@ -205,6 +205,16 @@ public class MarketRuleTests
     }
 
     [Fact]
+    public void WindowWordsAreOneShortLine()
+    {
+        Assert.Equal("Exchange · Hydrophobic Preservative · 20", MarketRule.WindowWords(new[] { "Exchange", "", "Hydrophobic\nPreservative ", "20", "Exchange", "  " }));
+        Assert.Equal("", MarketRule.WindowWords(Array.Empty<string>()));
+        var cut = MarketRule.WindowWords(new[] { new string('a', 300) });
+        Assert.Equal(240, cut.Length);
+        Assert.EndsWith("…", cut);
+    }
+
+    [Fact]
     public void NewSlotsCountStacks()
     {
         Assert.Equal(1, MarketRule.NewSlots(0, 99, 999));

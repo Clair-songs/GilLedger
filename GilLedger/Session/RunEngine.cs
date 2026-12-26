@@ -51,6 +51,9 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>A click not yet seen working: held for you until you trust the new clicks.</summary>
     private const string Guess = "guess";
 
+    /// <summary>A step's <see cref="Step.Key"/> that's always yours to let go, new clicks trusted or not; its label says why.</summary>
+    private const string Ask = "ask";
+
     private readonly Configuration config;
     private readonly Vendors vendors;
     private readonly RunStore runs;
@@ -142,7 +145,7 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>The key of the character carrying the run out (the site's <c>p_key</c>, its <c>taken_key</c>), or null when not known.</summary>
     public string? RunKey { get; private set; }
 
-    /// <summary>What each market line has spent this run (its budget holds across pauses, resumes and the plugin reloading).</summary>
+    /// <summary>What each line bought for has spent in gil this run (its budget holds across pauses, resumes and the plugin reloading).</summary>
     private readonly Dictionary<RunLine, long> lineSpent = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>What's kept of the run in hand for after a reload (<see cref="Keep"/>).</summary>
@@ -151,7 +154,13 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>A purchase answered yes to and not seen to come yet: a run that pauses meanwhile still counts it.</summary>
     private Purchase? purchase;
 
-    private readonly record struct Purchase(RunLine Line, bool Market, long Cost, int BagsBefore, long GilBefore, DateTime At);
+    private readonly record struct Purchase(RunLine Line, bool Market, long Cost, int BagsBefore, long GilBefore, DateTime At)
+    {
+        /// <summary>Paid in scrips or tomestones (0: in gil): which, how many you had, and what it costs.</summary>
+        public uint Coin { get; init; }
+        public long CoinBefore { get; init; }
+        public long CoinCost { get; init; }
+    }
 
     /// <summary>
     /// How long a purchase answered yes to may take to show (its item, or its gil gone) before it's let go: no other is
@@ -1020,7 +1029,7 @@ public sealed partial class RunEngine : IDisposable
     private static void CloseWindows()
     {
         // A purchase's question first: said no to (closed), never left up under what comes next.
-        foreach (var name in new[] { UiTable.YesNo, UiTable.ContextMenu, ErrandTable.Shop, ErrandTable.ItemSearchResult, ErrandTable.ItemSearch, ErrandTable.SelectIconString })
+        foreach (var name in new[] { UiTable.YesNo, UiTable.ContextMenu }.Concat(ErrandTable.ShopWindows).Concat(new[] { ErrandTable.ItemSearchResult, ErrandTable.ItemSearch, ErrandTable.SelectIconString }))
             GameUi.Close(name);
         foreach (var name in ErrandTable.RetainerInventory) GameUi.Close(name);
         // The retainer's menu and list last (closing the menu says goodbye to the retainer).

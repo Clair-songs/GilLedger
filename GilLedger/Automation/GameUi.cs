@@ -139,6 +139,47 @@ public static unsafe class GameUi
         if (a != null) a->Close(true);
     }
 
+    /// <summary>Clicks a window's button by its node, as the mouse does. False when it isn't there or can't be pressed.</summary>
+    public static bool ClickButton(string name, uint node)
+    {
+        var a = Ready(name);
+        if (a == null) return false;
+        var button = a->GetComponentButtonById(node);
+        if (button == null || !button->IsEnabled) return false;
+        var owner = button->AtkComponentBase.OwnerNode;
+        if (owner == null || !owner->AtkResNode.IsVisible()) return false;
+        var e = (AtkEvent*)owner->AtkResNode.AtkEventManager.Event;
+        if (e == null) return false;
+        a->ReceiveEvent(e->State.EventType, (int)e->Param, e);
+        return true;
+    }
+
+    /// <summary>Makes a window's drop-down list (by its node) show an entry. Nothing happens when it isn't there.</summary>
+    public static void PickInList(string name, uint node, int index)
+    {
+        var a = Ready(name);
+        if (a == null) return;
+        for (var i = 0; i < a->UldManager.NodeListCount; i++)
+        {
+            var n = a->UldManager.NodeList[i];
+            if (n == null || n->NodeId != node || (ushort)n->Type < 1000) continue;
+            var c = n->GetAsAtkComponentNode();
+            if (c == null || c->Component == null) continue;
+            var list = c->GetAsAtkComponentDropdownList();
+            if (list != null) list->SelectItem(index);
+            return;
+        }
+    }
+
+    /// <summary>A whole number among a window's values, or 0.</summary>
+    public static uint Number(string name, int index)
+    {
+        var a = Ready(name);
+        if (a == null || a->AtkValues == null || index < 0 || index >= a->AtkValuesCount) return 0;
+        var v = a->AtkValues[index];
+        return ((int)v.Type & 0xF) is 3 or 5 ? v.UInt : 0;
+    }
+
     /// <summary>The id of the open bag window (the item menu opens "from" it), or 0.</summary>
     public static uint BagWindowId()
     {
@@ -162,6 +203,35 @@ public static unsafe class GameUi
             if (IsText(v.Type) && v.String.Value != null) result[i] = Text(v.String.Value);
         }
         return result;
+    }
+
+    /// <summary>The texts a window shows, as its nodes hold them (its values may not have them all), top to bottom.</summary>
+    public static List<string> ShownTexts(string name)
+    {
+        var list = new List<string>();
+        var a = Ready(name);
+        if (a != null) AddShown(&a->UldManager, list, 0);
+        return list;
+    }
+
+    private static void AddShown(AtkUldManager* m, List<string> list, int depth)
+    {
+        if (m->NodeList == null || depth > 6) return;
+        for (var i = m->NodeListCount - 1; i >= 0; i--)
+        {
+            var n = m->NodeList[i];
+            if (n == null || !n->IsVisible()) continue;
+            if (n->Type == NodeType.Text)
+            {
+                var text = ((AtkTextNode*)n)->NodeText.StringPtr.Value;
+                if (text != null) list.Add(Text(text));
+            }
+            else if ((ushort)n->Type >= 1000)
+            {
+                var c = ((AtkComponentNode*)n)->Component;
+                if (c != null) AddShown(&c->UldManager, list, depth + 1);
+            }
+        }
     }
 
     /// <summary>

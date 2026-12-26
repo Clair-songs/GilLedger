@@ -127,6 +127,13 @@ public static class MarketRule
         return words.Count == 0 || words.All(w => asked.Contains(w[..3], StringComparison.Ordinal));
     }
 
+    /// <summary>A window's texts as one line for the run's log and its question to you: each once, no longer than <paramref name="most"/>.</summary>
+    public static string WindowWords(IEnumerable<string> texts, int most = 240)
+    {
+        var all = string.Join(" · ", texts.Select(t => string.Join(' ', t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).Where(t => t.Length > 0).Distinct());
+        return all.Length <= most ? all : all[..(most - 1)].TrimEnd() + "…";
+    }
+
     private static IEnumerable<string> Words(string text) =>
         new string(text.ToLowerInvariant().Select(c => char.IsLetter(c) ? c : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);

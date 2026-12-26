@@ -55,13 +55,14 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 The run file is the site's (`public/app.js` writes it from `public/planner.js`'s plan), in camelCase JSON: `format` "market-ledger-run", `version`
 1, `id` (the site's uuid), `name`, `createdAt`, `character`, `targets`, `maxGil`, `steps`,
 `estimate`, `anyPrice` (true only when ticked: buy past `maxGil` and each line's price), `consumablesGil` (only when
-**Buy consumables if needed** is ticked: the most the crafts' food and medicine may cost, apart from `maxGil`), and
+**Buy consumables if needed** is ticked: the most the crafts' food and medicine may cost, apart from `maxGil`), `buyOn`
+(where the site was set to buy: Universalis' data centers, or one world; not in a run sent by an older site), and
 `restOf` (the run whose steps left it carries on). Each step has an `id` and a `kind`:
 
 | kind | lines | done by |
 | --- | --- | --- |
 | `withdraw` | item, amount, need, `retainer` (a retainer's name, or "Saddlebag") | the plugin, at a bell |
-| `vendor` | item, amount, need, `price`, `npc`, `zone` | Lifestream, vnavmesh, the plugin |
+| `vendor` | item, amount, need, `price`, `npc`, `zone`; for scrips or tomestones, `currency` (its item) and `gives` (items in one exchange, 1 when left out), with `price` what one exchange costs | Lifestream, vnavmesh, the plugin |
 | `market` | item, amount, need, `maxPrice`, `world` (null: any), `hq` | Lifestream, vnavmesh, the plugin |
 | `gather` | item, amount, need, `job`, `zone`, `timed` (spawns, duration) | GatherBuddy Reborn |
 | `craft` | one `line`, with `recipe`, `job`, `crafts` | Artisan |
@@ -268,6 +269,22 @@ floor doesn't reach, is talked to from within 4.5 yalms, after a walk to the nea
 it, `NearestPointReachable`; a walk not moving for 12 s is asked again), the plugin talks to them, picks the shop in their menu by name, and buys in lots of up to 99
 (`Shop` [i:0, row, count, empty]), the yes/no answered only when it names the price and the item.
 
+**Scrips and tomestones** (`RunEngine.Exchange.cs`; `Core/Coins.cs`, tested): `Vendors` also reads the shops that take
+crafters' and gatherers' scrips and Allagan tomestones, never others' (SpecialShop, reached as the gil shops are, or as a
+page and list of an InclusionShop, the Scrip Exchange): one item for one such currency, its quests done
+(`InGame.QuestDone`). The price is what one exchange costs, checked against the line's; no gil limit counts them, only what
+you hold, and no other currency is spent. The windows (`InclusionShop`, `ShopExchangeCurrency` and their questions) are
+driven as GatherBuddy Reborn's VendorInteractionHelper does (Apache 2.0; its values, not its code): the row is found by the
+item's id in the shop's own list, and the question answered only when it names the item, in its values or
+the texts it shows; one that still doesn't after 1.5 s has its words put in the run's log and waits for your Continue,
+new clicks trusted or not. Both kinds of shop were seen working on 2026-12-26, so their purchases go ahead by themselves.
+
+**When the market runs out** (`RunEngine.GoToVendors`): once the last planned board is closed, a vendor is gone to for
+each item still missing, once for each currency each time the step runs: for gil at no more than the item's highest price
+on its lines (at any price too) and within what's left of their gil, else for scrips or tomestones, as many as those you
+hold buy. What's still missing then is looked for on other worlds; at any price, a dearer gil vendor comes after those.
+Not for food and medicine, or an HQ line. Off with **Try vendors** in Settings.
+
 **The market**: lines grouped by world (yours, and "any", first); for another world, Lifestream's
 world visit from Limsa's aetheryte, and back to your home world after. Only a world Lifestream says is
 on your data center (`CanVisitSameDC`) is visited: its `ChangeWorld` would cross data centers too. Limsa's boards, the board
@@ -283,6 +300,17 @@ for what's still wanted first (`MarketRule.CostPerWanted`: a listing is bought w
 9 at 181 when 2 are wanted) while `MarketRule.WhyNot` allows (`Core/Market.cs`,
 tested), each purchase's question checked to name the listing's cost (`BoardQuestionMatches`). A
 listing gone before the question came is passed for the next, three times at most.
+
+**Other worlds** (`Core/Elsewhere.cs`, tested; `RunEngine.Elsewhere.cs`): once the vendors have been tried too, what's
+still missing is looked for on the other worlds the run may buy on (its `buyOn`, else only the worlds its market
+lines name). Universalis is asked for the items' listings there (`Game/Universalis.cs`: item ids and places, nothing
+else), and the world that gets the most for the least, a further trip counted as 1,500 gil, is visited; then again for
+what's left, four worlds at most each time the step runs, before going home. A board read since the step began isn't
+gone back to. The purchases are the board's own, checked as any other: at most the highest price
+of the item's lines, with what's left of all their gil. An item listed only above the run's price is looked for elsewhere
+too, before the run asks (Gather instead or Any price); the gil agreed running out is asked about at once, unless
+a vendor may have the item: then after going there. Food and medicine
+are bought where you are. Off with **Try other worlds** in Settings.
 
 ## Helpers (`Ipc/*.cs`, `LedgerSession.CheckHelpers`)
 
@@ -541,6 +569,17 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.39 (2026-12-26)
+
+Buying from vendors with crafters' and gatherers' scrips and Allagan tomestones, as the site plans it with Buy from
+vendors when possible. When the market board runs out of something, a vendor who sells it is tried first (Try vendors),
+then the other worlds the run may buy on, which Universalis is asked about (Try other worlds); both are on, and can be
+turned off in Settings. At any price, a gil vendor dearer than the run's price comes after the other worlds. A shop's
+question is read from what it shows as well, and one that doesn't name the item is left to you. In the game, a run
+bought Dryad Sap and Cassava with scrips and Hydrophobic Preservative with tomestones, each purchase let go with
+Continue; they no longer wait for it, which hasn't been tried in the game yet, nor has a vendor gone to because the
+market ran out. A run that needed another world finished its market step.
 
 ### 0.1.38 (2026-12-23)
 

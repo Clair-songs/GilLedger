@@ -14,8 +14,9 @@ namespace GilLedger.Session;
 /// board, the cheapest listings at or under the line's <c>maxPrice</c> (<see cref="MarketRule"/>). Never
 /// past the gil agreed for the run (<c>maxGil</c>), your market ceiling or your gil, and never into the
 /// bag slots you keep free (a run sent at any price, <see cref="RunFile.AnyPrice"/>, skips the gil agreed and
-/// each line's price). Every purchase question the game asks is checked against what was chosen
-/// (the price, and the item's name at a shop) before it's answered yes; anything else is said no to.
+/// each line's price). What the planned worlds ran out of is looked for at vendors, then on other worlds
+/// (<see cref="BoardsDone"/>); scrips and tomestones are spent only in <see cref="ExchangeSteps"/>. Every
+/// purchase question the game asks is checked against what was chosen (the price, and the item's name at a shop) before it's answered yes; anything else is said no to.
 /// </summary>
 public sealed partial class RunEngine
 {
@@ -31,12 +32,8 @@ public sealed partial class RunEngine
     private void Count(RunLine line, bool market, long gil)
     {
         purchase = null;
-        if (!market)
-        {
-            VendorSpent += gil;
-            return;
-        }
-        MarketSpent += gil;
+        if (market) MarketSpent += gil;
+        else VendorSpent += gil;
         if (line.Consumable) kept.ConsumablesSpent = ConsumablesSpent += gil;
         lineSpent[line] = lineSpent.GetValueOrDefault(line) + gil;
         Keep();
@@ -64,8 +61,15 @@ public sealed partial class RunEngine
         if (purchase is not { } p) return false;
         // Logged out, another character or between zones: your bags and gil can't be gone by.
         if (!Services.ClientState.IsLoggedIn || Services.Objects.LocalPlayer == null || Services.PlayerState.ContentId != runBy) return true;
-        if (InGame.BagCount(p.Line.Item) > p.BagsBefore || InGame.Gil() < p.GilBefore)
+        if (InGame.BagCount(p.Line.Item) > p.BagsBefore || (p.Coin == 0 ? InGame.Gil() < p.GilBefore : InGame.CoinCount(p.Coin) < p.CoinBefore))
         {
+            if (p.Coin != 0)
+            {
+                purchase = null;
+                Say(HelperNames.Ledger, $"The last purchase of {InGame.ItemName(p.Line.Item)} went through: {Coins.Words(p.CoinCost, InGame.ItemName(p.Coin))}.");
+                Touch(true);
+                return false;
+            }
             Count(p.Line, p.Market, p.Cost);
             Say(HelperNames.Ledger, $"The last purchase of {InGame.ItemName(p.Line.Item)} went through: {p.Cost:N0} gil counted.");
             Touch(true);
@@ -76,7 +80,9 @@ public sealed partial class RunEngine
         return false;
     }
 
-    private bool Usable(VendorOffer o)
+    private bool Usable(VendorOffer o) => InReach(o) && o.Quests.All(InGame.QuestDone);
+
+    private static bool InReach(VendorOffer o)
     {
         var aetheryte = o.District != null ? Residential.CityAetheryte(o.District) : InGame.AetheryteOf(o.TerritoryId);
         return aetheryte != 0 && InGame.Attuned(aetheryte);
@@ -97,10 +103,21 @@ public sealed partial class RunEngine
         var none = new List<string>();
         foreach (var l in lines)
         {
-            if (vendors.Choose(l.Item, l.Npc, l.Zone, Usable) is { } o) chosen.Add((l, o));
-            else none.Add(InGame.ItemName(l.Item));
+            if (vendors.Choose(l.Item, l.Npc, l.Zone, l.Currency, Usable) is { } o) chosen.Add((l, o));
+            else none.Add($"{InGame.ItemName(l.Item)} ({(vendors.Offers(l.Item).Any(o => o.Currency == l.Currency && o.Located && InReach(o)) ? "a quest to do first" : "an aetheryte not attuned?")})");
         }
-        if (none.Count > 0) Say(HelperNames.Ledger, $"No vendor the plugin can get to sells {string.Join(", ", none)} (an aetheryte not attuned?): left for you.");
+        if (none.Count > 0) Say(HelperNames.Ledger, $"No vendor the plugin can buy from sells {string.Join(", ", none)}: left for you.");
+        segments.AddRange(VendorParts(step, chosen, false));
+    }
+
+    /// <summary>
+    /// Going to each vendor, buying each line and closing the shop. <paramref name="extra"/>: for a market step's lines,
+    /// what the board ran out of (<see cref="GoToVendors"/>).
+    /// </summary>
+    private List<Part> VendorParts(RunStep step, IReadOnlyList<(RunLine Line, VendorOffer Offer)> chosen, bool extra)
+    {
+        var parts = new List<Part>();
+        void Add(string title, Func<List<Step>> steps, string? who = null) => parts.Add(new Part(title, steps, who ?? HelperNames.Ledger));
         // One visit per NPC and place: each of their shops in turn.
         foreach (var g in chosen.GroupBy(c => (c.Offer.NpcId, c.Offer.TerritoryId)))
         {
@@ -114,20 +131,21 @@ public sealed partial class RunEngine
                 Add($"Opening {v.NpcName}'s shop", () => OpenShopSteps(offer, another));
                 first = false;
                 foreach (var (line, o) in shop)
-                    Add($"Buying {InGame.ItemName(line.Item)} from {v.NpcName}", () => BuySteps(step, line, o));
+                    Add($"Buying {InGame.ItemName(line.Item)} from {v.NpcName}", () => o.Currency == 0 ? BuySteps(step, line, o, extra) : ExchangeSteps(step, line, o, extra));
             }
             Add($"Closing {v.NpcName}'s shop", () => new List<Step>
             {
                 Step.Act("Close the shop", () =>
                 {
-                    GameUi.Close(ErrandTable.Shop);
+                    foreach (var name in ErrandTable.ShopWindows) GameUi.Close(name);
                     GameUi.Close(ErrandTable.SelectIconString);
                     GameUi.Close(ErrandTable.SelectString);
                     return StepOutcome.Done;
                 }),
-                Step.Wait("The shop closes", () => !GameUi.IsOpen(ErrandTable.Shop), TimeSpan.FromSeconds(3), StepStatus.Done),
+                Step.Wait("The shop closes", () => !ErrandTable.ShopWindows.Any(GameUi.IsOpen), TimeSpan.FromSeconds(3), StepStatus.Done),
             });
         }
+        return parts;
     }
 
     private List<Step> VendorTravelSteps(VendorOffer v)
@@ -164,7 +182,7 @@ public sealed partial class RunEngine
             Run = () =>
             {
                 if (used == DateTime.MinValue) used = DateTime.UtcNow;
-                if (GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Done;
+                if (ShopOpen(v)) return StepOutcome.Done;
                 if (InGame.MenuEntries() != null)
                 {
                     if (++menus > 3) return StepOutcome.Halt($"{v.NpcName}'s menus went on and on.");
@@ -191,7 +209,7 @@ public sealed partial class RunEngine
         };
         Step PickShop() => new()
         {
-            Label = $"Choose \"{v.ShopName}\" in {v.NpcName}'s menu",
+            Label = $"Choose \"{(v.Currency == 0 ? v.ShopName : string.Join(" / ", v.Menus))}\" in {v.NpcName}'s menu",
             IsAction = true,
             Run = () =>
             {
@@ -200,7 +218,10 @@ public sealed partial class RunEngine
                 if (i < 0 && v.ShopName.Length > 0)
                     i = menu.Entries.FindIndex(e => e.Trim().Length > 0
                                                     && (e.Contains(v.ShopName.Trim(), StringComparison.OrdinalIgnoreCase) || v.ShopName.Contains(e.Trim(), StringComparison.OrdinalIgnoreCase)));
-                if (i < 0) return StepOutcome.Halt($"{v.NpcName}'s menu has no \"{v.ShopName}\" (it shows: {string.Join(" | ", menu.Entries)}).");
+                // A scrip or tomestone shop may be a few menus in: whichever of their words this one shows, the nearest the shop first.
+                foreach (var words in v.Menus.Reverse())
+                    if (i < 0) i = menu.Entries.FindIndex(e => string.Equals(e.Trim().TrimEnd('.'), words.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
+                if (i < 0) return StepOutcome.Halt($"{v.NpcName}'s menu has no \"{(v.Currency == 0 ? v.ShopName : string.Join(" / ", v.Menus))}\" (it shows: {string.Join(" | ", menu.Entries)}).");
                 var call = menu.Addon == ErrandTable.SelectIconString ? ErrandTable.IconMenuPick : ErrandTable.MenuPick;
                 return GameUi.Fire(call, UiCallValues.Of(("index", i))) ? StepOutcome.Done : StepOutcome.Halt($"{v.NpcName}'s menu closed.");
             },
@@ -216,7 +237,7 @@ public sealed partial class RunEngine
         {
             Step.Act("Close the last shop", () =>
             {
-                GameUi.Close(ErrandTable.Shop);
+                foreach (var name in ErrandTable.ShopWindows) GameUi.Close(name);
                 return StepOutcome.Done;
             }),
             new Step
@@ -224,7 +245,7 @@ public sealed partial class RunEngine
                 Label = $"The shop closes ({v.NpcName}'s menu may come back)",
                 Run = () =>
                 {
-                    if (GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Waiting;
+                    if (ErrandTable.ShopWindows.Any(GameUi.IsOpen)) return StepOutcome.Waiting;
                     if (InGame.MenuEntries() != null) return StepOutcome.Done;
                     if (closedAt == DateTime.MinValue) closedAt = DateTime.UtcNow;
                     return FreeToUse() && DateTime.UtcNow - closedAt > TimeSpan.FromMilliseconds(400) ? StepOutcome.Done : StepOutcome.Waiting;
@@ -248,7 +269,8 @@ public sealed partial class RunEngine
         };
     }
 
-    private List<Step> BuySteps(RunStep step, RunLine line, VendorOffer v)
+    /// <param name="extra">The line is a market one: bought with what's left of its gil, and what can't be is left for the next place, without a pause.</param>
+    private List<Step> BuySteps(RunStep step, RunLine line, VendorOffer v, bool extra)
     {
         var before = 0;
         long gilBefore = 0;
@@ -273,6 +295,11 @@ public sealed partial class RunEngine
                     if (!GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
                     if (!AnyPrice && v.Price > price) return StepOutcome.Halt($"{v.NpcName} sells {name} for {v.Price:N0} gil, more than the run's {price:N0}.");
                     n = Math.Min(missing, Math.Min(MaxPerPurchase, stack));
+                    if (extra && (n = (int)Math.Min(n, Math.Max(0, GilForVendor(LinesFor(step, line.Item))) / Math.Max(1, v.Price))) <= 0)
+                    {
+                        Say(HelperNames.Ledger, $"{name} costs {v.Price:N0} gil here, more than what's left for it: {missing} left.");
+                        return Finished();
+                    }
                     if (MarketRule.VendorWhyNot(v.Price, n, GilCap, RunSpent, InGame.Gil()) is { } why) return StepOutcome.Halt($"Not bought: {why}.");
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), n, stack)) return StepOutcome.Halt($"{BagsNearlyFull()}.");
@@ -338,33 +365,45 @@ public sealed partial class RunEngine
 
     private void AddMarket(RunStep step)
     {
+        ForgetElsewhere();
         var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
-        var home = InGame.HomeWorld();
         var here = InGame.CurrentWorld();
         // The world you're on (and "any") first, then each other world.
         var byWorld = lines.GroupBy(l => string.IsNullOrEmpty(l.World) ? here : l.World!, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => string.Equals(g.Key, here, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (var g in byWorld)
+        foreach (var g in byWorld) segments.AddRange(BoardParts(step, g.Key, g.ToList(), g == byWorld[^1], false));
+        foreach (var g in byWorld) AddHome(g.Key);
+        AddHome(InGame.HomeWorld());
+    }
+
+    /// <summary>
+    /// A world's board: going there, buying each line, closing it. After the <paramref name="last"/> one, what's still
+    /// missing is looked for elsewhere (<see cref="BoardsDone"/>); <paramref name="extra"/>: this one is such a world.
+    /// </summary>
+    private List<Part> BoardParts(RunStep step, string world, IReadOnlyList<RunLine> lines, bool last, bool extra)
+    {
+        var parts = new List<Part> { new($"Going to a market board on {world}", () => BoardSteps(world), HelperNames.Lifestream) };
+        foreach (var line in lines)
+            parts.Add(new Part($"Buying {InGame.ItemName(line.Item)} on the market board", () => ListingSteps(step, line, extra), HelperNames.Ledger));
+        parts.Add(new Part("Closing the market board", () => new List<Step>
         {
-            var world = g.Key;
-            Add($"Going to a market board on {world}", () => BoardSteps(world), HelperNames.Lifestream);
-            foreach (var l in g)
+            Step.Act("Close the board", () =>
             {
-                var line = l;
-                Add($"Buying {InGame.ItemName(line.Item)} on the market board", () => ListingSteps(step, line));
-            }
-            Add("Closing the market board", () => new List<Step>
-            {
-                Step.Act("Close the board", () =>
-                {
-                    GameUi.Close(ErrandTable.ItemSearchResult);
-                    GameUi.Close(ErrandTable.ItemSearch);
-                    return StepOutcome.Done;
-                }),
-            });
-        }
-        if (home.Length > 0 && (visited || byWorld.Any(g => !string.Equals(g.Key, home, StringComparison.OrdinalIgnoreCase))))
-            Add($"Back to {home}", () => InGame.CurrentWorld() == home ? new List<Step>() : HubSteps(null).Concat(WorldSteps(home)).ToList(), HelperNames.Lifestream);
+                GameUi.Close(ErrandTable.ItemSearchResult);
+                GameUi.Close(ErrandTable.ItemSearch);
+                return last ? BoardsDone(step) : StepOutcome.Done;
+            }),
+        }, HelperNames.Ledger));
+        return parts;
+    }
+
+    /// <summary>Home again as the step's last part, once, when it goes to <paramref name="world"/> (or you're away already).</summary>
+    private void AddHome(string world)
+    {
+        var home = InGame.HomeWorld();
+        if (goesHome || home.Length == 0 || (!visited && string.Equals(world, home, StringComparison.OrdinalIgnoreCase))) return;
+        goesHome = true;
+        Add($"Back to {home}", () => InGame.CurrentWorld() == home ? new List<Step>() : HubSteps(null).Concat(WorldSteps(home)).ToList(), HelperNames.Lifestream);
     }
 
     private List<Step> BoardSteps(string world)
@@ -406,14 +445,17 @@ public sealed partial class RunEngine
         return steps;
     }
 
-    private List<Step> ListingSteps(RunStep step, RunLine line)
+    /// <param name="extra">On a world the line wasn't planned for: at the price and with the gil of all the item's lines.</param>
+    private List<Step> ListingSteps(RunStep step, RunLine line, bool extra)
     {
         var name = InGame.ItemName(line.Item);
+        boardsRead.Add((line.Item, InGame.CurrentWorld()));
+        var lines = extra ? LinesFor(step, line.Item) : new List<RunLine> { line };
         // Read as each listing is chosen: the Any price button can change them while the step runs.
         // Consumables have gil of their own, any price or not.
         var eat = line.Consumable;
-        long MaxPrice() => AnyPrice || eat ? MarketRule.NoLimit : line.MaxPrice;
-        long Budget() => AnyPrice || eat ? MarketRule.NoLimit : MarketRule.LineBudget(line.Amount, line.MaxPrice);
+        long MaxPrice() => eat ? MarketRule.NoLimit : PriceLimit(lines);
+        long Left() => eat ? MarketRule.NoLimit : GilLeft(lines);
         long Cap() => eat ? File?.ConsumablesGil ?? 0 : GilCap;
         long SpentOfIt() => eat ? ConsumablesSpent : RunSpent;
         var before = 0;
@@ -475,13 +517,13 @@ public sealed partial class RunEngine
                     string? firstWhy = null;
                     var roomShort = false;
                     var maxPrice = MaxPrice();
-                    var budget = Budget();
+                    var lineLeft = Left();
                     // Cheapest for what's still wanted first (a listing is bought whole), then by its price each.
                     foreach (var l in listings.OrderBy(l => MarketRule.CostPerWanted(l.UnitPrice, l.Quantity, l.TotalTax, missing)).ThenBy(l => l.UnitPrice))
                     {
                         // (Artisan set to a food's normal quality doesn't use its high quality.)
                         if (tried.Contains(l.ListingId) || (eat && l.Hq != line.Hq)) continue;
-                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, budget - lineSpent.GetValueOrDefault(line), runLeft, gil, line.Hq, l.Hq, byCeiling);
+                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, lineLeft, runLeft, gil, line.Hq, l.Hq, byCeiling);
                         if (why != null)
                         {
                             firstWhy ??= why;
@@ -518,6 +560,15 @@ public sealed partial class RunEngine
                         var anyByCeiling = MarketRule.ByCeiling(MarketRule.NoLimit, RunSpent, config.MarketCeiling, MarketSpent);
                         var fits = listings.Where(l => !tried.Contains(l.ListingId)
                             && MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, MarketRule.NoLimit, missing, MarketRule.NoLimit, anyLeft, gil, line.Hq, l.Hq, anyByCeiling) == null).ToList();
+                        // Only its price is in the way: another world may have it for less, so it's asked about after those.
+                        // (And a vendor may have it, whatever is in the way here.)
+                        if ((fits.Count > 0 && VendorFor(step, line) != null)
+                            || (fits.Any(l => MarketRule.Cost(l.UnitPrice, l.Quantity, l.TotalTax) <= runLeft) && (extra || MayLookElsewhere(line.Item))))
+                        {
+                            if (!tooDear.TryGetValue(line.Item, out var was) || fits.Min(l => l.UnitPrice) < was.Fits.Min(l => l.UnitPrice)) tooDear[line.Item] = (line, fits);
+                            Say(HelperNames.Ledger, $"{name} is listed here only past the run's prices or gil: {missing} left.");
+                            return Finished();
+                        }
                         if (fits.Count > 0) return AskOverLimit(step, line, fits);
                     }
                     Say(HelperNames.Ledger, $"No listing of {name} to buy here ({firstWhy ?? "none listed"}): {missing} left.");

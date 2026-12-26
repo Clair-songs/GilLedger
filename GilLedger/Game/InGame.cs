@@ -209,6 +209,9 @@ public static unsafe class InGame
         return ui != null && ui->IsAetheryteUnlocked(aetheryte);
     }
 
+    /// <summary>Whether you've done a quest (a shop's own, say).</summary>
+    public static bool QuestDone(uint quest) => QuestManager.IsQuestComplete(quest);
+
     public static uint Territory => Services.ClientState.TerritoryType;
 
     public static Vector3? Me => Services.Objects.LocalPlayer?.Position;
@@ -421,6 +424,36 @@ public static unsafe class InGame
             row++;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// The row of an open scrip or tomestone shop that gives an item, by its id: in the list a scrip exchange shows, or in
+    /// the tomestone shop's own (the game's AgentShop). -1 when it isn't there.
+    /// </summary>
+    public static int ExchangeRow(VendorOffer v, uint itemId)
+    {
+        if (v.Page >= 0)
+        {
+            var rows = Math.Min(200, GameUi.Number(ErrandTable.InclusionShop, ErrandTable.ScripRows));
+            for (var i = 0; i < rows; i++)
+                if (GameUi.Number(ErrandTable.InclusionShop, ErrandTable.ScripFirst + i * ErrandTable.ScripEach) == itemId) return i;
+            return -1;
+        }
+        var agent = AgentShop.Instance();
+        if (agent == null || agent->ItemReceive == null || agent->ItemReceiveCount <= 0) return -1;
+        var gets = agent->ItemReceiveSpan;
+        for (var i = 0; i < gets.Length; i++)
+            if (gets[i].ItemId == itemId) return i;
+        return -1;
+    }
+
+    /// <summary>How many of a currency you hold: a scrip or a tomestone (<see cref="Coins"/>).</summary>
+    public static long CoinCount(uint currency)
+    {
+        var cm = CurrencyManager.Instance();
+        if (cm != null && cm->HasItem(currency)) return cm->GetItemCount(currency);
+        var mgr = InventoryManager.Instance();
+        return mgr == null ? 0 : Math.Max(mgr->GetTomestoneCount(currency), mgr->GetInventoryItemCount(currency));
     }
 
     // ---------------------------------------------------------------------------------------------
