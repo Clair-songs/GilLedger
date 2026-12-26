@@ -9,12 +9,13 @@ namespace GilLedger.Game;
 /// <summary>
 /// Getting about faster on a run: the mount roulette where the zone lets you ride (the
 /// TerritoryType row's Mount), Sprint where it doesn't, and getting down before using something.
-/// General actions by their GeneralAction rows: Sprint 4, Mount Roulette 9, Dismount 23 (each used
+/// General actions by their GeneralAction rows: Jump 2, Sprint 4, Mount Roulette 9, Dismount 23 (each used
 /// only when the game says it can be, and its name from the game's sheet is logged the first time,
 /// so a wrong row shows in the log). Framework thread.
 /// </summary>
 public static unsafe class Movement
 {
+    public const uint Jump = 2;
     public const uint Sprint = 4;
     public const uint MountRoulette = 9;
     public const uint Dismount = 23;
@@ -84,6 +85,9 @@ public static unsafe class Movement
         if (Mounted) return;
         if (Use(Sprint, say)) say("Sprinting.");
     }
+
+    /// <summary>A jump on the spot, on foot only (on a mount it may take off).</summary>
+    public static bool TryJump(Action<string> say) => Landed && Use(Jump, say);
 
     /// <summary>Gets down from the mount (before talking to someone or using something); true when it asked to.</summary>
     public static bool GetDown(Action<string> say) => Mounted && Use(Dismount, say);

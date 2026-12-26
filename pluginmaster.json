@@ -3,7 +3,7 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.39.0",
+    "AssemblyVersion": "0.1.40.0",
     "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1798260987,
+    "LastUpdate": 1798262384,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "Runs can buy from vendors with crafters' and gatherers' scrips and Allagan tomestones (tick Buy from vendors when possible when planning on the site). When the market board runs out of something, the run now tries a vendor who sells it, then other worlds. It spends scrips and tomestones without asking: turn off Try vendors or Try other worlds in Settings if you don't want this."
+    "Changelog": "In cities, runs now take the aethernet when it saves a long walk. A character who gets stuck on the way jumps and steps aside, then goes back to the aetheryte and tries again, before the run pauses."
   }
 ]

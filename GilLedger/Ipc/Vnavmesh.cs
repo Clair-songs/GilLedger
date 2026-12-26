@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Numerics;
 using GilLedger.Core;
 using GilLedger.Session;
@@ -18,7 +19,8 @@ namespace GilLedger.Ipc;
 /// <c>Path.Stop</c> (line 42). Checked again on master in November 2026 (lines unchanged), with
 /// <c>SimpleMove.PathfindAndMoveCloseTo</c> (Vector3, bool fly, float range) → bool (line 54) and
 /// <c>Query.Mesh.NearestPointReachable</c> (Vector3, float halfExtentXZ, float halfExtentY) → Vector3? (line 37),
-/// for an NPC behind a counter (as Decorium's plugin 1.0.4).
+/// for an NPC behind a counter (as Decorium's plugin 1.0.4). For a walk that's stuck (December 2026):
+/// <c>Path.GetMovementAllowed</c> → bool, <c>Path.SetMovementAllowed</c> (bool), <c>Path.ListWaypoints</c> → List of Vector3.
 /// </remarks>
 public sealed class Vnavmesh
 {
@@ -33,6 +35,9 @@ public sealed class Vnavmesh
     private readonly ICallGateSubscriber<object> cancelPathfinds;
     private readonly ICallGateSubscriber<Vector3, bool, float, bool> pathfindAndMoveCloseTo;
     private readonly ICallGateSubscriber<Vector3, float, float, Vector3?> nearestReachable;
+    private readonly ICallGateSubscriber<bool> movementAllowed;
+    private readonly ICallGateSubscriber<bool, object> allowMovement;
+    private readonly ICallGateSubscriber<List<Vector3>> waypoints;
 
     public Vnavmesh()
     {
@@ -45,9 +50,12 @@ public sealed class Vnavmesh
         cancelPathfinds = pi.GetIpcSubscriber<object>("vnavmesh.Nav.PathfindCancelAll");
         pathfindAndMoveCloseTo = pi.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo");
         nearestReachable = pi.GetIpcSubscriber<Vector3, float, float, Vector3?>("vnavmesh.Query.Mesh.NearestPointReachable");
+        movementAllowed = pi.GetIpcSubscriber<bool>("vnavmesh.Path.GetMovementAllowed");
+        allowMovement = pi.GetIpcSubscriber<bool, object>("vnavmesh.Path.SetMovementAllowed");
+        waypoints = pi.GetIpcSubscriber<List<Vector3>>("vnavmesh.Path.ListWaypoints");
     }
 
-    public static string Calls => "Nav.IsReady · SimpleMove.PathfindAndMoveTo · SimpleMove.PathfindAndMoveCloseTo · SimpleMove.PathfindInProgress · Query.Mesh.NearestPointReachable · Path.IsRunning · Path.Stop";
+    public static string Calls => "Nav.IsReady · SimpleMove.PathfindAndMoveTo · SimpleMove.PathfindAndMoveCloseTo · SimpleMove.PathfindInProgress · Query.Mesh.NearestPointReachable · Path.IsRunning · Path.Stop · Path.GetMovementAllowed · Path.SetMovementAllowed · Path.ListWaypoints";
 
     public bool Installed => Plugins.Loaded(InternalName);
 
@@ -93,6 +101,15 @@ public sealed class Vnavmesh
 
     /// <summary>Finding a path or walking one.</summary>
     public bool Busy => Pathfinding || Walking;
+
+    /// <summary>Another plugin has it hold still: it says it's walking, and doesn't move you.</summary>
+    public bool Held => !guard.Call("Path.GetMovementAllowed", () => movementAllowed.InvokeFunc(), true);
+
+    /// <summary>Lets it move you again (<see cref="Held"/>).</summary>
+    public void LetGo() => guard.Do("Path.SetMovementAllowed", () => allowMovement.InvokeAction(true));
+
+    /// <summary>The points still ahead on the path it's walking.</summary>
+    public List<Vector3> Ahead => guard.Call("Path.ListWaypoints", () => waypoints.InvokeFunc(), new List<Vector3>());
 
     /// <summary>Stops walking (safe to call whenever: nothing happens when it isn't).</summary>
     public void Stop()

@@ -266,8 +266,18 @@ residential districts, then in them, whose aetheryte you've attuned to. Lifestre
 (or, for a residential district, its city's Residential District Aethernet to ward 1), vnavmesh walks
 to them (the path ending within reach, `PathfindAndMoveCloseTo`; one behind a counter, whose own spot the
 floor doesn't reach, is talked to from within 4.5 yalms, after a walk to the nearest floor that reaches
-it, `NearestPointReachable`; a walk not moving for 12 s is asked again), the plugin talks to them, picks the shop in their menu by name, and buys in lots of up to 99
+it, `NearestPointReachable`), the plugin talks to them, picks the shop in their menu by name, and buys in lots of up to 99
 (`Shop` [i:0, row, count, empty]), the yes/no answered only when it names the price and the item.
+
+**A walk that's stuck** (`Core/Unstuck.cs`, tested; `RunEngine.WalkSteps`), under way but not moving for 6 s: where you are,
+what the game is doing and the path's next point go in the run's log, vnavmesh is let go if another plugin has it hold
+still, and you jump, step 4 yalms aside and walk on; three times (one side, the other, back), then once from the zone's
+aetheryte again, then the run pauses. One step aside freed a walk in Solution Nine on 26 December 2026.
+
+**The aethernet** (`Core/Aethernet.cs`, tested; `Game/AethernetMap.cs`; `RunEngine.AethernetSteps`): before any walk in a city
+(to a vendor, a market board or a summoning bell), the aethernet is taken when it leaves at least 60 yalms less to walk,
+between stops you're attuned to in the same zone (Lifestream's `AethernetTeleportById`). The stops' spots come from the zone's `planmap.lgb`.
+When it doesn't take you, you walk, and that zone's aethernet isn't tried again in the step. Seen working in Old Sharlayan and Solution Nine on 26 December 2026.
 
 **Scrips and tomestones** (`RunEngine.Exchange.cs`; `Core/Coins.cs`, tested): `Vendors` also reads the shops that take
 crafters' and gatherers' scrips and Allagan tomestones, never others' (SpecialShop, reached as the gil shops are, or as a
@@ -347,8 +357,8 @@ The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 | GatherBuddy Reborn (`GatherBuddyReborn`) | `GatherBuddyReborn.IsAutoGatherEnabled` → bool, `.SetAutoGatherEnabled` (bool), `.IsAutoGatherWaiting` → bool, `.GetAutoGatherStatusText` → string | `GatherBuddy/Plugin/GatherBuddyIpc.cs` (published by its EzIPC, `Plugin/EzIpc.cs`, prefix its InternalName; upstream main, commit a204f2f) |
 | … lists directly (no IPC) | its `GatherBuddy.AutoGather` → `_plugin` → `AutoGatherListsManager` (`Lists`, `AddList`, `ToggleList`, `DeleteList`), `AutoGatherList` (`Name`, `Description`, `Enabled`, `Add`), `GatherBuddy.GameData` (`Gatherables`, `Fishes`) | `GatherBuddy/GatherBuddy.cs`, `AutoGather/AutoGather.cs`, `AutoGather/Lists/AutoGatherListsManager*.cs`, `AutoGather/Lists/AutoGatherList.cs`, `GatherBuddy.GameData/GameData.cs` (upstream main, commit 24f24fd = 7.5.8.9), and the names checked in its built DLL |
 | … with list IPC | `.GetAutoGatherLists` → Dictionary&lt;string, bool&gt;, `.SetAutoGatherList` (string, Dictionary&lt;uint, uint&gt;, string?) → int, `.SetAutoGatherListEnabled` (string, bool) → bool, `.DeleteAutoGatherList` (string) → bool | the same file on HenryBaylis/GatherBuddyReborn `feature/autogather-list-ipc` (commit 240b220), and `AutoGather/Lists/AutoGatherListsManager.External.cs`. (Upstream's EzIPC publishes functions of at most one argument; the fork's, up to four, which these need.) |
-| vnavmesh (`vnavmesh`) | `vnavmesh.Nav.IsReady`, `.SimpleMove.PathfindAndMoveTo` (Vector3, bool) → bool, `.SimpleMove.PathfindAndMoveCloseTo` (Vector3, bool, float range) → bool (an older vnavmesh without it: walked to the spot), `.SimpleMove.PathfindInProgress`, `.Query.Mesh.NearestPointReachable` (Vector3, float, float) → Vector3?, `.Path.IsRunning`, `.Path.Stop`, `.Nav.PathfindCancelAll` (only while a path is being worked out: it reloads the mesh) | `vnavmesh/IPCProvider.cs`, lines 17, 25, 37, 42–43, 53–55 (commit 6fc8072; master, November 2026) |
-| Lifestream (`Lifestream`) | `Lifestream.Teleport` (uint, byte) → bool, `.ChangeWorld` (string) → bool, `.CanVisitSameDC` (string) → bool, `.GoToHousingAddress` (AddressBookEntryTuple), `.IsBusy` → bool, `.Abort`, `.ExecuteCommand` (string; the "/li" fallback, only when the call itself isn't there: an answer of false is a no) | `Lifestream/IPC/IPCProvider.cs`, lines 35, 59, 65, 71, 78, 102, 139, 241 (commit b363201); the tuple in `Lifestream/Data/AddressBookEntry.cs` |
+| vnavmesh (`vnavmesh`) | `vnavmesh.Nav.IsReady`, `.SimpleMove.PathfindAndMoveTo` (Vector3, bool) → bool, `.SimpleMove.PathfindAndMoveCloseTo` (Vector3, bool, float range) → bool (an older vnavmesh without it: walked to the spot), `.SimpleMove.PathfindInProgress`, `.Query.Mesh.NearestPointReachable` (Vector3, float, float) → Vector3?, `.Path.IsRunning`, `.Path.Stop`, `.Nav.PathfindCancelAll` (only while a path is being worked out: it reloads the mesh); for a stuck walk `.Path.GetMovementAllowed`, `.Path.SetMovementAllowed` (bool), `.Path.ListWaypoints` | `vnavmesh/IPCProvider.cs`, lines 17, 25, 37, 42–47, 53–55 (commit 6fc8072; master, December 2026) |
+| Lifestream (`Lifestream`) | `Lifestream.Teleport` (uint, byte) → bool, `.AethernetTeleportById` (uint) → bool, `.ChangeWorld` (string) → bool, `.CanVisitSameDC` (string) → bool, `.GoToHousingAddress` (AddressBookEntryTuple), `.IsBusy` → bool, `.Abort`, `.ExecuteCommand` (string; the "/li" fallback, only when the call itself isn't there: an answer of false is a no) | `Lifestream/IPC/IPCProvider.cs`, lines 35, 59, 65, 71, 78, 102, 167, 241 (commit b363201); the tuple in `Lifestream/Data/AddressBookEntry.cs` |
 | AutoRetainer (`AutoRetainer`) | `AutoRetainer.GetSuppressed` → bool, `.SetSuppressed` (bool), `.GetOfflineCharacterData` (ulong) → its OfflineCharacterData (subscribed as object: Dalamud hands it over as JSON; `RetainerData`, `Name`, `RetainerID`, fields of AutoRetainerAPI's `Configuration/OfflineCharacterData.cs` and `OfflineRetainerData.cs`), `AutoRetainer.PluginState.IsBusy` → bool | `AutoRetainer/Modules/IPC.cs` lines 22–23, 27; `Modules/EzIPCManagers/IPC_PluginState.cs` line 15 (commit cc020df). It has no IPC to entrust or withdraw. Decorium's plugin asks "AutoRetainer.IsBusy", which isn't published. |
 | Allagan Tools (`InventoryTools`) | `AllaganTools.IsInitialized` → bool, `.GetCharactersOwnedByActive` (bool) → HashSet&lt;ulong&gt;, `.GetCharacterItems` (ulong) → HashSet&lt;ulong[]&gt; (each CriticalCommonLib's `InventoryItem.ToNumeric()`: container, slot, item, quantity…) | `InventoryTools/IPC/IPCService.cs`, lines 571–593 (commit 70a9f41); `ToNumeric` in CriticalCommonLib `Models/InventoryItem.cs` line 832 |
 
@@ -569,6 +579,16 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.40 (2026-12-26)
+
+In cities, the aethernet is taken when it saves at least 60 yalms of walking (Lifestream takes it, between stops you're
+attuned to in the same zone); when it doesn't take you, you walk. A walk that stands still for 6 seconds is freed: a jump
+and a few steps aside, up to three times, then once from the zone's aetheryte again, before the run pauses; the run's log
+says where you were and what the game was doing. In the game, a step aside freed a walk in Solution Nine, a run
+took the aethernet in Old Sharlayan and in Solution Nine, a vendor was gone to because the market ran out, and
+tomestones were spent without waiting for Continue. Not tried in the game yet: going back to the aetheryte, walking after
+the aethernet fails, and the aethernet on the way to a market board or a summoning bell.
 
 ### 0.1.39 (2026-12-26)
 

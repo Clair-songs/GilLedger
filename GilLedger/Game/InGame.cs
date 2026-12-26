@@ -246,6 +246,15 @@ public static unsafe class InGame
                                  || Services.Condition[ConditionFlag.Casting] || Services.Condition[ConditionFlag.Jumping61]
                                  || Services.Condition[ConditionFlag.WaitingToVisitOtherWorld];
 
+    /// <summary>What the game is doing with you, for the log: your spot, the conditions that are on, and the windows with the focus.</summary>
+    public static string Doing()
+    {
+        var on = Enum.GetValues<ConditionFlag>().Distinct().Where(f => f is not (ConditionFlag.None or ConditionFlag.NormalConditions) && Services.Condition[f]).Select(f => f.ToString()).ToList();
+        var at = Me is { } me ? $"at {me.X:0.0}, {me.Y:0.0}, {me.Z:0.0}" : "nowhere";
+        var windows = GameUi.Focused();
+        return $"{at} in zone {Territory}; {(on.Count > 0 ? string.Join(", ", on) : "nothing special on")}{(windows.Count > 0 ? $"; window in front: {string.Join(", ", windows)}" : string.Empty)}";
+    }
+
     /// <summary>Standing still somewhere: logged in, not between zones, the player there.</summary>
     public static bool Settled => Services.ClientState.IsLoggedIn && Services.Objects.LocalPlayer != null && !Moving;
 

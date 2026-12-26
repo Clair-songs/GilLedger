@@ -33,6 +33,9 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>How close is close enough to use something; how near an NPC before talking to them.</summary>
     private const float Reach = 3f;
 
+    /// <summary>A walk under way that hasn't moved half a yalm in this long is stuck.</summary>
+    private static readonly TimeSpan StuckAfter = TimeSpan.FromSeconds(6);
+
     private const float NpcReach = 2f;
 
     /// <summary>

@@ -14,7 +14,7 @@ namespace GilLedger.Ipc;
 /// ECommons' EzIPC, each published as "Lifestream.Name"): <c>ExecuteCommand</c> (string) (line 35),
 /// <c>GoToHousingAddress</c> (AddressBookEntryTuple) (line 59), <c>IsBusy</c> → bool (line 65),
 /// <c>Abort</c> (line 71), <c>CanVisitSameDC</c> (string) → bool (line 78), <c>ChangeWorld</c> (string) →
-/// bool (line 102), <c>AethernetTeleport</c> (string) → bool (line 139), <c>Teleport</c> (uint aetheryte,
+/// bool (line 102), <c>AethernetTeleportById</c> (uint, an Aetheryte row) → bool (line 167), <c>Teleport</c> (uint aetheryte,
 /// byte subIndex) → bool (line 241).
 /// </remarks>
 public sealed class Lifestream
@@ -25,6 +25,7 @@ public sealed class Lifestream
     private readonly ICallGateSubscriber<bool> isBusy;
     private readonly ICallGateSubscriber<object> abort;
     private readonly ICallGateSubscriber<uint, byte, bool> teleport;
+    private readonly ICallGateSubscriber<uint, bool> aethernet;
     private readonly ICallGateSubscriber<string, bool> changeWorld;
     private readonly ICallGateSubscriber<string, bool> canVisitSameDc;
     private readonly ICallGateSubscriber<string, object> executeCommand;
@@ -36,6 +37,7 @@ public sealed class Lifestream
         isBusy = pi.GetIpcSubscriber<bool>("Lifestream.IsBusy");
         abort = pi.GetIpcSubscriber<object>("Lifestream.Abort");
         teleport = pi.GetIpcSubscriber<uint, byte, bool>("Lifestream.Teleport");
+        aethernet = pi.GetIpcSubscriber<uint, bool>("Lifestream.AethernetTeleportById");
         changeWorld = pi.GetIpcSubscriber<string, bool>("Lifestream.ChangeWorld");
         canVisitSameDc = pi.GetIpcSubscriber<string, bool>("Lifestream.CanVisitSameDC");
         executeCommand = pi.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand");
@@ -43,7 +45,7 @@ public sealed class Lifestream
             "Lifestream.GoToHousingAddress");
     }
 
-    public static string Calls => "Teleport · ChangeWorld · GoToHousingAddress · IsBusy · Abort";
+    public static string Calls => "Teleport · AethernetTeleportById · ChangeWorld · GoToHousingAddress · IsBusy · Abort";
 
     public bool Installed => Plugins.Loaded(InternalName);
 
@@ -60,6 +62,12 @@ public sealed class Lifestream
 
     /// <summary>Teleports to an aetheryte. False when Lifestream wouldn't.</summary>
     public bool Teleport(uint aetheryte) => guard.Call("Teleport", () => teleport.InvokeFunc(aetheryte, 0), false);
+
+    /// <summary>
+    /// By the aethernet of the city you're in to one of its stops (its Aetheryte row), from beside a shard or within 30 yalms
+    /// of the city's aetheryte (walked up to by Lifestream). False when Lifestream wouldn't; true says only that it'll try.
+    /// </summary>
+    public bool Aethernet(uint stop) => guard.Call("AethernetTeleportById", () => aethernet.InvokeFunc(stop), false);
 
     // The "/li" command is the way only when the IPC call isn't there at all (an older Lifestream): a call
     // that answers false said no (Lifestream busy, or a place it can't go), and the command would go anyway.

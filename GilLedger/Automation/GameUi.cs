@@ -66,6 +66,17 @@ public static unsafe class GameUi
 
     public static bool IsOpen(string name) => Ready(name) != null;
 
+    /// <summary>The windows that have the game's focus (what you type or press goes to them), by name.</summary>
+    public static List<string> Focused()
+    {
+        var list = new List<string>();
+        var m = RaptureAtkUnitManager.Instance();
+        if (m == null) return list;
+        foreach (var entry in m->AtkUnitManager.FocusedUnitsList.Entries)
+            if (entry.Value != null && entry.Value->IsVisible) list.Add(entry.Value->NameString);
+        return list;
+    }
+
     /// <summary>
     /// Fires a window's callback, which is what clicking in it does (ECommons' <c>Callback.Fire</c>
     /// does the same). Returns false (and does nothing) when the window isn't open.

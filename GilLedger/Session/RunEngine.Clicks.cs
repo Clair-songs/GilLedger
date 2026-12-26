@@ -33,6 +33,7 @@ public sealed partial class RunEngine
     {
         segments.Clear();
         segment = -1;
+        noAethernet.Clear();
         if (!Nav.Installed || !Travel.Installed)
         {
             StepProblem(Nav.Installed ? HelperCheck.StepProblem(HelperNames.Lifestream, Travel.State) : HelperCheck.StepProblem(HelperNames.Vnavmesh, Nav.State));
@@ -389,8 +390,10 @@ public sealed partial class RunEngine
     /// Walks (vnavmesh) to within <paramref name="within"/> yalms of a spot, found when the walk starts. When
     /// vnavmesh can't get that close (an NPC behind a counter, a board behind a rail), stopping within
     /// <see cref="TalkFrom"/> yalms across (and 2.5 up or down) is close enough to talk to it or use it from.
+    /// A walk that isn't moving is freed (<see cref="Unstuck"/>): steps aside, then, once (not <paramref name="afresh"/>),
+    /// back to the zone's aetheryte. In a city the aethernet comes first when it saves a walk (<see cref="Aethernet"/>), unless <paramref name="onFoot"/>.
     /// </summary>
-    private List<Step> WalkSteps(string what, Func<Vector3?> where, float within = Reach)
+    private List<Step> WalkSteps(string what, Func<Vector3?> where, float within = Reach, bool afresh = false, bool onFoot = false)
     {
         var started = DateTime.MinValue;
         var tries = 0;
@@ -402,11 +405,34 @@ public sealed partial class RunEngine
         var movedFrom = Vector3.Zero;
         var movedAt = DateTime.MinValue;
         DateTime? restartAt = null;
+        // The way it's walking (a spot, and how near), taken again once unstuck; how often stuck, and where last.
+        var goal = (To: Vector3.Zero, Range: 0f);
+        var stuck = 0;
+        var stuckAt = Vector3.Zero;
+        (Vector3 To, DateTime Until)? aside = null;
+        bool Go(Vector3 spot, float range)
+        {
+            goal = (spot, range);
+            started = movedAt = DateTime.UtcNow;
+            movedFrom = InGame.Me ?? Vector3.Zero;
+            return Nav.MoveCloseTo(spot, range);
+        }
         void SayIt(string s) => Say(HelperNames.Ledger, s.Trim());
         return new List<Step>
         {
             WaitFor("vnavmesh has this zone's map", () => Nav.Ready, TimeSpan.FromSeconds(90),
                 "vnavmesh's map of this zone wasn't ready in 90 s (is vnavmesh installed and on?)."),
+            new Step
+            {
+                Label = "The aethernet, if it's shorter",
+                Run = () =>
+                {
+                    if (!onFoot && !noAethernet.Contains(InGame.Territory) && InGame.Me is { } me && where() is { } there
+                        && Aethernet.Way(me, there, AethernetMap.StopsIn(InGame.Territory).Where(s => InGame.Attuned(s.Id)).ToArray()) is { } way)
+                        queue.InsertNext(AethernetSteps(way.From, way.To, what, where, Vector3.Distance(me, there), way.Walk));
+                    return StepOutcome.Done;
+                },
+            },
             new Step
             {
                 Label = "Mount up, or sprint",
@@ -437,10 +463,7 @@ public sealed partial class RunEngine
                 if (to == null) return StepOutcome.Halt($"Couldn't find {what} here. Near you: {InGame.NamesNear(40)}.");
                 if (InGame.DistanceTo(to.Value) <= within) return StepOutcome.Done;
                 // Up to within reach: the path ends there, in front of a counter rather than round it.
-                if (!Nav.MoveCloseTo(to.Value, within * 0.8f)) return StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
-                started = DateTime.UtcNow;
-                movedAt = started;
-                movedFrom = InGame.Me ?? Vector3.Zero;
+                if (!Go(to.Value, within * 0.8f)) return StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
                 tries = 1;
                 Doing = $"Walking to {what} · {HelperNames.Vnavmesh}";
                 return StepOutcome.Done;
@@ -462,15 +485,24 @@ public sealed partial class RunEngine
                         sprintTried = DateTime.UtcNow;
                         Movement.TrySprint(SayIt);
                     }
-                    // Walking (a path found, not still being worked out) but not moved half a yalm in 12 s
-                    // (caught on a wall or a rail): stopped, and asked again a moment later, as stopping short is.
+                    // Walking (a path found, not still being worked out) but not moved half a yalm in 6 s
+                    // (caught on a wall or a rail, or held by something): stopped, freed, and asked again a moment later.
                     // Moved, not closer: a detour round a building gets no closer for a while.
                     var now = DateTime.UtcNow;
+                    if (aside is { } side)
+                    {
+                        if (now < side.Until && InGame.DistanceTo(side.To) > 0.8f) return StepOutcome.Waiting;
+                        Nav.Stop();
+                        aside = null;
+                        restartAt = now + TimeSpan.FromMilliseconds(300);
+                        return StepOutcome.Waiting;
+                    }
                     if (restartAt is { } again)
                     {
                         // (And the zone's map ready again, should the stop have had vnavmesh reload it.)
                         if (now < again || !Nav.Ready) return StepOutcome.Waiting;
                         restartAt = null;
+                        return Go(goal.To, goal.Range) ? StepOutcome.Waiting : StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
                     }
                     else
                     {
@@ -488,12 +520,34 @@ public sealed partial class RunEngine
                             Nav.Stop();
                             return StepOutcome.Done;
                         }
-                        if (Nav.Walking && now - movedAt > TimeSpan.FromSeconds(12))
+                        if (Nav.Walking && now - movedAt > StuckAfter && me is { } spot)
                         {
-                            SayIt($"Not moving toward {what} for 12 s ({d:0} yalms away): walking there again.");
+                            stuck = Vector3.Distance(spot, stuckAt) > Unstuck.SamePlace ? 1 : stuck + 1;
+                            stuckAt = spot;
+                            var ahead = Nav.Ahead;
+                            var held = Nav.Held;
+                            var next = ahead.Count > 0 ? $"; next point {ahead[0].X:0.0}, {ahead[0].Y:0.0}, {ahead[0].Z:0.0} of {ahead.Count}" : string.Empty;
+                            SayIt($"Not moving toward {what} for {StuckAfter.TotalSeconds:0} s ({d:0} yalms away): {InGame.Doing()}{next}{(held ? "; another plugin has vnavmesh hold still" : string.Empty)}.");
                             Nav.Stop();
-                            restartAt = now + TimeSpan.FromMilliseconds(300);
-                            return StepOutcome.Waiting;
+                            if (held) Nav.LetGo();
+                            var aetheryte = InGame.AetheryteOf(InGame.Territory);
+                            switch (Unstuck.Next(stuck, !afresh && aetheryte != 0 && InGame.Attuned(aetheryte)))
+                            {
+                                case UnstuckMove.GiveUp:
+                                    return StepOutcome.Halt($"Stuck on the way to {what}, {d:0} yalms away: vnavmesh has a way there, but you're not moving. Close any open window, take a few steps yourself, then Resume.");
+                                case UnstuckMove.Teleport:
+                                    SayIt("Still stuck: starting the walk again from the aetheryte.");
+                                    queue.InsertNext(BackToAetheryteSteps(aetheryte).Concat(WalkSteps(what, where, within, true)));
+                                    return StepOutcome.Done;
+                                default:
+                                    Movement.TryJump(SayIt);
+                                    var beside = Unstuck.Spot(spot, to.Value, stuck);
+                                    beside = Nav.NearestReachable(beside, 2.5f, 2.5f) ?? beside;
+                                    SayIt("Jumping and stepping aside, then walking on.");
+                                    Nav.MoveCloseTo(beside, 0.5f);
+                                    aside = (beside, now + TimeSpan.FromSeconds(3));
+                                    return StepOutcome.Waiting;
+                            }
                         }
                         if (Nav.Busy || now - started < TimeSpan.FromSeconds(2)) return StepOutcome.Waiting;
                     }
@@ -512,14 +566,12 @@ public sealed partial class RunEngine
                         return StepOutcome.Halt($"vnavmesh couldn't find a way to {what} (it stopped {d:0} yalms away).");
                     }
                     tries++;
-                    started = now;
-                    movedAt = now;
                     if (Nav.NearestReachable(to.Value, TalkFrom, 2.5f) is { } front && CloseEnough(front, to.Value, TalkFrom))
                     {
                         SayIt($"Stopped {d:0} yalms from {what}: walking to the nearest floor that reaches it, {Vector3.Distance(front, to.Value):0.0} yalms from it.");
-                        return Nav.MoveCloseTo(front, 0.5f) ? StepOutcome.Waiting : StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
+                        return Go(front, 0.5f) ? StepOutcome.Waiting : StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
                     }
-                    return Nav.MoveCloseTo(to.Value, within * 0.8f) ? StepOutcome.Waiting : StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
+                    return Go(to.Value, within * 0.8f) ? StepOutcome.Waiting : StepOutcome.Halt($"vnavmesh wouldn't walk to {what}.");
                 },
                 Timeout = WalkWait,
                 TimeoutMessage = $"Didn't get to {what} within {WalkWait.TotalMinutes:0} minutes.",
@@ -543,6 +595,112 @@ public sealed partial class RunEngine
                     }
                     if (!gotDown) return Movement.Landed ? StepOutcome.Done : StepOutcome.Waiting;
                     return Movement.Landed && DateTime.UtcNow - downAt > TimeSpan.FromMilliseconds(900) ? StepOutcome.Done : StepOutcome.Waiting;
+                },
+            },
+        };
+    }
+
+    /// <summary>Zones whose aethernet didn't take you in this step: walked from then on.</summary>
+    private readonly HashSet<uint> noAethernet = new();
+
+    /// <summary>
+    /// By a city's aethernet (Lifestream) from the stop near you to the one near where you're going. When it doesn't happen,
+    /// nothing's lost: the walk goes on from where you are.
+    /// </summary>
+    private List<Step> AethernetSteps(AethernetStop from, AethernetStop to, string what, Func<Vector3?> where, float walk, float left)
+    {
+        var asked = DateTime.MinValue;
+        var went = false;
+        var arrived = false;
+        var steps = new List<Step>();
+        // Lifestream walks up to the city's aetheryte itself from within 30 yalms; a shard is walked to.
+        if (Movement.Mounted || InGame.DistanceTo(from.At) > (from.Main ? 25f : 4f))
+            steps.AddRange(WalkSteps($"the aethernet ({from.Name})", () => from.At, from.Main ? 10f : 4f, onFoot: true));
+        steps.Add(new Step
+        {
+            Label = $"By aethernet to {to.Name} (Lifestream, aetheryte {to.Id})",
+            IsAction = true,
+            Timeout = TimeSpan.FromSeconds(10),
+            OnTimeout = StepStatus.Done,
+            Run = () =>
+            {
+                if (!InGame.Settled || Travel.Busy || !FreeToUse()) return StepOutcome.Waiting;
+                if (!Travel.Aethernet(to.Id)) return StepOutcome.Done;
+                travelling = true;
+                asked = DateTime.UtcNow;
+                Doing = $"On the way to {what} · {HelperNames.Lifestream}";
+                Say(HelperNames.Lifestream, $"Taking the aethernet to {to.Name}: {left:0} yalms to walk to {what} instead of {walk:0}.");
+                return StepOutcome.Done;
+            },
+        });
+        steps.Add(new Step
+        {
+            Label = $"Arrive at {to.Name}",
+            Timeout = TimeSpan.FromSeconds(30),
+            OnTimeout = StepStatus.Done,
+            Run = () =>
+            {
+                if (asked == DateTime.MinValue) return StepOutcome.Done;
+                went |= Services.Condition[ConditionFlag.BetweenAreas] || Services.Condition[ConditionFlag.BetweenAreas51];
+                if (!InGame.Settled || Travel.Busy) return StepOutcome.Waiting;
+                arrived = went || InGame.DistanceTo(to.At) <= 30;
+                // Idle for a while and still here: Lifestream gave up.
+                return arrived || DateTime.UtcNow - asked > TimeSpan.FromSeconds(6) ? StepOutcome.Done : StepOutcome.Waiting;
+            },
+        });
+        steps.Add(new Step
+        {
+            Label = "Off the aethernet",
+            Run = () =>
+            {
+                if (asked != DateTime.MinValue) Arrived();
+                if (arrived) return StepOutcome.Done;
+                if (Travel.Busy) Travel.Abort();
+                foreach (var window in new[] { "TelepotTown", ErrandTable.SelectString }) GameUi.Close(window);
+                noAethernet.Add(InGame.Territory);
+                Say(HelperNames.Lifestream, $"The aethernet didn't take you to {to.Name}: walking.");
+                return StepOutcome.Done;
+            },
+        });
+        // What's walked to may take a moment to appear after the loading screen.
+        steps.Add(Step.Wait($"{what} in sight", () => where() != null, TimeSpan.FromSeconds(8), StepStatus.Done));
+        return steps;
+    }
+
+    /// <summary>To the aetheryte of the zone you're already in (a walk stuck on its way). When it doesn't happen, the walk goes on from where you are.</summary>
+    private List<Step> BackToAetheryteSteps(uint aetheryte)
+    {
+        var firstTry = DateTime.MinValue;
+        var lastTry = DateTime.MinValue;
+        var went = false;
+        return new List<Step>
+        {
+            new Step
+            {
+                Label = $"Teleport back to the aetheryte (Lifestream, aetheryte {aetheryte})",
+                IsAction = true,
+                Run = () => AskToGo(ref firstTry, ref lastTry, () => Travel.Teleport(aetheryte),
+                    "Stuck on the way, and Lifestream wouldn't teleport back to the aetheryte for 20 s. Close any open window, take a few steps yourself, then Resume."),
+                Timeout = TimeSpan.FromSeconds(25),
+            },
+            new Step
+            {
+                Label = "Arrive at the aetheryte",
+                Timeout = TimeSpan.FromSeconds(30),
+                OnTimeout = StepStatus.Done,
+                Run = () =>
+                {
+                    went |= Services.Condition[ConditionFlag.BetweenAreas] || Services.Condition[ConditionFlag.BetweenAreas51];
+                    return went && InGame.Settled && !Travel.Busy ? StepOutcome.Done : StepOutcome.Waiting;
+                },
+            },
+            new Step
+            {
+                Label = "Travel over",
+                Run = () =>
+                {
+                    Arrived();
+                    return StepOutcome.Done;
                 },
             },
         };
