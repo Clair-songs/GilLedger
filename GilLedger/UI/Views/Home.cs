@@ -329,7 +329,7 @@ public sealed partial class MainWindow
                 {
                     var fileId = run.File.Id;
                     var agreed = run.File.MaxGil > 0 ? $"the {Ui.Gil(run.File.MaxGil)} gil agreed" : "the gil agreed";
-                    Ask("Buy at any price?", $"For the rest of this run, Gil Ledger buys past {agreed} and each line's price, cheapest first. Your gil and your market ceiling in Settings still hold. It can't be turned back off for this run."
+                    Ask("Buy at any price?", $"For the rest of this run, Gil Ledger buys past {agreed} and each line's price, cheapest first, and past the gil for food and medicine if no world has them within it. Your gil and your market ceiling in Settings still hold. It can't be turned back off for this run."
                                              + (run.Status == RunStatus.Paused ? " The run carries on." : string.Empty),
                         "Buy at any price", "Keep the limit", () =>
                         {

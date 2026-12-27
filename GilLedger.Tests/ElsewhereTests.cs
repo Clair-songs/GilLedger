@@ -115,4 +115,43 @@ public class ElsewhereTests
         Assert.Equal("Odin", next!.Value.World);
         Assert.Equal(new uint[] { 1, 2 }, next.Value.Items);
     }
+
+    // The food of the Crested gathering run (27 December 2026): one steak more wanted, 3,703 gil left for food.
+    private const uint Steak = 44091;
+
+    private static StillWanted Food(long gil) => new(Steak, 1, true, MarketRule.NoLimit, gil, true);
+
+    [Fact]
+    public void Food_too_dear_at_home_is_bought_where_it_fits_its_own_gil()
+    {
+        var home = Of("Lich", 2999, 15, true);
+        Assert.Null(Next(Food(3_703), home));
+        Assert.Equal("Zodiark", Next(Food(3_703), home, Of("Shiva", 1199, 99, true), Of("Zodiark", 1480, 2, true))!.Value.World);
+    }
+
+    [Fact]
+    public void Food_is_bought_only_in_the_quality_asked_for()
+    {
+        Assert.Null(Next(Food(3_703), Of("Shiva", 100)));
+        Assert.Null(Next(Food(3_703) with { Hq = false }, Of("Shiva", 100, hq: true)));
+        Assert.NotNull(Next(Food(3_703) with { Hq = false }, Of("Shiva", 100)));
+        // A material in normal quality may be high quality.
+        Assert.NotNull(Next(Want(Steak, 1), Of("Shiva", 100, hq: true)));
+    }
+
+    [Fact]
+    public void A_board_the_run_read_itself_goes_before_what_Universalis_says_of_it()
+    {
+        var says = new Dictionary<uint, List<Offer>> { [Steak] = new() { Of("Lich", 500, 1, true), Of("Lich", 90, 3), Of("Shiva", 60_000, 1, true) }, [Skin] = new() { Of("Odin", 1) } };
+        var all = Elsewhere.WithSeen(says, new Dictionary<(uint, string, bool), List<Offer>> { [(Steak, "Lich", true)] = new() { Of("Lich", 2999, 15, true) }, [(Abrasive, "Lich", false)] = new() { Of("Lich", 7) } });
+        Assert.Equal(new[] { Of("Lich", 90, 3), Of("Shiva", 60_000, 1, true), Of("Lich", 2999, 15, true) }, all[Steak]);
+        Assert.Equal(new[] { Of("Lich", 7) }, all[Abrasive]);
+        Assert.Single(all[Skin]);
+        Assert.Equal(3, says[Steak].Count);
+        // At any price the cheapest is taken, home's own board included.
+        Assert.Equal("Lich", Elsewhere.Next(new[] { Food(MarketRule.NoLimit) }, all, Anywhere)!.Value.World);
+        // A board that turned out to have none isn't gone back to for what Universalis still lists there.
+        var none = Elsewhere.WithSeen(says, new Dictionary<(uint, string, bool), List<Offer>> { [(Steak, "Lich", true)] = new() });
+        Assert.Equal("Shiva", Elsewhere.Next(new[] { Food(MarketRule.NoLimit) }, none, Anywhere)!.Value.World);
+    }
 }

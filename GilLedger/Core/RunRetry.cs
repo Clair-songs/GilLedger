@@ -71,7 +71,7 @@ public static class RunRetry
             CreatedAt = RunProgress.Iso(now),
             RestOf = Enumerable.Range(0, run.Steps.Count).All(i => states[i] == StepState.Done || which.Contains(i) || Consumables.Adds(run.Steps[i])) ? run.Id : null,
             MaxGil = steps.Any(s => s.Kind is RunStepKind.Market or RunStepKind.Vendor) ? Math.Max(0, run.MaxGil - spent) : 0,
-            ConsumablesGil = Math.Max(0, run.ConsumablesGil - consumablesSpent),
+            ConsumablesGil = Consumables.GilLeft(run.ConsumablesGil, consumablesSpent),
             Steps = steps,
             Estimate = RunEstimate.None,
         };

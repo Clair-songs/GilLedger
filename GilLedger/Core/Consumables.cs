@@ -97,6 +97,24 @@ public static class Consumables
         return uses;
     }
 
+    /// <summary>
+    /// What a new run of the rest of one may spend on them: what's left of their gil, and never none (that would read as
+    /// not ticked): with 1 gil the run still looks for them, and says what they cost or, at any price, goes past it.
+    /// </summary>
+    public static long GilLeft(long limit, long spent) => limit <= 0 ? 0 : Math.Max(1, limit - spent);
+
+    /// <summary>
+    /// What stops the cheapest listing found (<paramref name="cheapest"/>) from being bought, of the gil of their own,
+    /// your market ceiling and your gil, and what to do: buying at any price only gets past the first.
+    /// </summary>
+    public static string TooDear(long cheapest, long limitLeft, long ceilingLeft, long gil, bool anyPrice)
+    {
+        var left = gil < Math.Min(limitLeft, ceilingLeft) ? $"you have {gil:N0} gil"
+            : $"{Math.Min(limitLeft, ceilingLeft):N0} gil is left for food and medicine{(ceilingLeft < limitLeft ? " (your market ceiling in Settings)" : string.Empty)}";
+        var helps = !anyPrice && limitLeft < cheapest && cheapest <= Math.Min(ceilingLeft, gil);
+        return $"{left}. Buy them yourself and Resume, {(helps ? "buy at any price, " : string.Empty)}or Skip.";
+    }
+
     public static bool Adds(RunStep step) => step.Lines.Any(l => l.Consumable);
 
     /// <summary>The run with the step that buys them put in right before its step (unchanged when that isn't there).</summary>

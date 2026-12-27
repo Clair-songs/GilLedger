@@ -32,7 +32,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   gil agreed and the vendor's price, and each line's `maxPrice`
   (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. Food and medicine
   for the crafts, bought only when **Buy consumables if needed** was ticked, have no price for each but a limit of their
-  own (`consumablesGil`), apart from `maxGil` and kept at any price too. A run in progress can be sent to buy at any price
+  own (`consumablesGil`), apart from `maxGil`, gone past only at any price and once no world has them within it. A run in progress can be sent to buy at any price
   from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
   the run's own file, `RunRecord.AnyPrice`; the site isn't told). When a market board has listings the run could only buy by going past the
   gil agreed or a line's price, it pauses and asks (`RunEngine.AskOverLimit`, `GatherInstead.Build`): each item
@@ -137,7 +137,7 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   purchase or retrieve that would eat into the slots you keep free (Settings, 5 by default), and
   gathering pauses when your bags come down to them. Before each purchase: your gil, the run's gil
   left (`maxGil` less everything spent but consumables; no limit at any price; for consumables, `consumablesGil` less
-  what they've cost), your market ceiling (Settings, 0: none), the line's own
+  what they've cost, or no limit once `foodPastGil`), your market ceiling (Settings, 0: none), the line's own
   gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price, nor for consumables); after it,
   what was really spent (a listing dearer than shown pauses the run). A purchase answered yes to and not
   seen yet (a run paused meanwhile, or a listing that didn't show in the 10 s after the Yes and was passed) is
@@ -176,7 +176,7 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
   is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026) and still there in 7.5.8.31, with which runs have gathered in
-  the game, and in 7.5.8.32.
+  the game, and in 7.5.8.33, which can walk with MappingTheRealm too (its own setting, "Navigation plugin").
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -230,8 +230,10 @@ Consumables: the food, medicine and manuals Artisan is set to use for the recipe
 (`Core/ArtisanDirect.cs`; its IPC can't say them), left out where Artisan leaves them out (a job far above the
 recipe's level, quick synthesis). A run with `consumablesGil` counts how many its crafts left take beyond what you hold
 (`Core/Consumables.cs`, 55 s a craft) and adds a market step that buys them: before its first market step, or right
-before the craft that lacks them. They're bought on the world you're on, only in the quality Artisan uses, within `consumablesGil`
-(any price or not), your market ceiling and your gil. Skipping that step means doing without for the rest of the run.
+before the craft that lacks them. They're bought on the world you're on, else on the other worlds the run may buy on ("Other worlds" below), only in the
+quality Artisan uses, within `consumablesGil`, your market ceiling and your gil. At any price, what no world has within
+`consumablesGil` is looked for once more without it (`RunEngine.FoodAtAnyPrice`), the boards read already too, by what they
+were seen to list (`Elsewhere.WithSeen`). Right before a market step, the run doesn't go home in between. Skipping that step means doing without for the rest of the run.
 When Artisan would refuse to craft for want of them and they can't be bought (not ticked, or not sold on the market),
 the run pauses and names them. If Artisan's settings can't be read (another version), it crafts as before.
 Then `Artisan.CraftItem(recipe, syntheses left)`, which selects the recipe and starts its Endurance mode
@@ -330,7 +332,7 @@ gone back to. The purchases are the board's own, checked as any other: at most t
 of the item's lines, with what's left of all their gil. An item listed only above the run's price is looked for elsewhere
 too, before the run asks (Gather instead or Any price); the gil agreed running out is asked about at once, unless
 a vendor may have the item: then after going there. Food and medicine
-are bought where you are. Off with **Try other worlds** in Settings.
+listed only past what's left of their own gil are looked for the same way, in the exact quality. Off with **Try other worlds** in Settings.
 
 ## Helpers (`Ipc/*.cs`, `LedgerSession.CheckHelpers`)
 
@@ -589,6 +591,17 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.44 (2026-12-27)
+
+Food and medicine for the crafts that cost more than what's left of their own gil are looked for on the other worlds the
+run may buy on, in the quality Artisan uses, before the run pauses. At any price, when no world has them within that gil,
+the cheapest is bought past it. A pause says the cheapest listing found, where it is and what's left, and suggests
+buying at any price only when that would help. A new run of what failed, or of what's left, still looks for them when
+their gil is used up: it's sent with 1 gil for them. The site also says where a run may buy when it only gathers and crafts,
+for these. It comes from a run that paused over one more steak: 15 for 47,234 gil at home, one for much less on another
+world. In the game, that run then found one on Cerberus for 1,048 gil and went on to its materials from there, without
+going home in between. Buying past the food's own gil, and a new run with 1 gil for it, haven't come up there yet.
 
 ### 0.1.43 (2026-12-26)
 

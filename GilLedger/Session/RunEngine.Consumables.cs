@@ -9,7 +9,8 @@ namespace GilLedger.Session;
 /// <summary>
 /// The food, medicine and manuals Artisan uses for the run's crafts. A run sent with Buy consumables if needed
 /// (<see cref="RunFile.ConsumablesGil"/>) buys what's missing on the market: with the run's first market step, else
-/// right before the craft that lacks it. Any run pauses before a craft Artisan would refuse for want of them.
+/// right before the craft that lacks it; on the other worlds the run may buy on too, when yours has it only past what's
+/// left of that gil. Any run pauses before a craft Artisan would refuse for want of them.
 /// </summary>
 public sealed partial class RunEngine
 {
@@ -21,6 +22,24 @@ public sealed partial class RunEngine
 
     /// <summary>What's left of the gil for consumables.</summary>
     private long ConsumablesLeft => Math.Max(0, (File?.ConsumablesGil ?? 0) - ConsumablesSpent);
+
+    /// <summary>The most for consumables: the gil of their own, or no end once <see cref="foodPastGil"/>.</summary>
+    private long FoodCap => foodPastGil ? MarketRule.NoLimit : File?.ConsumablesGil ?? 0;
+
+    /// <summary>What a listing of them may cost now: what's left of that, of your market ceiling and of your gil.</summary>
+    private long FoodGilLeft => Math.Min(MarketRule.MarketLeft(FoodCap, ConsumablesSpent, config.MarketCeiling, MarketSpent), InGame.Gil());
+
+    /// <summary>Why food or medicine wasn't bought: too dear for the gil left for it, or not listed in the quality Artisan uses.</summary>
+    private string NotEaten(IReadOnlyCollection<RunLine> lines)
+    {
+        static long CostOf(Offer o) => MarketRule.Cost(o.UnitPrice, o.Quantity, o.Tax);
+        var dear = lines.Select(l => (Line: l, Offers: foodSeen.Where(s => s.Key.Item == l.Item && s.Key.Hq == l.Hq).SelectMany(s => s.Value).ToList())).Where(d => d.Offers.Count > 0)
+            .Select(d => (d.Line, Least: d.Offers.MinBy(CostOf)!)).ToList();
+        if (dear.Count == 0) return " (none listed in the quality Artisan uses). Buy them yourself and Resume, or Skip.";
+        var words = string.Join("; ", dear.Select(d => $"the cheapest listing of {(d.Line.Hq ? "HQ " : string.Empty)}{InGame.ItemName(d.Line.Item)} is {d.Least.Quantity} for {CostOf(d.Least):N0} gil on {d.Least.World}"));
+        var ceilingLeft = MarketRule.MarketLeft(MarketRule.NoLimit, 0, config.MarketCeiling, MarketSpent);
+        return $": {words}, and {Consumables.TooDear(dear.Min(d => CostOf(d.Least)), Math.Max(0, FoodCap - ConsumablesSpent), ceilingLeft, InGame.Gil(), AnyPrice)}";
+    }
 
     private bool BuysConsumables => File is { ConsumablesGil: > 0 } && !kept.NoConsumables;
 
@@ -78,7 +97,7 @@ public sealed partial class RunEngine
         kept.Consumables.Add(step);
         StepsAdded(Consumables.Apply(file, step));
         Keep();
-        Say(HelperNames.Ledger, $"The remaining crafts need {string.Join(", ", buy.Select(b => $"{b.Count} more × {NameOf(b.Item)}"))} than you have: buying what's missing (up to {ConsumablesLeft:N0} gil).");
+        Say(HelperNames.Ledger, $"The remaining crafts need {string.Join(", ", buy.Select(b => $"{b.Count} more × {NameOf(b.Item)}"))} than you have: buying what's missing (up to {ConsumablesLeft:N0} gil{(AnyPrice ? ", or past it if no world has it for that" : string.Empty)}).");
         BeginStep(index);
         return true;
     }

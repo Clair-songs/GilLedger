@@ -161,6 +161,7 @@ public class MarketRuleTests
         Assert.Contains("left for this line", MarketRule.WhyNot(1000, 99, 0, 1150, 10, 20_000, 1_000_000, 1_000_000));
         Assert.Contains("gil agreed", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000));
         Assert.Contains("market ceiling", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000, byCeiling: true));
+        Assert.Contains("gil agreed for food and medicine", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 5000, 100_000, food: true));
         Assert.Contains("more than you have", MarketRule.WhyNot(1000, 5, 0, 1150, 10, 100_000, 100_000, 4000));
         Assert.Equal("enough already", MarketRule.WhyNot(1000, 5, 0, 1150, 0, 100_000, 100_000, 100_000));
         // HQ only when the line asks for it.

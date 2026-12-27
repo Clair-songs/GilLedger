@@ -428,7 +428,8 @@ public sealed class HudWindow : Window, IDisposable
         }
         Kit.Gap(6);
         var eats = run.StepIndex >= 0 && run.StepIndex < run.File.Steps.Count && Consumables.Adds(run.File.Steps[run.StepIndex]);
-        Lines.Para(eats ? "It buys the crafts' food and medicine by itself, cheapest first, within the gil agreed for them."
+        Lines.Para(eats ? run.File.AnyPrice ? "It buys the crafts' food and medicine by itself, cheapest first, past the gil agreed for them only if no world has them within it."
+                : "It buys the crafts' food and medicine by itself, cheapest first, within the gil agreed for them."
             : run.File.AnyPrice ? "It buys by itself, cheapest first, past the agreed gil and each line's price."
             : "It buys by itself at or under each line's price, never past the agreed gil.", Palette.Faint, 11, 16);
     }

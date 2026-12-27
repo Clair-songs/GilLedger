@@ -152,6 +152,28 @@ namespace GilLedger.Tests
             var p = new RunProgress(RunStatus.Running, 0, Array.Empty<ProgressStep>(), 900, null, DateTime.UtcNow, Array.Empty<ProgressLog>()) { ConsumablesSpent = 400 };
             Assert.Equal(400, RunProgress.From(p.ToJson())!.ConsumablesSpent);
         }
+
+        [Fact]
+        public void The_rest_of_a_run_still_looks_for_them_when_their_gil_is_used_up()
+        {
+            Assert.Equal((0, 0), (Consumables.GilLeft(0, 0), Consumables.GilLeft(0, 50)));
+            Assert.Equal((300, 1, 1), (Consumables.GilLeft(500, 200), Consumables.GilLeft(500, 500), Consumables.GilLeft(500, 9_000)));
+        }
+
+        [Fact]
+        public void Buying_at_any_price_is_suggested_only_when_it_would_help()
+        {
+            const string any = "buy at any price";
+            // Past their own limit: it helps, unless the run does so already.
+            Assert.Equal("3,703 gil is left for food and medicine. Buy them yourself and Resume, buy at any price, or Skip.", Consumables.TooDear(47_234, 3_703, MarketRule.NoLimit, 800_000, false));
+            Assert.DoesNotContain(any, Consumables.TooDear(47_234, 3_703, MarketRule.NoLimit, 800_000, true));
+            // Your own gil is short, whatever the limit says.
+            Assert.Equal("you have 2,000 gil. Buy them yourself and Resume, or Skip.", Consumables.TooDear(47_234, 3_703, MarketRule.NoLimit, 2_000, false));
+            Assert.DoesNotContain(any, Consumables.TooDear(47_234, 3_703, MarketRule.NoLimit, 20_000, false));
+            // So is your market ceiling.
+            Assert.Contains("5 gil is left for food and medicine (your market ceiling in Settings).", Consumables.TooDear(47_234, 3_703, 5, 800_000, false));
+            Assert.DoesNotContain(any, Consumables.TooDear(47_234, 3_703, 20_000, 800_000, false));
+        }
     }
 
     public class RunRetryTests
@@ -252,6 +274,7 @@ namespace GilLedger.Tests
             Assert.EndsWith(" (rest)", made.Name);
             Assert.Equal((0, 300), (made.MaxGil, made.ConsumablesGil));
             Assert.Equal(600, RunRetry.Make(run, new[] { F, F, D, D, D, D }, new[] { 0, 1 }, 400, 900, id, DateTime.UtcNow).MaxGil);
+            Assert.Equal(1, RunRetry.Make(run, new[] { F, F, D, D, D, D }, new[] { 0, 1 }, 400, 900, id, DateTime.UtcNow).ConsumablesGil);
             // Steps never come to (or skipped) are left out: the run isn't the rest, so the site still offers that.
             Assert.Null(RunRetry.Make(run, new[] { D, F, W, F, D, D }, new[] { 3, 1 }, 0, 0, id, DateTime.UtcNow).RestOf);
             Assert.Null(RunRetry.Make(run, new[] { D, F, StepState.Skipped, F, D, D }, new[] { 3, 1 }, 0, 0, id, DateTime.UtcNow).RestOf);

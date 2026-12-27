@@ -89,7 +89,7 @@ public sealed partial class RunEngine
         var also = alsoTried.Count + alsoVendors.Count > 0 ? $" Also tried: {string.Join("; ", alsoVendors.Concat(alsoTried))}." : string.Empty;
         StepProblem(step.Kind switch
         {
-            RunStepKind.Market when Consumables.Adds(step) => $"Not bought: {words} (none listed in the quality Artisan uses). Buy them yourself and Resume, or Skip.",
+            RunStepKind.Market when Consumables.Adds(step) => $"Not bought: {words}{NotEaten(short_)}{also}",
             RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.{also}",
             RunStepKind.Vendor => $"Not bought: {words}{(short_.Any(l => l.Currency != 0) ? " (too few scrips or tomestones, or a quest or aetheryte for the vendor is missing)" : string.Empty)}. Buy them yourself and Resume, or Skip.",
             RunStepKind.Withdraw => $"Not taken: {words}. Take them yourself and Resume, or Skip.",

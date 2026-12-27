@@ -58,7 +58,8 @@ public static class MarketRule
     /// <param name="lineGilLeft">What's left of the line's budget (<see cref="LineBudget"/> less what it spent).</param>
     /// <param name="runGilLeft">What's left of the run's gil and your ceiling (<see cref="MarketLeft"/>).</param>
     /// <param name="byCeiling">Your ceiling is what leaves <paramref name="runGilLeft"/> (<see cref="ByCeiling"/>).</param>
-    public static string? WhyNot(uint unitPrice, int quantity, uint totalTax, long maxPrice, int stillWanted, long lineGilLeft, long runGilLeft, long gilOnHand, bool hqWanted = false, bool hq = false, bool byCeiling = false)
+    /// <param name="food">Food or medicine: <paramref name="runGilLeft"/> is of the gil of their own.</param>
+    public static string? WhyNot(uint unitPrice, int quantity, uint totalTax, long maxPrice, int stillWanted, long lineGilLeft, long runGilLeft, long gilOnHand, bool hqWanted = false, bool hq = false, bool byCeiling = false, bool food = false)
     {
         if (quantity <= 0) return "nothing listed";
         if (stillWanted <= 0) return "enough already";
@@ -68,7 +69,7 @@ public static class MarketRule
         if (cost > lineGilLeft) return $"{cost:N0} gil for {quantity} is more than the {lineGilLeft:N0} gil left for this line";
         if (cost > runGilLeft) return byCeiling
             ? $"{cost:N0} gil would go past your market ceiling in Settings ({runGilLeft:N0} left)"
-            : $"{cost:N0} gil would go past the gil agreed for the run ({runGilLeft:N0} left)";
+            : $"{cost:N0} gil would go past the gil agreed for {(food ? "food and medicine" : "the run")} ({runGilLeft:N0} left)";
         if (cost > gilOnHand) return $"{cost:N0} gil is more than you have ({gilOnHand:N0})";
         return null;
     }

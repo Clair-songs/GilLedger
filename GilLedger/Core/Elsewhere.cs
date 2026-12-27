@@ -10,7 +10,8 @@ namespace GilLedger.Core;
 public sealed record Offer(string World, uint UnitPrice, int Quantity, uint Tax, bool Hq);
 
 /// <summary>What a market step still wants of an item once its own worlds have run out: at most this for one, and in all.</summary>
-public sealed record StillWanted(uint Item, int Missing, bool Hq, long MaxPrice, long GilLeft);
+/// <param name="Exact">Only the quality asked for (Artisan set to a food's normal quality doesn't use its high quality).</param>
+public sealed record StillWanted(uint Item, int Missing, bool Hq, long MaxPrice, long GilLeft, bool Exact = false);
 
 /// <summary>
 /// Where to buy what a market step's own worlds ran out of: the listings Universalis has for the places the run may
@@ -61,10 +62,26 @@ public static class Elsewhere
         return found;
     }
 
+    /// <summary>
+    /// Universalis' listings with those of the boards the run read itself (<paramref name="seen"/>: none, when it had
+    /// none to buy) in place of what it says of them.
+    /// </summary>
+    public static Dictionary<uint, List<Offer>> WithSeen(IReadOnlyDictionary<uint, List<Offer>> offers, IReadOnlyDictionary<(uint Item, string World, bool Hq), List<Offer>> seen)
+    {
+        var all = offers.ToDictionary(o => o.Key, o => o.Value.Where(l => !seen.ContainsKey((o.Key, l.World, l.Hq))).ToList());
+        foreach (var (board, own) in seen)
+        {
+            if (!all.TryGetValue(board.Item, out var list)) all[board.Item] = list = new List<Offer>();
+            list.AddRange(own);
+        }
+        return all;
+    }
+
     /// <summary>What the board's own way of buying (cheapest for what's still wanted first) would get of these, and for how much.</summary>
     private static (int Got, long Cost) Buy(IEnumerable<Offer> offers, StillWanted w, int missing)
     {
-        var left = offers.Where(o => MarketRule.WhyNot(o.UnitPrice, o.Quantity, o.Tax, w.MaxPrice, missing, w.GilLeft, MarketRule.NoLimit, MarketRule.NoLimit, w.Hq, o.Hq) == null).ToList();
+        var left = offers.Where(o => MarketRule.WhyNot(o.UnitPrice, o.Quantity, o.Tax, w.MaxPrice, missing, w.GilLeft, MarketRule.NoLimit, MarketRule.NoLimit, w.Hq, o.Hq) == null
+            && (!w.Exact || o.Hq == w.Hq)).ToList();
         var got = 0;
         long cost = 0;
         while (got < missing && left.Count > 0)

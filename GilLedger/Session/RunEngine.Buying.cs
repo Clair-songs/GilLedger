@@ -401,6 +401,9 @@ public sealed partial class RunEngine
     private void AddHome(string world)
     {
         var home = InGame.HomeWorld();
+        // Food bought right before a market step: that one goes on from this world, and home at its end.
+        if (Current is { } step && Consumables.Adds(step) && File is { } file && StepIndex + 1 < file.Steps.Count
+            && file.Steps[StepIndex + 1].Kind == RunStepKind.Market && states[StepIndex + 1] == StepState.Waiting) return;
         if (goesHome || home.Length == 0 || (!visited && string.Equals(world, home, StringComparison.OrdinalIgnoreCase))) return;
         goesHome = true;
         Add($"Back to {home}", () => InGame.CurrentWorld() == home ? new List<Step>() : HubSteps(null).Concat(WorldSteps(home)).ToList(), HelperNames.Lifestream);
@@ -452,11 +455,11 @@ public sealed partial class RunEngine
         boardsRead.Add((line.Item, InGame.CurrentWorld()));
         var lines = extra ? LinesFor(step, line.Item) : new List<RunLine> { line };
         // Read as each listing is chosen: the Any price button can change them while the step runs.
-        // Consumables have gil of their own, any price or not.
+        // Consumables have gil of their own, gone past only at any price, once no world has them within it.
         var eat = line.Consumable;
         long MaxPrice() => eat ? MarketRule.NoLimit : PriceLimit(lines);
         long Left() => eat ? MarketRule.NoLimit : GilLeft(lines);
-        long Cap() => eat ? File?.ConsumablesGil ?? 0 : GilCap;
+        long Cap() => eat ? FoodCap : GilCap;
         long SpentOfIt() => eat ? ConsumablesSpent : RunSpent;
         var before = 0;
         long gilBefore = 0;
@@ -471,6 +474,12 @@ public sealed partial class RunEngine
         var firedAt = DateTime.MinValue;
         var answeredAt = DateTime.MinValue;
         DateTime? gilWait = null;
+        // What this board still lists of a food, in the quality wanted: another world may have it for less (BoardsDone).
+        void SeeFood(IEnumerable<InGame.BoardListing> listings)
+        {
+            var world = InGame.CurrentWorld();
+            foodSeen[(line.Item, world, line.Hq)] = listings.Where(l => l.Hq == line.Hq && !tried.Contains(l.ListingId)).Select(l => new Offer(world, l.UnitPrice, l.Quantity, l.TotalTax, l.Hq)).ToList();
+        }
         // answered: Yes was said, so the purchase may still come late: it stays known (SettlePurchase counts it, and
         // holds the next listing back until then).
         StepOutcome Missed(string why, bool answered = false)
@@ -482,6 +491,7 @@ public sealed partial class RunEngine
             if (misses > 3)
             {
                 Say(HelperNames.Ledger, $"{name}: {why}; tried {misses} listings, so it's left for now.");
+                if (eat) SeeFood(BoardListings.Open(line.Item) ?? new List<InGame.BoardListing>());
                 return Finished();
             }
             Say(HelperNames.Ledger, $"{name}: {why}. Trying the next listing.");
@@ -523,7 +533,7 @@ public sealed partial class RunEngine
                     {
                         // (Artisan set to a food's normal quality doesn't use its high quality.)
                         if (tried.Contains(l.ListingId) || (eat && l.Hq != line.Hq)) continue;
-                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, lineLeft, runLeft, gil, line.Hq, l.Hq, byCeiling);
+                        var why = MarketRule.WhyNot(l.UnitPrice, l.Quantity, l.TotalTax, maxPrice, missing, lineLeft, runLeft, gil, line.Hq, l.Hq, byCeiling, eat);
                         if (why != null)
                         {
                             firstWhy ??= why;
@@ -551,8 +561,7 @@ public sealed partial class RunEngine
                     // A listing it would have bought but for your bags: no other board helps, so the run waits for room.
                     if (roomShort)
                         return StepOutcome.Halt($"{BagsNearlyFull()}: {missing} × {name} still to buy. Make room and Resume.");
-                    if (eat && listings.Where(l => l.Hq == line.Hq && !tried.Contains(l.ListingId)).Select(l => MarketRule.Cost(l.UnitPrice, l.Quantity, l.TotalTax)).DefaultIfEmpty(0).Min() is > 0 and var least)
-                        return StepOutcome.Halt($"{(line.Hq ? "HQ " : string.Empty)}{name} wasn't bought: the cheapest listing costs {least:N0} gil, and only {Math.Min(runLeft, gil):N0} gil is left for consumables{(byCeiling ? " (your market ceiling in Settings)" : string.Empty)}. Buy {missing} yourself and Resume, or Skip.");
+                    if (eat) SeeFood(listings);
                     // Listings it would buy at any price, but not within the run's prices and the gil agreed: you choose.
                     if (!AnyPrice && !eat)
                     {

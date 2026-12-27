@@ -414,7 +414,7 @@ public sealed partial class RunEngine : IDisposable
         File = file with { AnyPrice = true };
         kept.AnyPrice = true;
         Keep();
-        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed and each line's price.");
+        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed and each line's price, and past the gil for food and medicine when no world has them within it.");
         Touch(true);
     }
 

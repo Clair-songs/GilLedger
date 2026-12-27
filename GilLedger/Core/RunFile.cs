@@ -208,6 +208,7 @@ public sealed record RunFile(
         {
             var own = AnyPrice ? "buying at any price" : MaxGil > 0 ? $"up to {MaxGil:N0} gil agreed" : null;
             return ConsumablesGil <= 0 ? own ?? "no gil agreed"
+                : AnyPrice ? $"{own}, food and medicine too when {ConsumablesGil:N0} isn't enough"
                 : own == null ? $"up to {ConsumablesGil:N0} gil for food and medicine" : $"{own}, and up to {ConsumablesGil:N0} for food and medicine";
         }
     }
