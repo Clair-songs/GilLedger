@@ -80,7 +80,8 @@ in your bags once its step is done (for an entrust line, how many are left after
 many the step itself gets. So done = what's in your bags past `need − amount` (for entrust, what's
 gone below `need + amount`), and a step is done when every line's need is met. A craft's syntheses
 left are what's missing over its yield (`amount ÷ crafts`), never more than the step planned. "In
-your bags" counts HQ with NQ, as the site counts a need; a market line that wants HQ (`hq: true`) buys
+your bags" counts HQ with NQ, and collectables too (slot by slot: the game's own count leaves them out,
+`InGame.BagCount`), as the site counts a need; a market line that wants HQ (`hq: true`) buys
 HQ listings only, and one without `hq` takes either.
 
 ## The run (`Session/RunEngine*.cs`)
@@ -175,7 +176,7 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
   is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026) and still there in 7.5.8.31, with which runs have gathered in
-  the game.
+  the game, and in 7.5.8.32.
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -203,7 +204,13 @@ so does auto-gather turning itself off for 5 s with lines still short (with Gath
 or GatherBuddy loaded but not answering for 30 s, or turned off for 5 minutes (`GatherAwayWait`; the run says it's
 waiting for it, also when it's off as the step begins: `gatherToBegin`). When it answers again before that with
 auto-gather off, it was updated or reloaded: the run's list is made anew and auto-gather turned on
-(`GatherAfterRestart`). GatherBuddy's status lines go to the run's log as they change. (GatherBuddy counts normal quality only; the run counts HQ too, so it may gather a little more.)
+(`GatherAfterRestart`). GatherBuddy's status lines go to the run's log as they change. (GatherBuddy counts normal quality only; the run counts
+HQ too, so it may gather a little more.)
+
+The crystal bag holds at most 9,999 of each shard, crystal and cluster. GatherBuddy doesn't take one when a swing's
+worth wouldn't fit, but still counts it as to be gathered, and goes on from node to node. So the run pauses and says the
+crystal bag has no room (`Core/Steps.cs`, `Crystals`, tested): at 9,999 once nothing else is still to come, and from
+9,950 once nothing of the step has come to your bags for 3 minutes.
 
 ### Crafting (`RunEngine.Helpers.cs`, `Ipc/Artisan.cs`)
 
@@ -528,10 +535,10 @@ would otherwise throw the first time its icon is drawn).
 
 ## Settings (`Configuration.cs`)
 
-Token; Pause on a tell (on); Keep free bag slots (5); Market ceiling (0: only the run's gil); Trust
-the new clicks (off); Hold AutoRetainer (on); Show the HUD (on); Let the site pause and stop (on);
-Say pauses and stops in chat (on). The character key's salt. Version 1, fields only added (a missing one is
-its default).
+Token; Pause on a tell (on); Keep free bag slots (5); Market ceiling (0: only the run's gil); Try vendors
+(on); Try other worlds (on); Trust the new clicks (off); Hold AutoRetainer (on);
+Show the HUD (on); Let the site pause and stop (on); Say pauses and stops in chat (on). The character key's
+salt. Version 1, fields only added (a missing one is its default).
 
 A run in hand isn't kept there but in a file of its own (`Core/RunStore.cs`: `runs/<its id>.json` in the plugin's
 config folder): the character carrying it out, what each of its market lines has spent, whether you chose any
@@ -582,6 +589,14 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.43 (2026-12-26)
+
+A gather step that wants more of a shard, crystal or cluster than fits in the crystal bag (9,999 of each) pauses and says
+so (`Crystals`, tested). GatherBuddy Reborn leaves such a crystal be but still counts it as to be gathered, so the run
+could have gone from node to node without end. The log's "Crafting" line counts items, as its "Made" line does: for a
+recipe that makes several at a time it counted the crafts. A token is said to be removed on the site, as its button is
+called. The site takes up to 9,999 of an item in a plan. The pause for a full crystal hasn't come up in the game yet.
 
 ### 0.1.42 (2026-12-26)
 
@@ -659,7 +674,7 @@ file is written onto the disk itself, so a power cut doesn't leave it empty; one
 the run from being picked up. Which of your GatherBuddy Reborn lists a run turned off stays on file until they're back
 on, also when the run has ended meanwhile and the game closes first. A few messages worded better ("Stopped by you" was
 said as "Stopped: Stopped by you."). Unused code taken out. In the game,
-a used up node was still known after a reload; the rest was tried only outside it.
+a used-up node was still known after a reload; the rest was tried only outside it.
 
 ### 0.1.34 (2026-12-23)
 

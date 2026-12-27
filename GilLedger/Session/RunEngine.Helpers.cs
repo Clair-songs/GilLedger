@@ -41,6 +41,10 @@ public sealed partial class RunEngine
 
     private DateTime? gatherIdleSince;
 
+    /// <summary>What your bags hold of the step's lines, all together, and since when it hasn't grown.</summary>
+    private long gatherHad;
+    private DateTime gatherGotAt;
+
     /// <summary>The timed nodes used up until they open again.</summary>
     private readonly NodeWatch nodes = new();
 
@@ -73,6 +77,7 @@ public sealed partial class RunEngine
         gatherBackSince = null;
         gatherIdleSince = null;
         gatherBegan = DateTime.UtcNow;
+        gatherHad = 0;
         if (!GatherBuddy.Installed)
         {
             // Held back for an update, it won't come back by itself. Off, it may be being updated: waited for (TickGather).
@@ -198,6 +203,7 @@ public sealed partial class RunEngine
             GatherGoesOn();
             gatherStarted = true;
             gatherOffSince = null;
+            gatherGotAt = now;
             Say(HelperNames.GatherBuddy, "Auto-gather on.");
             Touch(true);
             return;
@@ -208,6 +214,16 @@ public sealed partial class RunEngine
         if (free == 0 || (config.KeepFreeSlots > 0 && free < config.KeepFreeSlots && free < slotsAtStepStart))
         {
             StepProblem($"{BagsNearlyFull()}. Make room, then Resume.");
+            return;
+        }
+
+        // A crystal can't go past 9,999, and GatherBuddy Reborn would go on from node to node without it.
+        var had = step.Lines.Sum(l => (long)Have(l));
+        if (had > gatherHad || GatherBuddy.Waiting == true) gatherGotAt = now;
+        gatherHad = had;
+        if (Crystals.Stuck(missing, Have, now - gatherGotAt) is { Count: > 0 } full)
+        {
+            StepProblem($"Your crystal bag has no room for {StillToCome(step, full)}: it holds at most {Crystals.Most:N0} of each, and GatherBuddy Reborn stops a little before that. Use some or put some on a retainer, then Resume; or Skip.");
             return;
         }
 
@@ -642,7 +658,8 @@ public sealed partial class RunEngine
             craftAskedAt = now;
             craftLastDone = done;
             craftProgressAt = now;
-            Say(HelperNames.Artisan, $"Crafting {crafts} × {name} (recipe {step.Recipe}{(step.Job != null ? $", {step.Job}" : string.Empty)}).");
+            // (Counted in items, as what's made is: some recipes make several at a time.)
+            Say(HelperNames.Artisan, $"Crafting {crafts * StepMath.Yield(step)} × {name} (recipe {step.Recipe}{(step.Job != null ? $", {step.Job}" : string.Empty)}).");
             Doing = $"Crafting {name} · {HelperNames.Artisan}";
             Touch(true);
             return;

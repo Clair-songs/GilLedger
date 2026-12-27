@@ -114,6 +114,35 @@ public static class StepMath
     }
 }
 
+/// <summary>Shards, crystals and clusters (items 2–19), which have a bag of their own: at most 9,999 of each. Pure, so it's tested.</summary>
+public static class Crystals
+{
+    /// <summary>The most of one you can hold.</summary>
+    public const int Most = 9999;
+
+    /// <summary>
+    /// From here on GatherBuddy Reborn may leave one be: it doesn't take a crystal when a swing's worth wouldn't fit, though
+    /// it still counts it as to be gathered, and goes on from node to node.
+    /// </summary>
+    public const int NearlyFull = 9950;
+
+    /// <summary>How long nothing of a step may come to your bags, with a crystal nearly full, before that's what it's down to.</summary>
+    public static readonly TimeSpan Wait = TimeSpan.FromMinutes(3);
+
+    public static bool Is(uint item) => item is >= 2 and <= 19;
+
+    /// <summary>
+    /// The crystals a gather step can't get more of: full ones when nothing else is still to come, nearly full ones too
+    /// when nothing at all has come for <see cref="Wait"/>. Empty while the step may go on.
+    /// </summary>
+    public static List<RunLine> Stuck(IReadOnlyList<RunLine> missing, Func<RunLine, int> have, TimeSpan sinceGot)
+    {
+        var full = missing.Where(l => Is(l.Item) && have(l) >= Most).ToList();
+        if (full.Count > 0 && full.Count == missing.Count) return full;
+        return sinceGot < Wait ? new() : missing.Where(l => Is(l.Item) && have(l) is >= NearlyFull and < Most).ToList();
+    }
+}
+
 /// <summary>A saved gear set: its number (from 0; the game shows it plus 1), its name and its item level as saved.</summary>
 public readonly record struct GearSet(int Id, string Name, int ItemLevel);
 

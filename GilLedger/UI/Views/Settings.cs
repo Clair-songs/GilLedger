@@ -41,7 +41,7 @@ public sealed partial class MainWindow
             Ui.Open(SiteLink.SiteUrl);
         Kit.EndPanel();
         Kit.Gap(10);
-        Lines.Para("Anyone with the token can send runs to this plugin and read what it reports, so keep it to yourself. Revoke it on the site if it gets out.", Palette.Faint, 12, 18);
+        Lines.Para("Anyone with the token can send runs to this plugin and read what it reports, so keep it to yourself. Remove it on the site if it gets out.", Palette.Faint, 12, 18);
 
         Kit.Gap(24);
         Kit.Section("While running");
@@ -160,7 +160,7 @@ public sealed partial class MainWindow
             var p = SetRow(index, name, note, Kit.ButtonWidth(unlink, BtnSize.Tiny), Kit.ButtonHeight(BtnSize.Tiny), false,
                 "Runs you send from your Gil Ledger site come here, and the plugin reports back as they go.", false, Icon.Link);
             if (Kit.Button("##set-unlink", p, unlink, Btn.Glass, BtnSize.Tiny, null, 0, false,
-                    "Forgets the token here. Revoke it on the site too if you won't use it again."))
+                    "Forgets the token here. Remove it on the site too if you won't use it again."))
                 Ask("Unlink from your site?", "The plugin forgets its token: runs stop arriving and nothing more is reported. A run in hand carries on in the game.",
                     "Unlink", "Keep it", Unlink, danger: true);
             return;
@@ -173,7 +173,7 @@ public sealed partial class MainWindow
         var refused = link is LinkState.Refused r ? r.Why : null;
         var why = tokenProblem ?? refused ?? "Not linked yet. Make a token on the site (under The plugin) and paste it here.";
         var pos = SetRow(index, name, why, width, S(36), true,
-            "Linking lets runs come here from the site and lets the plugin report its progress. The token is made on the site, shown once, and can be revoked there.",
+            "Linking lets runs come here from the site and lets the plugin report its progress. The token is made on the site, shown once, and can be removed there.",
             false, Icon.Link, tokenProblem != null || refused != null ? Palette.Loss : null);
         // Narrow, the buttons go under the field.
         var fieldW = MathF.Max(S(160), width - linkW - getW - S(16));

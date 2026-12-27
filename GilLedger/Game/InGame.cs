@@ -36,7 +36,7 @@ public static unsafe class InGame
     };
 
     /// <summary>Shards, crystals and clusters (items 2–19): they go to the crystal bag, taking no bag slot.</summary>
-    public static bool IsCrystal(uint itemId) => itemId is >= 2 and <= 19;
+    public static bool IsCrystal(uint itemId) => Crystals.Is(itemId);
 
     /// <summary>Limsa Lominsa Lower Decks: its aetheryte stands above Hawkers' Alley, where the market boards and summoning bells are.</summary>
     public const uint HubTerritory = 129;
