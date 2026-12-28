@@ -94,6 +94,18 @@ public sealed class GatherBuddyDirect
         return named.Count > 0;
     }
 
+    /// <summary>
+    /// The item auto-gather is after now (its <c>_activeItemList</c>'s <c>_currentItem</c>, a <c>GatherTarget</c>), or
+    /// null when it's after none. Its IPC doesn't say.
+    /// </summary>
+    public uint? Target()
+    {
+        var auto = Static(MainType(Newest()), "AutoGather") ?? throw Missing("GatherBuddy.AutoGather (not started yet?)");
+        var list = Field(auto, "_activeItemList") ?? throw Missing("AutoGather._activeItemList");
+        var item = Field(list, "_currentItem") is { } target ? Get(target, "Item") : null;
+        return item != null && Get(item, "ItemId") is uint and not 0 and var id ? id : null;
+    }
+
     // ---- finding it ----------------------------------------------------------------------------------------
 
     /// <summary>
@@ -102,8 +114,8 @@ public sealed class GatherBuddyDirect
     /// </summary>
     private Found Find()
     {
-        var assembly = loaded().LastOrDefault() ?? throw new InvalidOperationException($"{AssemblyName} isn't loaded.");
-        var main = assembly.GetType("GatherBuddy.GatherBuddy") ?? throw Missing("GatherBuddy.GatherBuddy");
+        var assembly = Newest();
+        var main = MainType(assembly);
         var auto = Static(main, "AutoGather") ?? throw Missing("GatherBuddy.AutoGather (not started yet?)");
         var plugin = Field(auto, "_plugin") ?? throw Missing("AutoGather._plugin");
         var manager = Field(plugin, "AutoGatherListsManager") ?? throw Missing("GatherBuddy.AutoGatherListsManager");
@@ -111,6 +123,10 @@ public sealed class GatherBuddyDirect
         var listType = assembly.GetType("GatherBuddy.AutoGather.Lists.AutoGatherList") ?? throw Missing("AutoGatherList");
         return new Found(manager, data, listType);
     }
+
+    private Assembly Newest() => loaded().LastOrDefault() ?? throw new InvalidOperationException($"{AssemblyName} isn't loaded.");
+
+    private static Type MainType(Assembly assembly) => assembly.GetType("GatherBuddy.GatherBuddy") ?? throw Missing("GatherBuddy.GatherBuddy");
 
     private static IEnumerable<object> All(Found f) =>
         (Get(f.Manager, "Lists") as IEnumerable ?? throw Missing("AutoGatherListsManager.Lists")).Cast<object>();

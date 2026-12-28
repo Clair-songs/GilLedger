@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace GilLedger.Core;
@@ -16,8 +17,14 @@ public sealed class RunRecord
     /// <summary>You sent it to buy at any price in the plugin.</summary>
     public bool AnyPrice { get; set; }
 
+    /// <summary>How far its needs were moved when it started, for what your bags held then (<see cref="RunAgain.Shift"/>), by item.</summary>
+    public Dictionary<uint, int> Shift { get; set; } = new();
+
     /// <summary>What you chose to gather in place of buying past the gil agreed (<see cref="Core.GatherInstead.Save"/>), or empty.</summary>
     public string GatherInstead { get; set; } = string.Empty;
+
+    /// <summary>What couldn't be gathered and is bought instead (<see cref="Core.BuyInstead"/>), oldest first.</summary>
+    public List<BuyAdd> BuyInstead { get; set; } = new();
 
     /// <summary>The steps added to it to buy consumables, oldest first.</summary>
     public List<ConsumableBuy> Consumables { get; set; } = new();
@@ -33,6 +40,12 @@ public sealed class RunRecord
 
     /// <summary>What your bags are to hold after each step tried again for less than planned, by step id.</summary>
     public Dictionary<string, int> Needs { get; set; } = new();
+
+    /// <summary>How many of the gear it gets were in your Armoury Chest or worn when it began, by item (<see cref="Gear"/>; null: not noted yet).</summary>
+    public Dictionary<uint, int>? Stowed { get; set; }
+
+    /// <summary>What was paid for (its gil, scrips or tomestones gone) but not seen to come, by item: looked for again before another is bought.</summary>
+    public Dictionary<uint, PaidNotSeen> NotSeen { get; set; } = new();
 
     /// <summary>The list made for it in GatherBuddy Reborn, or empty.</summary>
     public string GatherList { get; set; } = string.Empty;
@@ -50,15 +63,26 @@ public sealed class RunRecord
     public bool ListsToPutBack => GatherList.Length > 0 || ListsOff is { Count: > 0 };
 }
 
+/// <summary>A purchase paid for and not seen to come: what it cost, in words, and how many of the item you held before it.</summary>
+public sealed record PaidNotSeen(string Cost, int Before);
+
 /// <summary>
 /// The runs in hand on this PC, a file each (<see cref="JsonFolder{T}"/>), by the site's id: with two game clients
 /// open, each character's run is kept apart from the other's. Pure, so it's tested.
 /// </summary>
 public sealed class RunStore
 {
-    private readonly JsonFolder<RunRecord> files;
+    /// <summary>The ended runs whose gear is remembered.</summary>
+    private const int MostGear = 20;
 
-    public RunStore(string folder, Action<Exception, string> problem) => files = new JsonFolder<RunRecord>(folder, problem);
+    private readonly JsonFolder<RunRecord> files;
+    private readonly JsonFolder<Dictionary<uint, int>> gear;
+
+    public RunStore(string folder, Action<Exception, string> problem)
+    {
+        files = new JsonFolder<RunRecord>(folder, problem);
+        gear = new JsonFolder<Dictionary<uint, int>>(Path.Combine(folder, "gear"), problem);
+    }
 
     private static string Name(Guid run) => run.ToString("D");
 
@@ -67,6 +91,21 @@ public sealed class RunStore
     public RunRecord? Get(Guid run) => files.Get(Name(run));
 
     public void Put(Guid run, RunRecord record) => files.Put(Name(run), record);
+
+    /// <summary>
+    /// What a run that ended noted of your gear when it began (<see cref="RunRecord.Stowed"/>), kept for a run of what it
+    /// left (under its own id, or that run's): what came to your Armoury Chest in the first counts in the next.
+    /// </summary>
+    public void KeepGear(Guid run, Dictionary<uint, int>? stowed)
+    {
+        if (stowed is not { Count: > 0 }) return;
+        gear.Put(Name(run), stowed);
+        foreach (var old in gear.Names().Skip(MostGear)) gear.Remove(old);
+    }
+
+    /// <summary>What was kept (<see cref="KeepGear"/>) for a new run, or for the run it's the rest of; null when nothing was.</summary>
+    public Dictionary<uint, int>? GearFor(Guid run, string? restOf) =>
+        gear.Get(Name(run)) ?? (Guid.TryParse(restOf, out var before) ? gear.Get(Name(before)) : null);
 
     /// <summary>
     /// A run no longer in hand: its file goes, unless GatherBuddy Reborn's lists are still to be put back as they were

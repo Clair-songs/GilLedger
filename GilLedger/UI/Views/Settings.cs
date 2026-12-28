@@ -85,6 +85,12 @@ public sealed partial class MainWindow
             config.TryOtherWorlds = !config.TryOtherWorlds;
             config.Save();
         }
+        if (SwitchRow(i++, "##set-stuck", "Buy what can't be reached", "When gathering gets nowhere for 5 minutes", config.BuyIfStuck,
+                "When GatherBuddy Reborn keeps getting stuck on the way to an item and nothing is gathered for 5 minutes (a node up where you can't fly yet, say), the run buys what's missing instead, once the rest is gathered. Never past the run's gil: then it asks you first. Universalis is asked where it's cheapest, unless Try other worlds is off. Off: the run pauses for it instead, once the rest is gathered."))
+        {
+            config.BuyIfStuck = !config.BuyIfStuck;
+            config.Save();
+        }
         if (SwitchRow(i++, "##set-trust", "Trust the new clicks", config.TrustClicks ? "Clicks not yet seen working go ahead by themselves" : "The run holds before each until you press Continue",
                 config.TrustClicks,
                 "Some of the game's windows Gil Ledger clicks through haven't been seen working yet (a retainer's item menu, entrusting). Until you trust them, the run holds before each and waits for Continue (in the HUD or the window), so you can watch it once. Either way, buying stays at or under each line's price and never goes past the agreed gil, unless the run buys at any price; food and medicine for the crafts stay within their own limit, unless the run buys at any price."))

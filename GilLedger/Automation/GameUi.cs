@@ -143,6 +143,29 @@ public static unsafe class GameUi
         return string.Empty;
     }
 
+    /// <summary>
+    /// Whether the yes/no box can be answered yes: true when its Yes can be pressed. When it waits for its checkbox ("Purchase
+    /// despite being unable to equip."), <paramref name="tick"/> ticks it as the mouse does, and the Yes comes a moment later. [GatherBuddy Reborn]
+    /// </summary>
+    public static bool YesReady(bool tick)
+    {
+        var a = (AddonSelectYesno*)Ready(UiTable.YesNo);
+        if (a == null || a->YesButton == null) return false;
+        var box = a->ConfirmCheckBox;
+        var owner = box == null ? null : box->OwnerNode;
+        if (owner == null || !owner->AtkResNode.IsVisible() || box->IsChecked) return a->YesButton->IsEnabled;
+        if (!tick || !box->IsEnabled) return false;
+        var first = (AtkEvent*)owner->AtkResNode.AtkEventManager.Event;
+        var e = first;
+        while (e != null && e->State.EventType != AtkEventType.ButtonClick) e = e->NextEvent;
+        if (e == null) e = first;
+        if (e == null) return false;
+        box->SetChecked(true);
+        var data = new AtkEventData();
+        a->AtkUnitBase.ReceiveEvent(e->State.EventType, (int)e->Param, e, &data);
+        return false;
+    }
+
     /// <summary>Closes a window the way its close button does, if it's open.</summary>
     public static void Close(string name)
     {

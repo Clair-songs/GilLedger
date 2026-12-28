@@ -14,7 +14,7 @@ namespace GilLedger.Session;
 /// board, the cheapest listings at or under the line's <c>maxPrice</c> (<see cref="MarketRule"/>). Never
 /// past the gil agreed for the run (<c>maxGil</c>), your market ceiling or your gil, and never into the
 /// bag slots you keep free (a run sent at any price, <see cref="RunFile.AnyPrice"/>, skips the gil agreed and
-/// each line's price). What the planned worlds ran out of is looked for at vendors, then on other worlds
+/// each line's price, but only once no world has it within them). What the planned worlds ran out of is looked for at vendors, then on other worlds
 /// (<see cref="BoardsDone"/>); scrips and tomestones are spent only in <see cref="ExchangeSteps"/>. Every
 /// purchase question the game asks is checked against what was chosen (the price, and the item's name at a shop) before it's answered yes; anything else is said no to.
 /// </summary>
@@ -56,16 +56,24 @@ public sealed partial class RunEngine
     /// A purchase the run paused on before it was seen to come: counted once its item is in your bags or its
     /// gil is gone, let go when neither shows in time. True while it's still not known.
     /// </summary>
-    private bool SettlePurchase()
+    /// <param name="now">Counted as soon as its gil is gone (the run is pausing, or paused); else its item is waited for a while.</param>
+    private bool SettlePurchase(bool now = false)
     {
         if (purchase is not { } p) return false;
         // Logged out, another character or between zones: your bags and gil can't be gone by.
         if (!Services.ClientState.IsLoggedIn || Services.Objects.LocalPlayer == null || Services.PlayerState.ContentId != runBy) return true;
-        if (InGame.BagCount(p.Line.Item) > p.BagsBefore || (p.Coin == 0 ? InGame.Gil() < p.GilBefore : InGame.CoinCount(p.Coin) < p.CoinBefore))
+        var came = InGame.HeldCount(p.Line.Item) > p.BagsBefore;
+        var paid = p.Coin == 0 ? InGame.Gil() < p.GilBefore : InGame.CoinCount(p.Coin) < p.CoinBefore;
+        var waited = DateTime.UtcNow - p.At >= PurchaseWait;
+        if (paid && !came && !now && !waited) return true;
+        if (came || paid)
         {
+            // Paid for and not seen: looked for again before another is bought (kept with the run, for after a reload too).
+            if (!came) kept.NotSeen[p.Line.Item] = new PaidNotSeen(p.Coin == 0 ? $"{p.Cost:N0} gil" : Coins.Words(p.CoinCost, InGame.ItemName(p.Coin)), p.BagsBefore);
             if (p.Coin != 0)
             {
                 purchase = null;
+                Keep();
                 Say(HelperNames.Ledger, $"The last purchase of {InGame.ItemName(p.Line.Item)} went through: {Coins.Words(p.CoinCost, InGame.ItemName(p.Coin))}.");
                 Touch(true);
                 return false;
@@ -75,12 +83,44 @@ public sealed partial class RunEngine
             Touch(true);
             return false;
         }
-        if (DateTime.UtcNow - p.At < PurchaseWait) return true;
+        if (!waited) return true;
         purchase = null;
         return false;
     }
 
-    private bool Usable(VendorOffer o) => InReach(o) && o.Quests.All(InGame.QuestDone);
+    /// <summary>Why another of an item isn't bought now, when one was paid for and hasn't been seen to come yet; null when none is owed.</summary>
+    private string? PaidFor(uint item)
+    {
+        if (!kept.NotSeen.TryGetValue(item, out var paid)) return null;
+        if (InGame.HeldCount(item) > paid.Before)
+        {
+            kept.NotSeen.Remove(item);
+            Keep();
+            return null;
+        }
+        return $"{InGame.ItemName(item)} is paid for ({paid.Cost}), but it isn't in {PlacesFor(item)} yet. Resume looks for it again before buying another.";
+    }
+
+    /// <summary>
+    /// The question before another is bought of something a step still wants that was paid for and never seen: asked once,
+    /// then Resume buys another. Null when there's none.
+    /// </summary>
+    private string? AskPaidFor(RunStep step)
+    {
+        if (step.Kind is not (RunStepKind.Market or RunStepKind.Vendor)) return null;
+        foreach (var line in step.Lines)
+        {
+            if (StepMath.LineDone(step.Kind, line, Have(line)) || PaidFor(line.Item) == null) continue;
+            kept.NotSeen.Remove(line.Item, out var paid);
+            Keep();
+            return $"{InGame.ItemName(line.Item)} was paid for ({paid!.Cost}), but it still isn't in {PlacesFor(line.Item)}. Press Resume to buy another, or Skip to go on without.";
+        }
+        return null;
+    }
+
+    private static string PlacesFor(uint item) => InGame.IsGear(item) ? "your bags or Armoury Chest" : "your bags";
+
+    private bool Usable(VendorOffer o) => InReach(o) && o.Quests.All(InGame.QuestDone) && !noShop.Contains((o.NpcId, o.ShopId));
 
     private static bool InReach(VendorOffer o)
     {
@@ -91,6 +131,12 @@ public sealed partial class RunEngine
     // ---------------------------------------------------------------------------------------------
     // Vendors.
 
+    /// <summary>The shops an NPC's menu turned out not to have in this run: someone else is gone to.</summary>
+    private readonly HashSet<(uint Npc, uint Shop)> noShop = new();
+
+    /// <summary>A vendor step's lines that were to be bought in such a shop.</summary>
+    private readonly List<RunLine> noShopLines = new();
+
     private void AddVendors(RunStep step)
     {
         var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
@@ -99,15 +145,61 @@ public sealed partial class RunEngine
             StepProblem("The game's vendors are still being read (a few seconds after loading): Resume in a moment.");
             return;
         }
-        var chosen = new List<(RunLine Line, VendorOffer Offer)>();
-        var none = new List<string>();
-        foreach (var l in lines)
-        {
-            if (vendors.Choose(l.Item, l.Npc, l.Zone, l.Currency, Usable) is { } o) chosen.Add((l, o));
-            else none.Add($"{InGame.ItemName(l.Item)} ({(vendors.Offers(l.Item).Any(o => o.Currency == l.Currency && o.Located && InReach(o)) ? "a quest to do first" : "an aetheryte not attuned?")})");
-        }
+        // Nobody else has it: whose menu didn't have the shop is asked again (after Resume, say). The others stay left out.
+        foreach (var l in lines.Where(l => OptionsFor(l).Count == 0))
+            foreach (var o in vendors.Offers(l.Item).Where(o => o.Currency == l.Currency))
+                noShop.Remove((o.NpcId, o.ShopId));
+        PlanVendors(step, lines);
+    }
+
+    private IReadOnlyList<VendorOffer> OptionsFor(RunLine l) => vendors.Options(l.Item, l.Npc, l.Zone, l.Currency, Usable);
+
+    /// <summary>Puts the vendors to go to for a step's lines at the end of its parts, in few stops (<see cref="VendorStops"/>). False when there's none.</summary>
+    private bool PlanVendors(RunStep step, IReadOnlyList<RunLine> lines)
+    {
+        var found = lines.Select(l => (Line: l, Options: OptionsFor(l))).ToList();
+        var none = found.Where(f => f.Options.Count == 0).Select(f => $"{InGame.ItemName(f.Line.Item)} ({NoVendorWhy(f.Line)})").ToList();
         if (none.Count > 0) Say(HelperNames.Ledger, $"No vendor the plugin can buy from sells {string.Join(", ", none)}: left for you.");
-        segments.AddRange(VendorParts(step, chosen, false));
+        found.RemoveAll(f => f.Options.Count == 0);
+        var picks = VendorStops.Pick(found.Select(f => f.Options.Select(o => new VendorStop(o.NpcId, o.TerritoryId, o.District != null)).ToList()).ToList());
+        segments.AddRange(VendorParts(step, found.Select((f, i) => (f.Line, f.Options[picks[i]])).ToList(), false));
+        return found.Count > 0;
+    }
+
+    private string NoVendorWhy(RunLine line)
+    {
+        var near = vendors.Offers(line.Item).Where(o => o.Currency == line.Currency && o.Located && InReach(o)).ToList();
+        return near.Count == 0 ? "an aetheryte not attuned?" : near.Any(o => noShop.Contains((o.NpcId, o.ShopId))) ? "not in the vendor's menu" : "a quest to do first";
+    }
+
+    /// <summary>
+    /// The NPC's menu doesn't have the shop (something of theirs still to do, that the game's data doesn't say): what was
+    /// to be bought in it is taken out of the step's parts, to be bought from someone else (<see cref="OtherVendors"/>; a market
+    /// step looks again by itself).
+    /// </summary>
+    private StepOutcome WithoutShop(VendorOffer v, string shop, IEnumerable<string> shows)
+    {
+        noShop.Add((v.NpcId, v.ShopId));
+        for (var i = segments.Count - 1; i > segment; i--)
+        {
+            if (segments[i].Buys is not { } b || b.Offer.NpcId != v.NpcId || b.Offer.ShopId != v.ShopId) continue;
+            noShopLines.Add(b.Line);
+            vendorTried.Remove((b.Line.Item, v.Currency));
+            segments.RemoveAt(i);
+        }
+        Say(HelperNames.Ledger, $"{v.NpcName}'s menu doesn't have {(shop.Length > 0 ? $"\"{shop}\"" : "the shop")} (it shows: {string.Join(" | ", shows)}): looking for another vendor.");
+        return Finished();
+    }
+
+    /// <summary>Goes on to other vendors for the lines whose shop wasn't in the NPC's menu. False when there's nothing (more) to go for.</summary>
+    private bool OtherVendors(RunStep step, IEnumerable<RunLine> missing)
+    {
+        var lines = missing.Where(noShopLines.Contains).ToList();
+        noShopLines.Clear();
+        segment = segments.Count - 1;
+        if (lines.Count == 0 || !PlanVendors(step, lines)) return false;
+        NextPart();
+        return true;
     }
 
     /// <summary>
@@ -117,7 +209,7 @@ public sealed partial class RunEngine
     private List<Part> VendorParts(RunStep step, IReadOnlyList<(RunLine Line, VendorOffer Offer)> chosen, bool extra)
     {
         var parts = new List<Part>();
-        void Add(string title, Func<List<Step>> steps, string? who = null) => parts.Add(new Part(title, steps, who ?? HelperNames.Ledger));
+        void Add(string title, Func<List<Step>> steps, string? who = null, (RunLine, VendorOffer)? buys = null) => parts.Add(new Part(title, steps, who ?? HelperNames.Ledger) { Buys = buys });
         // One visit per NPC and place: each of their shops in turn.
         foreach (var g in chosen.GroupBy(c => (c.Offer.NpcId, c.Offer.TerritoryId)))
         {
@@ -131,7 +223,7 @@ public sealed partial class RunEngine
                 Add($"Opening {v.NpcName}'s shop", () => OpenShopSteps(offer, another));
                 first = false;
                 foreach (var (line, o) in shop)
-                    Add($"Buying {InGame.ItemName(line.Item)} from {v.NpcName}", () => o.Currency == 0 ? BuySteps(step, line, o, extra) : ExchangeSteps(step, line, o, extra));
+                    Add($"Buying {InGame.ItemName(line.Item)} from {v.NpcName}", () => o.Currency == 0 ? BuySteps(step, line, o, extra) : ExchangeSteps(step, line, o, extra), null, (line, o));
             }
             Add($"Closing {v.NpcName}'s shop", () => new List<Step>
             {
@@ -176,6 +268,7 @@ public sealed partial class RunEngine
         var menus = 0;
         var used = DateTime.MinValue;
         var again = 0;
+        var shopWords = v.Currency == 0 ? v.ShopName : string.Join(" / ", v.Menus);
         Step Opens() => new()
         {
             Label = $"{v.NpcName}'s shop opens",
@@ -209,7 +302,7 @@ public sealed partial class RunEngine
         };
         Step PickShop() => new()
         {
-            Label = $"Choose \"{(v.Currency == 0 ? v.ShopName : string.Join(" / ", v.Menus))}\" in {v.NpcName}'s menu",
+            Label = $"Choose \"{shopWords}\" in {v.NpcName}'s menu",
             IsAction = true,
             Run = () =>
             {
@@ -221,7 +314,7 @@ public sealed partial class RunEngine
                 // A scrip or tomestone shop may be a few menus in: whichever of their words this one shows, the nearest the shop first.
                 foreach (var words in v.Menus.Reverse())
                     if (i < 0) i = menu.Entries.FindIndex(e => string.Equals(e.Trim().TrimEnd('.'), words.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
-                if (i < 0) return StepOutcome.Halt($"{v.NpcName}'s menu has no \"{(v.Currency == 0 ? v.ShopName : string.Join(" / ", v.Menus))}\" (it shows: {string.Join(" | ", menu.Entries)}).");
+                if (i < 0) return WithoutShop(v, shopWords, menu.Entries);
                 var call = menu.Addon == ErrandTable.SelectIconString ? ErrandTable.IconMenuPick : ErrandTable.MenuPick;
                 return GameUi.Fire(call, UiCallValues.Of(("index", i))) ? StepOutcome.Done : StepOutcome.Halt($"{v.NpcName}'s menu closed.");
             },
@@ -290,6 +383,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (SettlePurchase()) return StepOutcome.Waiting;
+                    if (PaidFor(line.Item) is { } paidFor) return StepOutcome.Halt(paidFor);
                     var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     if (!GameUi.IsOpen(ErrandTable.Shop)) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
@@ -309,7 +403,7 @@ public sealed partial class RunEngine
                         Say(HelperNames.Ledger, $"{name} isn't in {v.NpcName}'s list (it may need a quest first): left for you.");
                         return Finished();
                     }
-                    before = InGame.BagCount(line.Item);
+                    before = InGame.HeldCount(line.Item);
                     gilBefore = InGame.Gil();
                     Doing = $"Buying {name} from {v.NpcName} · {HelperNames.Ledger}";
                     if (!GameUi.Fire(ErrandTable.ShopBuy, UiCallValues.Of(("row", row), ("count", n)))) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
@@ -324,9 +418,14 @@ public sealed partial class RunEngine
             Label = $"{name} comes to your bags",
             Run = () =>
             {
-                var now = InGame.BagCount(line.Item);
+                var now = InGame.HeldCount(line.Item);
                 if (now < before + n)
                 {
+                    if (now == before && AsksCantEquip())
+                    {
+                        queue.InsertNext(new[] { BuyUnequippable(name), Bought() });
+                        return StepOutcome.Done;
+                    }
                     if (GameUi.YesNoText() is { } question && now == before)
                     {
                         // Only a question about this purchase is answered yes: its price and the item's name.
@@ -455,7 +554,7 @@ public sealed partial class RunEngine
         boardsRead.Add((line.Item, InGame.CurrentWorld()));
         var lines = extra ? LinesFor(step, line.Item) : new List<RunLine> { line };
         // Read as each listing is chosen: the Any price button can change them while the step runs.
-        // Consumables have gil of their own, gone past only at any price, once no world has them within it.
+        // Consumables have gil of their own. At any price both are gone past only once no world has it within them.
         var eat = line.Consumable;
         long MaxPrice() => eat ? MarketRule.NoLimit : PriceLimit(lines);
         long Left() => eat ? MarketRule.NoLimit : GilLeft(lines);
@@ -474,11 +573,13 @@ public sealed partial class RunEngine
         var firedAt = DateTime.MinValue;
         var answeredAt = DateTime.MinValue;
         DateTime? gilWait = null;
-        // What this board still lists of a food, in the quality wanted: another world may have it for less (BoardsDone).
-        void SeeFood(IEnumerable<InGame.BoardListing> listings)
+        // What this board still lists of it, in the quality wanted: another world may have it for less (BoardsDone).
+        void See(IEnumerable<InGame.BoardListing> listings)
         {
             var world = InGame.CurrentWorld();
-            foodSeen[(line.Item, world, line.Hq)] = listings.Where(l => l.Hq == line.Hq && !tried.Contains(l.ListingId)).Select(l => new Offer(world, l.UnitPrice, l.Quantity, l.TotalTax, l.Hq)).ToList();
+            var left = listings.Where(l => !tried.Contains(l.ListingId)).Select(l => new Offer(world, l.UnitPrice, l.Quantity, l.TotalTax, l.Hq)).ToList();
+            foreach (var hq in eat || line.Hq ? new[] { line.Hq } : new[] { false, true })
+                listed[(line.Item, world, hq)] = left.Where(o => o.Hq == hq).ToList();
         }
         // answered: Yes was said, so the purchase may still come late: it stays known (SettlePurchase counts it, and
         // holds the next listing back until then).
@@ -491,7 +592,7 @@ public sealed partial class RunEngine
             if (misses > 3)
             {
                 Say(HelperNames.Ledger, $"{name}: {why}; tried {misses} listings, so it's left for now.");
-                if (eat) SeeFood(BoardListings.Open(line.Item) ?? new List<InGame.BoardListing>());
+                See(BoardListings.Open(line.Item) ?? new List<InGame.BoardListing>());
                 return Finished();
             }
             Say(HelperNames.Ledger, $"{name}: {why}. Trying the next listing.");
@@ -508,6 +609,7 @@ public sealed partial class RunEngine
                 {
                     // The last purchase, answered yes to and not seen yet: counted (or let go) before anything else.
                     if (SettlePurchase()) return StepOutcome.Waiting;
+                    if (PaidFor(line.Item) is { } paidFor) return StepOutcome.Halt(paidFor);
                     var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     // A late question from the last listing: no, first.
@@ -551,7 +653,7 @@ public sealed partial class RunEngine
                         quantity = l.Quantity;
                         tried.Add(l.ListingId);
                         listing = l.ListingId;
-                        before = InGame.BagCount(line.Item);
+                        before = InGame.HeldCount(line.Item);
                         gilBefore = gil;
                         Doing = $"Buying {name} on the market board · {HelperNames.Ledger}";
                         Say(HelperNames.Ledger, $"Buying {l.Quantity} × {name} at {l.UnitPrice:N0} gil each ({cost:N0} with tax).");
@@ -561,7 +663,7 @@ public sealed partial class RunEngine
                     // A listing it would have bought but for your bags: no other board helps, so the run waits for room.
                     if (roomShort)
                         return StepOutcome.Halt($"{BagsNearlyFull()}: {missing} × {name} still to buy. Make room and Resume.");
-                    if (eat) SeeFood(listings);
+                    See(listings);
                     // Listings it would buy at any price, but not within the run's prices and the gil agreed: you choose.
                     if (!AnyPrice && !eat)
                     {
@@ -618,47 +720,56 @@ public sealed partial class RunEngine
                     return StepOutcome.Done;
                 },
             },
-            new Step
+            Comes(),
+        };
+        Step Comes() => new()
+        {
+            Label = $"{name} comes to your bags",
+            Run = () =>
             {
-                Label = $"{name} comes to your bags",
-                Run = () =>
+                if (!gone)
                 {
-                    if (!gone)
+                    var came = InGame.HeldCount(line.Item);
+                    // Asked after the board's own question, for gear you can't equip.
+                    if (came <= before && InGame.Gil() >= gilBefore && AsksCantEquip())
                     {
-                        var came = InGame.BagCount(line.Item);
-                        // Its full wait from the Yes (the question itself can take seconds to come after the click).
-                        if (came <= before && DateTime.UtcNow - answeredAt < ListingComeWait) return StepOutcome.Waiting;
-                        // The gil has gone: it's bought and on its way (a slow server). Never another listing meanwhile.
-                        if (came <= before && InGame.Gil() < gilBefore) return StepOutcome.Waiting;
-                        if (came <= before) Missed("it didn't come to your bags (sold to someone else first?)", true);
-                    }
-                    if (gone)
-                    {
-                        if (retryPending)
-                        {
-                            retryPending = false;
-                            queue.InsertNext(Once());
-                        }
+                        queue.InsertNext(new[] { BuyUnequippable(name), Comes() });
                         return StepOutcome.Done;
                     }
-                    gilWait ??= DateTime.UtcNow;
-                    if (InGame.Gil() >= gilBefore && DateTime.UtcNow - gilWait.Value < TimeSpan.FromSeconds(1.5)) return StepOutcome.Waiting;
-                    gilWait = null;
-                    var now = InGame.BagCount(line.Item);
-                    BoardListings.Gone(listing);
-                    var spent = Math.Max(0, gilBefore - InGame.Gil());
-                    // Counted at no less than the listing's cost: gil the game hasn't taken off yet still counts.
-                    Count(line, true, Math.Max(spent, cost));
-                    Say(HelperNames.Ledger, $"Bought {now - before} × {name} for {spent:N0} gil.");
-                    Touch(true);
-                    if (spent > cost + 1) return StepOutcome.Halt($"That listing cost {spent:N0} gil, more than the {cost:N0} it showed.");
-                    if (!AnyPrice && !eat && RunSpent > MaxGil) return StepOutcome.Halt($"The run has spent {RunSpent:N0} gil, past the {MaxGil:N0} agreed.");
-                    if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
+                    // (The wait for the item begins again then.)
+                    if (cantEquipAnswered > answeredAt) answeredAt = cantEquipAnswered;
+                    // Its full wait from the Yes (the question itself can take seconds to come after the click).
+                    if (came <= before && DateTime.UtcNow - answeredAt < ListingComeWait) return StepOutcome.Waiting;
+                    // The gil has gone: it's bought and on its way (a slow server). Never another listing meanwhile.
+                    if (came <= before && InGame.Gil() < gilBefore) return StepOutcome.Waiting;
+                    if (came <= before) Missed("it didn't come to your bags (sold to someone else first?)", true);
+                }
+                if (gone)
+                {
+                    if (retryPending)
+                    {
+                        retryPending = false;
+                        queue.InsertNext(Once());
+                    }
                     return StepOutcome.Done;
-                },
-                Timeout = TimeSpan.FromSeconds(15),
-                TimeoutMessage = $"{name} didn't come to your bags (sold to someone else first?).",
+                }
+                gilWait ??= DateTime.UtcNow;
+                if (InGame.Gil() >= gilBefore && DateTime.UtcNow - gilWait.Value < TimeSpan.FromSeconds(1.5)) return StepOutcome.Waiting;
+                gilWait = null;
+                var now = InGame.HeldCount(line.Item);
+                BoardListings.Gone(listing);
+                var spent = Math.Max(0, gilBefore - InGame.Gil());
+                // Counted at no less than the listing's cost: gil the game hasn't taken off yet still counts.
+                Count(line, true, Math.Max(spent, cost));
+                Say(HelperNames.Ledger, $"Bought {now - before} × {name} for {spent:N0} gil.");
+                Touch(true);
+                if (spent > cost + 1) return StepOutcome.Halt($"That listing cost {spent:N0} gil, more than the {cost:N0} it showed.");
+                if (!AnyPrice && !eat && RunSpent > MaxGil) return StepOutcome.Halt($"The run has spent {RunSpent:N0} gil, past the {MaxGil:N0} agreed.");
+                if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());
+                return StepOutcome.Done;
             },
+            Timeout = TimeSpan.FromSeconds(15),
+            TimeoutMessage = $"{name} didn't come to your bags (sold to someone else first?).",
         };
         var steps = SearchSteps(line.Item, name);
         steps.AddRange(Once());
@@ -695,6 +806,9 @@ public sealed partial class RunEngine
 
     /// <summary>How long a board search's results take to come (the server's, so not a pace).</summary>
     private static readonly TimeSpan BoardResultsWait = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>How long the searches and the rows to try may take in all (they come to under two minutes on a slow board) before you're asked to open the listings.</summary>
+    private static readonly TimeSpan SearchLimit = TimeSpan.FromMinutes(2);
 
     /// <summary>The first results tried one by one, after the rows around where the item ought to be.</summary>
     private const int RowsToTry = 12;
@@ -738,6 +852,7 @@ public sealed partial class RunEngine
         var searches = 1;
         var pickedAt = DateTime.MinValue;
         DateTime? redoAt = null;
+        DateTime? began = null;
         bool TitleIs(string? title) => title is { Length: > 0 } && string.Equals(title, name, StringComparison.OrdinalIgnoreCase);
         // Types the name into the board's search and searches.
         bool Search() => GameUi.FireValues(ErrandTable.ItemSearch, true, ErrandTable.SearchByWords, null, null, name, name, null, null, null);
@@ -761,6 +876,7 @@ public sealed partial class RunEngine
         var tried = 0;
         var reopens = 0;
         var stale = 0;
+        var repeats = 0;
         // A search by words lists only items with all of them in their name: one without is the last search's
         // results, not replaced yet.
         var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -818,6 +934,15 @@ public sealed partial class RunEngine
                 {
                     if (Opened()) return StepOutcome.Done;
                     var now = DateTime.UtcNow;
+                    began ??= now;
+                    if (now - began > SearchLimit)
+                    {
+                        if (GameUi.IsOpen(ErrandTable.ItemSearchResult)) GameUi.Close(ErrandTable.ItemSearchResult);
+                        queue.InsertNext(new[] { YouOpen("Find", $"{name}'s listings didn't come in {SearchLimit.TotalMinutes:0} minutes") });
+                        return StepOutcome.Done;
+                    }
+                    // Just closed for the next try: it can still be there a few frames, and isn't judged twice.
+                    if (now < pickedAt) return StepOutcome.Waiting;
                     var resultOpen = GameUi.IsOpen(ErrandTable.ItemSearchResult);
                     var title = resultOpen ? ListingsTitle() : null;
                     var shown = BoardListings.Shown;
@@ -839,15 +964,28 @@ public sealed partial class RunEngine
                     // Another item's, by its title (or the board's word); or nothing to tell it by after 10 s.
                     var unknown = BoardListings.Hooked && shown == 0 && !TitleIs(title) && waited;
                     var wrong = resultOpen && (OtherItemOpen(itemId, name) || unknown);
-                    if (wrong && LastSearchs(title) && stale < 5)
+                    if (wrong && LastSearchs(title))
                     {
-                        // The same row again a moment later, in the new results.
-                        stale++;
-                        Services.Log.Information($"Gil Ledger: the board's row {index} opened {title}, from the last search's results: opening it again in a moment.");
                         GameUi.Close(ErrandTable.ItemSearchResult);
-                        picks = 0;
-                        pickedAt = now + TimeSpan.FromSeconds(1);
-                        return StepOutcome.Waiting;
+                        switch (MarketRule.OnOldResults(++stale, repeats))
+                        {
+                            case OldResults.OpenAgain:
+                                // The same row again a moment later, in the new results.
+                                Services.Log.Information($"Gil Ledger: the board's row {index} opened {title}, from the last search's results: opening it again in a moment.");
+                                picks = 0;
+                                pickedAt = now + TimeSpan.FromSeconds(1);
+                                return StepOutcome.Waiting;
+                            case OldResults.SearchAgain:
+                                // The board didn't take the search: its results never came.
+                                Say(HelperNames.Ledger, $"The board still shows the last search's results: searching for {name} again.");
+                                stale = 0;
+                                repeats++;
+                                redoAt = pickedAt = now + TimeSpan.FromSeconds(1);
+                                return StepOutcome.Waiting;
+                            default:
+                                queue.InsertNext(new[] { YouOpen("Search the board for", $"The board kept showing the last search's results, {repeats + 1} searches in a row") });
+                                return StepOutcome.Done;
+                        }
                     }
                     if (wrong)
                     {
@@ -868,7 +1006,6 @@ public sealed partial class RunEngine
                     if (redoAt is { } r && now >= r)
                     {
                         redoAt = null;
-                        searches++;
                         if (!Search())
                         {
                             queue.InsertNext(new[] { YouOpen("Search the board for", "The board's search couldn't be used") });
@@ -894,13 +1031,16 @@ public sealed partial class RunEngine
                     }
                     if (searches < 3 && GameUi.IsOpen(ErrandTable.ItemSearch))
                     {
+                        // (Counted apart from the searches the board didn't take.)
+                        searches++;
                         redoAt = now;
                         return StepOutcome.Waiting;
                     }
                     queue.InsertNext(new[] { YouOpen("Find", $"{name}'s listings didn't open") });
                     return StepOutcome.Done;
                 },
-                Timeout = TimeSpan.FromSeconds(60),
+                // (It asks you itself before that.)
+                Timeout = SearchLimit + TimeSpan.FromSeconds(10),
                 TimeoutMessage = $"{name}'s listings didn't come.",
             },
         };

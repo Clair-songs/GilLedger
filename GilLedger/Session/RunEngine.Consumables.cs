@@ -23,8 +23,8 @@ public sealed partial class RunEngine
     /// <summary>What's left of the gil for consumables.</summary>
     private long ConsumablesLeft => Math.Max(0, (File?.ConsumablesGil ?? 0) - ConsumablesSpent);
 
-    /// <summary>The most for consumables: the gil of their own, or no end once <see cref="foodPastGil"/>.</summary>
-    private long FoodCap => foodPastGil ? MarketRule.NoLimit : File?.ConsumablesGil ?? 0;
+    /// <summary>The most for consumables: the gil of their own, or no end once <see cref="pastPrices"/>.</summary>
+    private long FoodCap => pastPrices ? MarketRule.NoLimit : File?.ConsumablesGil ?? 0;
 
     /// <summary>What a listing of them may cost now: what's left of that, of your market ceiling and of your gil.</summary>
     private long FoodGilLeft => Math.Min(MarketRule.MarketLeft(FoodCap, ConsumablesSpent, config.MarketCeiling, MarketSpent), InGame.Gil());
@@ -33,7 +33,7 @@ public sealed partial class RunEngine
     private string NotEaten(IReadOnlyCollection<RunLine> lines)
     {
         static long CostOf(Offer o) => MarketRule.Cost(o.UnitPrice, o.Quantity, o.Tax);
-        var dear = lines.Select(l => (Line: l, Offers: foodSeen.Where(s => s.Key.Item == l.Item && s.Key.Hq == l.Hq).SelectMany(s => s.Value).ToList())).Where(d => d.Offers.Count > 0)
+        var dear = lines.Select(l => (Line: l, Offers: listed.Where(s => s.Key.Item == l.Item && s.Key.Hq == l.Hq).SelectMany(s => s.Value).ToList())).Where(d => d.Offers.Count > 0)
             .Select(d => (d.Line, Least: d.Offers.MinBy(CostOf)!)).ToList();
         if (dear.Count == 0) return " (none listed in the quality Artisan uses). Buy them yourself and Resume, or Skip.";
         var words = string.Join("; ", dear.Select(d => $"the cheapest listing of {(d.Line.Hq ? "HQ " : string.Empty)}{InGame.ItemName(d.Line.Item)} is {d.Least.Quantity} for {CostOf(d.Least):N0} gil on {d.Least.World}"));

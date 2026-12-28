@@ -81,6 +81,45 @@ public static unsafe class InGame
         return mgr->GetInventoryItemCount(itemId, false, false, false, 0) + mgr->GetInventoryItemCount(itemId, true, false, false, 0);
     }
 
+    /// <summary>What you hold of an item to see a new one come: your bags, and for gear your Armoury Chest and what you wear (the game may put it there).</summary>
+    public static int HeldCount(uint itemId) => BagCount(itemId) + StowedCount(itemId);
+
+    /// <summary>How many of a piece of gear are in your Armoury Chest or worn (0 for anything else).</summary>
+    public static int StowedCount(uint itemId)
+    {
+        var mgr = InventoryManager.Instance();
+        return mgr == null || !IsGear(itemId) ? 0 : SlotCount(mgr, itemId, Armoury);
+    }
+
+    /// <summary>Your Armoury Chest can be counted (it's loaded with your character).</summary>
+    public static bool ArmouryRead
+    {
+        get
+        {
+            var mgr = InventoryManager.Instance();
+            var c = mgr == null ? null : mgr->GetInventoryContainer(InventoryType.ArmoryMainHand);
+            return c != null && c->IsLoaded;
+        }
+    }
+
+    private static readonly InventoryType[] Armoury =
+    {
+        InventoryType.EquippedItems, InventoryType.ArmoryMainHand, InventoryType.ArmoryOffHand, InventoryType.ArmoryHead, InventoryType.ArmoryBody,
+        InventoryType.ArmoryHands, InventoryType.ArmoryLegs, InventoryType.ArmoryFeets, InventoryType.ArmoryEar, InventoryType.ArmoryNeck,
+        InventoryType.ArmoryWrist, InventoryType.ArmoryRings,
+    };
+
+    private static readonly Dictionary<uint, bool> GearItems = new();
+
+    /// <summary>Whether an item can be worn or wielded.</summary>
+    public static bool IsGear(uint itemId)
+    {
+        if (GearItems.TryGetValue(itemId, out var gear)) return gear;
+        gear = Services.Data.GetExcelSheet<Item>().TryGetRow(itemId, out var item) && item.EquipSlotCategory.RowId != 0;
+        GearItems[itemId] = gear;
+        return gear;
+    }
+
     private static readonly InventoryType[] CrystalBag = { InventoryType.Crystals };
 
     private static int SlotCount(InventoryManager* mgr, uint itemId, InventoryType[] places)
@@ -227,6 +266,12 @@ public static unsafe class InGame
         var ui = FFXIVClientStructs.FFXIV.Client.Game.UI.UIState.Instance();
         return ui != null && ui->IsAetheryteUnlocked(aetheryte);
     }
+
+    /// <summary>The game's questions before it sells you something you can't equip now, or ever (its Addon sheet, in your language).</summary>
+    public static IReadOnlyList<string> CantEquipQuestions => cantEquip ??= new uint[] { 1939, 1962, 2436, 2437, 11502, 11503 }
+        .Select(id => Services.Data.GetExcelSheet<Addon>().TryGetRow(id, out var row) ? row.Text.ExtractText() : string.Empty).Where(t => t.Length > 0).ToList();
+
+    private static List<string>? cantEquip;
 
     /// <summary>Whether you've done a quest (a shop's own, say).</summary>
     public static bool QuestDone(uint quest) => QuestManager.IsQuestComplete(quest);
@@ -651,6 +696,17 @@ public static unsafe class InGame
     /// <summary>A zone's name as the map shows it, or its number.</summary>
     public static string ZoneName(uint territory) =>
         Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t) && t.PlaceName.ValueNullable?.Name.ExtractText() is { Length: > 0 } name ? name : $"zone {territory}";
+
+    /// <summary>
+    /// You can't fly in a zone yet: not all its aether currents are found. Only told for the zones since Heavensward
+    /// (before, flying comes with the story); false when it can't be told.
+    /// </summary>
+    public static unsafe bool NoFlying(uint territory)
+    {
+        if (!Services.Data.GetExcelSheet<TerritoryType>().TryGetRow(territory, out var t) || t.ExVersion.RowId == 0 || t.AetherCurrentCompFlgSet.RowId == 0) return false;
+        var me = FFXIVClientStructs.FFXIV.Client.Game.UI.PlayerState.Instance();
+        return me != null && !me->IsAetherCurrentZoneComplete(t.AetherCurrentCompFlgSet.RowId);
+    }
 
     /// <summary>The territory's own name ("s1h1"), for telling residential wards.</summary>
     public static string TerritoryName(uint territory) =>

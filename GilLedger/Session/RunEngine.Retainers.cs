@@ -49,6 +49,20 @@ public sealed partial class RunEngine
 
     private void AddEntrust(RunStep step)
     {
+        // Entrusting goes from your bags: gear the game put in your Armoury Chest is moved there by you first.
+        foreach (var l in step.Lines)
+        {
+            var line = l;
+            var name = InGame.ItemName(line.Item);
+            int NotInBags() => StepMath.Missing(step.Kind, line, Have(line)) - InGame.BagCount(line.Item);
+            var n = NotInBags();
+            if (n <= 0) continue;
+            Add($"Waiting for {n} × {name} to be moved from your Armoury Chest to your bags", () => new List<Step>
+            {
+                You($"Move {n} × {name} from your Armoury Chest to your bags (its menu there: Return to Inventory)",
+                    () => NotInBags() <= 0),
+            });
+        }
         // To the first retainer in the bell's list (the run doesn't name one).
         Add("Going to a summoning bell", BellSteps);
         const string first = "your first retainer";
@@ -175,9 +189,9 @@ public sealed partial class RunEngine
                     var room = InGame.FreeSlots() - Math.Max(0, config.KeepFreeSlots);
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), slot.Quantity, stack))
                         return StepOutcome.Halt($"{BagsNearlyFull()}: the stack of {slot.Quantity} needs more.");
-                    before = InGame.BagCount(line.Item);
+                    before = InGame.HeldCount(line.Item);
                     menuReopened = false;
-                    guessByHand = () => InGame.BagCount(line.Item) > before;
+                    guessByHand = () => InGame.HeldCount(line.Item) > before;
                     return InGame.OpenRetainerItemMenu(slot.Container, slot.Slot) ? StepOutcome.Done : StepOutcome.Halt("Couldn't open the item's menu.");
                 },
             },
@@ -191,7 +205,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     guessByHand = null;
-                    if (InGame.BagCount(line.Item) > before)
+                    if (InGame.HeldCount(line.Item) > before)
                     {
                         if (GameUi.IsOpen(UiTable.ContextMenu)) GameUi.Fire(UiTable.MenuCancel);
                         return StepOutcome.Done;
@@ -224,7 +238,7 @@ public sealed partial class RunEngine
                         GameUi.Close(ErrandTable.InputNumeric);
                         return StepOutcome.Halt($"The game asked how many {name} to take (crystals do): take them yourself, then Resume.");
                     }
-                    var now = InGame.BagCount(line.Item);
+                    var now = InGame.HeldCount(line.Item);
                     if (now <= before) return StepOutcome.Waiting;
                     Say(HelperNames.Ledger, $"Took {now - before} × {name} from {retainer}.");
                     if (!StepMath.LineDone(step.Kind, line, Have(line))) queue.InsertNext(Once());

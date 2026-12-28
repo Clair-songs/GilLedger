@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using GilLedger.Core;
 using GilLedger.Automation;
 using GilLedger.Game;
@@ -45,6 +46,16 @@ public sealed partial class RunEngine
     private long gatherHad;
     private DateTime gatherGotAt;
 
+    /// <summary>Whether the gathering gets nowhere, and the item it can't get to with who lists it (asked meanwhile).</summary>
+    private readonly GatherStall stall = new();
+    private (uint Item, Task<Dictionary<uint, List<Offer>>> Offers)? insteadOffers;
+
+    /// <summary>
+    /// What GatherBuddy Reborn couldn't get to and can't be bought instead, each with why ("you can't fly in … yet"):
+    /// left until the rest is gathered, then the run pauses for it. Tried again when you resume.
+    /// </summary>
+    private readonly Dictionary<uint, string> unreached = new();
+
     /// <summary>The timed nodes used up until they open again.</summary>
     private readonly NodeWatch nodes = new();
 
@@ -62,6 +73,12 @@ public sealed partial class RunEngine
     /// <summary>A gather line your bags don't hold all of yet.</summary>
     private bool ToGather(RunLine l) => !StepMath.LineDone(RunStepKind.Gather, l, Have(l));
 
+    /// <summary>One that isn't left for last because it can't be got to (<see cref="unreached"/>).</summary>
+    private bool InReach(RunLine l) => ToGather(l) && !unreached.ContainsKey(l.Item);
+
+    private IReadOnlyList<StepState> StatesInReach() =>
+        unreached.Count == 0 ? states : GatherOrder.InReach(File!.Steps, states, ToGather, unreached.ContainsKey);
+
     /// <summary>"8 × Raw Rhodochrosite, 2 × …": what your bags still lack of those lines.</summary>
     private string StillToCome(RunStep step, IEnumerable<RunLine> of) =>
         string.Join(", ", of.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
@@ -69,6 +86,8 @@ public sealed partial class RunEngine
     private void BeginGather(RunStep step)
     {
         nodes.Begin();
+        stall.Begin();
+        insteadOffers = null;
         gatherToBegin = false;
         gatherStarted = false;
         gatherHeld = false;
@@ -78,6 +97,12 @@ public sealed partial class RunEngine
         gatherIdleSince = null;
         gatherBegan = DateTime.UtcNow;
         gatherHad = 0;
+        // Only what can't be got to is left, here and in the gather steps beside it.
+        if (step.Lines.Any(ToGather) && !step.Lines.Any(InReach))
+        {
+            StepProblem($"{GotNowhere(step, step.Lines.Where(ToGather))}. Get it yourself, then Resume; or Skip.");
+            return;
+        }
         if (!GatherBuddy.Installed)
         {
             // Held back for an update, it won't come back by itself. Off, it may be being updated: waited for (TickGather).
@@ -85,7 +110,7 @@ public sealed partial class RunEngine
             else gatherToBegin = true;
             return;
         }
-        var lines = step.Lines.Where(l => !StepMath.LineDone(step.Kind, l, Have(l))).ToList();
+        var lines = step.Lines.Where(InReach).ToList();
         // How many to own in all, as GatherBuddy Reborn's lists count: the line's need.
         var items = new Dictionary<uint, uint>();
         foreach (var l in lines) items[l.Item] = (uint)Math.Max(items.GetValueOrDefault(l.Item), l.Need);
@@ -169,6 +194,13 @@ public sealed partial class RunEngine
             EndStep();
             return;
         }
+        // The rest is gathered: another gather step beside this one, or a pause for what couldn't be got to.
+        missing.RemoveAll(l => !InReach(l));
+        if (missing.Count == 0)
+        {
+            GatherAgain();
+            return;
+        }
         if (gatherToBegin)
         {
             if (!GatherBuddy.Installed)
@@ -219,7 +251,9 @@ public sealed partial class RunEngine
 
         // A crystal can't go past 9,999, and GatherBuddy Reborn would go on from node to node without it.
         var had = step.Lines.Sum(l => (long)Have(l));
-        if (had > gatherHad || GatherBuddy.Waiting == true) gatherGotAt = now;
+        var waiting = GatherBuddy.Waiting == true;
+        var got = had > gatherHad;
+        if (got || waiting) gatherGotAt = now;
         gatherHad = had;
         if (Crystals.Stuck(missing, Have, now - gatherGotAt) is { Count: > 0 } full)
         {
@@ -261,8 +295,11 @@ public sealed partial class RunEngine
         }
         gatherOffSince = null;
 
+        if (!stall.Look(now, got || InGame.Gathering, waiting, status)) insteadOffers = null;
+        else if (GetsNowhere(step, missing)) return;
+
         var first = missing[0];
-        if (GatherBuddy.Waiting == true)
+        if (waiting)
         {
             // Waiting is right while a timed node's window is still to open. Otherwise it has nothing it can
             // gather ("No available items to gather"): not for long, or the run would wait for ever.
@@ -275,7 +312,7 @@ public sealed partial class RunEngine
             }
             // Another gather step's node opens before this one's: that step meanwhile. (Not when the lists are
             // imported by hand: each change of step would ask you to again.)
-            if (kept.GatherList.Length > 0 && GatherOrder.Meanwhile(File!.Steps, states, StepIndex, now, nodes, ToGather) is { } other)
+            if (kept.GatherList.Length > 0 && GatherOrder.Meanwhile(File!.Steps, StatesInReach(), StepIndex, now, nodes, InReach) is { } other)
             {
                 HaltStep();
                 states[StepIndex] = StepState.Waiting;
@@ -311,6 +348,83 @@ public sealed partial class RunEngine
             Doing = doing;
             Touch();
         }
+    }
+
+    /// <summary>
+    /// GatherBuddy Reborn has got nowhere for <see cref="GatherStall.Limit"/>: the item it's after is bought instead
+    /// (<see cref="Core.BuyInstead"/>), within the run's gil, once the rest is gathered; or, when it can't be or that's off,
+    /// the run pauses for it then (at once when it can't tell which item it is, or the list was imported by hand).
+    /// True when the step is no longer as it was; false while Universalis is asked for its price.
+    /// </summary>
+    private bool GetsNowhere(RunStep step, List<RunLine> missing)
+    {
+        var item = insteadOffers?.Item ?? GatherBuddy.Target ?? 0;
+        if (missing.All(l => l.Item != item)) item = missing.Select(l => l.Item).Distinct().Count() == 1 ? missing[0].Item : 0;
+        var noFlying = InGame.NoFlying(InGame.Territory) ? $"you can't fly in {InGame.ZoneName(InGame.Territory)} yet" : string.Empty;
+        var why = noFlying.Length > 0 ? $" ({noFlying})" : string.Empty;
+        var file = File!;
+        // What there is to gather besides it, here and in the gather steps beside this one.
+        var (start, end) = GatherOrder.Block(file.Steps, StepIndex);
+        var others = missing.Any(l => l.Item != item)
+                     || Enumerable.Range(start, end - start + 1).Any(i => i != StepIndex && states[i] == StepState.Waiting && file.Steps[i].Lines.Any(l => l.Item != item && InReach(l)));
+        var byHand = kept.GatherList.Length == 0;
+        if (item == 0)
+        {
+            StepProblem($"GatherBuddy Reborn got nowhere for {GatherStall.Limit.TotalMinutes:0} minutes{why}, with {StillToCome(step, missing)} still to gather. Get it yourself, then Resume; or Skip.");
+            return true;
+        }
+        if (!config.BuyIfStuck || !InGame.OnBoard(item) || (byHand && missing.Any(l => l.Item != item)))
+        {
+            unreached[item] = string.Join("; ", new[] { noFlying, InGame.OnBoard(item) ? string.Empty : "the market board doesn't sell it" }.Where(w => w.Length > 0));
+            var its = GotNowhere(step, missing.Where(l => l.Item == item));
+            // (Each change of a list imported by hand would ask you to again.)
+            if (byHand) StepProblem($"{its}. Get it yourself, then Resume; or Skip.");
+            else
+            {
+                if (others) Say(HelperNames.Ledger, $"{its}: the rest is gathered first.");
+                GatherAgain();
+            }
+            return true;
+        }
+        // (Off in Settings, Universalis isn't asked: the price is asked of you, at your board.)
+        insteadOffers ??= (item, config.TryOtherWorlds
+            ? Universalis.OffersAsync(file.BuyOn.Count > 0 ? Elsewhere.Places(file) : Elsewhere.Places(file).Append(InGame.HomeWorld()).Distinct().ToList(), new[] { item })
+            : Task.FromResult(new Dictionary<uint, List<Offer>>()));
+        var asked = insteadOffers.Value.Offers;
+        if (!asked.IsCompleted) return false;
+        if (!asked.IsCompletedSuccessfully) Services.Log.Warning(asked.Exception, "Gil Ledger couldn't ask Universalis");
+        var offers = asked.IsCompletedSuccessfully ? asked.Result : new Dictionary<uint, List<Offer>>();
+
+        var last = missing.Where(l => l.Item == item).MaxBy(l => l.Need)!;
+        var amount = StepMath.Missing(step.Kind, last, Have(last));
+        var here = InGame.CurrentWorld();
+        var left = Math.Min(MarketRule.MarketLeft(GilCap, RunSpent, config.MarketCeiling, MarketSpent), InGame.Gil());
+        var price = Core.BuyInstead.Price(item, amount, left, offers, (_, world) => world == here || Travel.CanVisit(world) == true, here);
+        var add = new BuyAdd(step.Id, Core.BuyInstead.StepFor(file, states, StepIndex, kept.BuyInstead), item, amount, last.Need, price?.MaxPrice ?? Core.BuyInstead.Ask, price?.World);
+
+        kept.BuyInstead.Add(add);
+        StepsAdded(Core.BuyInstead.Apply(file, add));
+        Keep();
+        var said = $"GatherBuddy Reborn got nowhere for {GatherStall.Limit.TotalMinutes:0} minutes{why}: buying {amount} × {InGame.ItemName(item)} instead{(others ? ", after the gathering that's left" : string.Empty)}"
+                   + (price is { } p ? $" ({p.World} has it, says Universalis)." : ". No price is known for it, so you may be asked at the board.");
+        Say(HelperNames.Ledger, said);
+        if (config.ChatMessages) Services.Chat.Print(said, "Gil Ledger");
+        GatherAgain();
+        return true;
+    }
+
+    /// <summary>"GatherBuddy Reborn got nowhere for 5 minutes with 3 × … (you can't fly in … yet)".</summary>
+    private string GotNowhere(RunStep step, IEnumerable<RunLine> of) =>
+        $"GatherBuddy Reborn got nowhere for {GatherStall.Limit.TotalMinutes:0} minutes with "
+        + string.Join(", ", of.Select(l => StillToCome(step, new[] { l }) + (unreached.TryGetValue(l.Item, out var why) && why.Length > 0 ? $" ({why})" : string.Empty)));
+
+    /// <summary>The gather step in hand begun again for what it has left to get, or passed over for one beside it.</summary>
+    private void GatherAgain()
+    {
+        HaltStep();
+        states[StepIndex] = StepState.Waiting;
+        GatherGoesOn();
+        BeginStep(StepIndex);
     }
 
     /// <summary>

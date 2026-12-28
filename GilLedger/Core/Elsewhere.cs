@@ -77,9 +77,13 @@ public static class Elsewhere
         return all;
     }
 
-    /// <summary>What the board's own way of buying (cheapest for what's still wanted first) would get of these, and for how much.</summary>
-    private static (int Got, long Cost) Buy(IEnumerable<Offer> offers, StillWanted w, int missing)
+    /// <summary>The listings the board's own way of buying (cheapest for what's still wanted first) would take of these.</summary>
+    public static List<Offer> Taken(StillWanted want, IEnumerable<Offer> offers) => Buy(offers, want, want.Missing).Taken;
+
+    /// <summary>What the board's own way of buying would get of these, and for how much.</summary>
+    private static (int Got, long Cost, List<Offer> Taken) Buy(IEnumerable<Offer> offers, StillWanted w, int missing)
     {
+        var taken = new List<Offer>();
         var left = offers.Where(o => MarketRule.WhyNot(o.UnitPrice, o.Quantity, o.Tax, w.MaxPrice, missing, w.GilLeft, MarketRule.NoLimit, MarketRule.NoLimit, w.Hq, o.Hq) == null
             && (!w.Exact || o.Hq == w.Hq)).ToList();
         var got = 0;
@@ -92,16 +96,24 @@ public static class Elsewhere
             if (cost + its > w.GilLeft) continue;
             cost += its;
             got += Math.Min(next.Quantity, missing - got);
+            taken.Add(next);
         }
+        return (got, cost, taken);
+    }
+
+    /// <summary>What the listings of any world would get of it, and for how much: to weigh a vendor against.</summary>
+    public static (int Got, long Cost) Cheapest(StillWanted want, IReadOnlyDictionary<uint, List<Offer>> offers)
+    {
+        var (got, cost, _) = Buy(offers.GetValueOrDefault(want.Item) ?? new List<Offer>(), want, want.Missing);
         return (got, cost);
     }
 
     /// <summary>
     /// The world to try next, and what to buy there, or null when none that <paramref name="mayTry"/> allows has any
     /// within the prices: the one that gets the most in the end for the least, counting what it leaves to the others and
-    /// the trip there.
+    /// the trip there (none to <paramref name="here"/>, the world you're on).
     /// </summary>
-    public static (string World, IReadOnlyList<uint> Items)? Next(IReadOnlyList<StillWanted> wanted, IReadOnlyDictionary<uint, List<Offer>> offers, Func<uint, string, bool> mayTry)
+    public static (string World, IReadOnlyList<uint> Items)? Next(IReadOnlyList<StillWanted> wanted, IReadOnlyDictionary<uint, List<Offer>> offers, Func<uint, string, bool> mayTry, string? here = null)
     {
         var usable = wanted.Where(w => w.Missing > 0)
             .Select(w => (Want: w, Offers: (offers.GetValueOrDefault(w.Item) ?? new List<Offer>()).Where(o => mayTry(w.Item, o.World)).ToList())).ToList();
@@ -111,15 +123,15 @@ public static class Elsewhere
         {
             var items = new List<uint>();
             var got = 0;
-            long cost = 0;
+            var cost = here == null || world == here ? 0 : TripGil;
             foreach (var (want, all) in usable)
             {
-                var here = Buy(all.Where(o => o.World == world), want, want.Missing);
-                if (here.Got > 0) items.Add(want.Item);
-                var rest = here.Got >= want.Missing ? (Got: 0, Cost: 0L)
-                    : Buy(all.Where(o => o.World != world), want with { GilLeft = want.GilLeft - here.Cost }, want.Missing - here.Got);
-                got += here.Got + rest.Got;
-                cost += here.Cost + rest.Cost + (rest.Got > 0 ? TripGil : 0);
+                var there = Buy(all.Where(o => o.World == world), want, want.Missing);
+                if (there.Got > 0) items.Add(want.Item);
+                var rest = there.Got >= want.Missing ? (Got: 0, Cost: 0L, there.Taken)
+                    : Buy(all.Where(o => o.World != world), want with { GilLeft = want.GilLeft - there.Cost }, want.Missing - there.Got);
+                got += there.Got + rest.Got;
+                cost += there.Cost + rest.Cost + (rest.Got > 0 ? TripGil : 0);
             }
             if (items.Count == 0 || got < most || (got == most && cost >= least)) continue;
             best = (world, items);

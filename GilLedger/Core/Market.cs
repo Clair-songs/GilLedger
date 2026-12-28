@@ -4,6 +4,19 @@ using System.Linq;
 
 namespace GilLedger.Core;
 
+/// <summary>What to do when the board's results are still the last search's (<see cref="MarketRule.OnOldResults"/>).</summary>
+public enum OldResults
+{
+    /// <summary>Open the same row again in a moment.</summary>
+    OpenAgain,
+
+    /// <summary>Search for the item again.</summary>
+    SearchAgain,
+
+    /// <summary>Ask you to open the item's listings.</summary>
+    GiveUp,
+}
+
 /// <summary>
 /// What may be bought, against the run: on the market board, a listing at or under its line's
 /// <c>maxPrice</c> for one, whose whole cost (tax included) fits what's left of the line's gil, of the
@@ -128,6 +141,14 @@ public static class MarketRule
         return words.Count == 0 || words.All(w => asked.Contains(w[..3], StringComparison.Ordinal));
     }
 
+    /// <summary>Whether a window asks one of these questions of the game's, word for word (its lines may be broken elsewhere).</summary>
+    public static bool Asks(string? question, IEnumerable<string> questions)
+    {
+        static string OneLine(string t) => string.Concat(t.Where(c => !char.IsWhiteSpace(c)));
+        var asked = OneLine(question ?? string.Empty);
+        return asked.Length > 0 && questions.Any(q => OneLine(q) == asked);
+    }
+
     /// <summary>A window's texts as one line for the run's log and its question to you: each once, no longer than <paramref name="most"/>.</summary>
     public static string WindowWords(IEnumerable<string> texts, int most = 240)
     {
@@ -162,6 +183,14 @@ public static class MarketRule
         }
         return list;
     }
+
+    /// <summary>
+    /// The board opened an item of the last search's results. <paramref name="seen"/>: how many times since the
+    /// name was searched for (this one too); <paramref name="repeats"/>: how many times it was searched for again.
+    /// New results can be a moment late; when they still aren't there the third time, the board didn't take the search.
+    /// </summary>
+    public static OldResults OnOldResults(int seen, int repeats) =>
+        seen < 3 ? OldResults.OpenAgain : repeats < 3 ? OldResults.SearchAgain : OldResults.GiveUp;
 
     /// <summary>How many new bag slots adding <paramref name="adding"/> to <paramref name="held"/> takes, stacks of <paramref name="stack"/>.</summary>
     public static int NewSlots(int held, int adding, int stack) =>

@@ -96,6 +96,29 @@ public class ElsewhereTests
     }
 
     [Fact]
+    public void At_any_price_the_cheapest_world_is_gone_to_when_it_saves_more_than_the_trip()
+    {
+        // The sledgehammer of 27 December 2026: Phoenix, where the run was, against Sagittarius.
+        var offers = new Dictionary<uint, List<Offer>> { [2538] = new() { Of("Phoenix", 9_998), Of("Sagittarius", 5_000) } };
+        string World(string here) => Elsewhere.Next(new[] { Want(2538, 1) }, offers, Anywhere, here)!.Value.World;
+        Assert.Equal("Sagittarius", World("Phoenix"));
+        // A little cheaper elsewhere isn't worth the trip.
+        offers[2538] = new() { Of("Phoenix", 1_400), Of("Sagittarius", 1_000) };
+        Assert.Equal("Phoenix", World("Phoenix"));
+        Assert.Equal("Sagittarius", World("Sagittarius"));
+        Assert.Equal("Sagittarius", World("Lich"));
+    }
+
+    [Fact]
+    public void Says_what_the_listings_come_to_against_a_vendor()
+    {
+        var offers = new Dictionary<uint, List<Offer>> { [1] = new() { Of("Alpha", 2_000), Of("Odin", 1_000) } };
+        Assert.Equal((1, 1_050L), Elsewhere.Cheapest(Want(1, 1), offers));
+        Assert.Equal(2, Elsewhere.Cheapest(Want(1, 3), offers).Got);
+        Assert.Equal((0, 0L), Elsewhere.Cheapest(Want(2, 1), offers));
+    }
+
+    [Fact]
     public void Leaves_out_boards_already_read_item_by_item()
     {
         var wanted = new[] { Want(Abrasive, 1), Want(Skin, 1) };

@@ -26,7 +26,7 @@ public sealed partial class RunEngine
     /// The vendor to go to for a market line that's still short, or null: for gil at no more than the run's price for the
     /// item and within what's left of its gil, else for scrips or tomestones you hold enough of for at least one,
     /// else for gil as far as what's left goes. At any price a vendor dearer than the run's price waits for the
-    /// <paramref name="last"/> look, once no other world has it: another may have it for a fraction.
+    /// <paramref name="last"/> look, once no other world has it within that price: another may have it for a fraction.
     /// </summary>
     private VendorOffer? VendorFor(RunStep step, RunLine line, bool last = false)
     {
@@ -35,7 +35,7 @@ public sealed partial class RunEngine
         if (missing <= 0) return null;
         var lines = LinesFor(step, line.Item);
         var left = GilForVendor(lines);
-        var most = Math.Min(left, last ? PriceLimit(lines) : lines.Max(l => l.MaxPrice));
+        var most = Math.Min(left, last && AnyPrice ? MarketRule.NoLimit : lines.Max(l => l.MaxPrice));
         var gil = !vendorTried.Contains((line.Item, 0)) && vendors.Choose(line.Item, null, null, 0, Usable) is { } g && g.Price <= most ? g : null;
         if (gil != null && (long)gil.Price * missing <= left) return gil;
         return vendors.Offers(line.Item).Select(o => o.Currency).Distinct().Where(c => c != 0 && !vendorTried.Contains((line.Item, c)))
@@ -45,7 +45,7 @@ public sealed partial class RunEngine
     }
 
     /// <summary>What a vendor may take in gil for an item the market ran out of: what's left of its lines' gil, of the run's and of yours.</summary>
-    private long GilForVendor(IReadOnlyCollection<RunLine> lines) => Math.Min(GilLeft(lines), Math.Min(GilCap - RunSpent, InGame.Gil()));
+    private long GilForVendor(IReadOnlyCollection<RunLine> lines) => Math.Min(AnyPrice ? MarketRule.NoLimit : GilLeft(lines), Math.Min(GilCap - RunSpent, InGame.Gil()));
 
     /// <summary>
     /// Vendors for what the market still owes, put in as the step's next parts (the dearest on the market first, as they
@@ -54,6 +54,7 @@ public sealed partial class RunEngine
     private bool GoToVendors(RunStep step, IEnumerable<RunLine> lines, bool last = false)
     {
         var chosen = lines.Select(l => (Line: l, Offer: VendorFor(step, l, last))).Where(c => c.Offer != null).Select(c => (c.Line, Offer: c.Offer!))
+            .Where(c => !last || WorthItsPrice(step, c.Line, c.Offer))
             .OrderByDescending(c => (double)c.Line.MaxPrice * c.Offer.Gives / Math.Max(1, c.Offer.Price)).ToList();
         if (chosen.Count == 0) return false;
         foreach (var (line, offer) in chosen)
@@ -142,6 +143,7 @@ public sealed partial class RunEngine
                 Run = () =>
                 {
                     if (SettlePurchase()) return StepOutcome.Waiting;
+                    if (PaidFor(line.Item) is { } paidFor) return StepOutcome.Halt(paidFor);
                     var missing = StepMath.Missing(step.Kind, line, Have(line));
                     if (missing <= 0) return Finished();
                     if (!ShopOpen(v)) return StepOutcome.Halt($"{v.NpcName}'s shop closed.");
@@ -158,7 +160,7 @@ public sealed partial class RunEngine
                     if (!InGame.IsCrystal(line.Item) && room < MarketRule.NewSlots(InGame.NqCount(line.Item), times * v.Gives, stack)) return StepOutcome.Halt($"{BagsNearlyFull()}.");
                     var row = InGame.ExchangeRow(v, line.Item);
                     if (row < 0) return StepOutcome.Waiting; // the list fills again after a purchase
-                    before = InGame.BagCount(line.Item);
+                    before = InGame.HeldCount(line.Item);
                     bagsWant = before + times * v.Gives;
                     cost = (long)v.Price * times;
                     answers = 0;
@@ -181,7 +183,7 @@ public sealed partial class RunEngine
             TimeoutMessage = $"{name} didn't come to your bags.",
             Run = () =>
             {
-                var now = InGame.BagCount(line.Item);
+                var now = InGame.HeldCount(line.Item);
                 if (now >= bagsWant)
                 {
                     // The currency may go a frame or two after the item comes.
@@ -196,6 +198,12 @@ public sealed partial class RunEngine
                     return StepOutcome.Done;
                 }
                 if (now > before || answers >= 3 || DateTime.UtcNow - answered < TimeSpan.FromSeconds(0.6)) return StepOutcome.Waiting;
+                if (AsksCantEquip())
+                {
+                    queue.InsertNext(new[] { BuyUnequippable(name), Comes() });
+                    answers++;
+                    return StepOutcome.Done;
+                }
                 if (Question() is not { } window) return StepOutcome.Waiting;
                 if (!NamesItem(window))
                 {

@@ -206,6 +206,19 @@ public class MarketRuleTests
     }
 
     [Fact]
+    public void OnlyTheGamesOwnQuestionAboutGearYouCantEquip()
+    {
+        // The game's Addon sheet, 11502 and 11503.
+        var questions = new[] { "You cannot currently equip this item.\nProceed with the transaction?", "You will never be able to equip this item.\nProceed with the transaction?" };
+        Assert.True(MarketRule.Asks("You cannot currently equip this item. Proceed with the transaction?", questions));
+        Assert.True(MarketRule.Asks("You will never be able to equip this item.\r\nProceed with the transaction? ", questions));
+        Assert.False(MarketRule.Asks("Purchase 1 novice's sledgehammer for 5,250 gil (250 fee included)?", questions));
+        Assert.False(MarketRule.Asks("Proceed with the transaction?", questions));
+        Assert.False(MarketRule.Asks(null, questions));
+        Assert.False(MarketRule.Asks("", new[] { "" }));
+    }
+
+    [Fact]
     public void WindowWordsAreOneShortLine()
     {
         Assert.Equal("Exchange · Hydrophobic Preservative · 20", MarketRule.WindowWords(new[] { "Exchange", "", "Hydrophobic\nPreservative ", "20", "Exchange", "  " }));
@@ -213,6 +226,19 @@ public class MarketRuleTests
         var cut = MarketRule.WindowWords(new[] { new string('a', 300) });
         Assert.Equal(240, cut.Length);
         Assert.EndsWith("…", cut);
+    }
+
+    [Fact]
+    public void ASearchTheBoardDidntTakeIsRepeated()
+    {
+        // Twice more in case the results are late, then a new search; three of those, then you're asked.
+        Assert.Equal(OldResults.OpenAgain, MarketRule.OnOldResults(1, 0));
+        Assert.Equal(OldResults.OpenAgain, MarketRule.OnOldResults(2, 0));
+        Assert.Equal(OldResults.SearchAgain, MarketRule.OnOldResults(3, 0));
+        Assert.Equal(OldResults.OpenAgain, MarketRule.OnOldResults(1, 1));
+        Assert.Equal(OldResults.SearchAgain, MarketRule.OnOldResults(3, 2));
+        Assert.Equal(OldResults.OpenAgain, MarketRule.OnOldResults(2, 3));
+        Assert.Equal(OldResults.GiveUp, MarketRule.OnOldResults(3, 3));
     }
 
     [Fact]

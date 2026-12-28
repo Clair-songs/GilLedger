@@ -53,6 +53,7 @@ namespace GatherBuddy.AutoGather
     public class AutoGather(GatherBuddy plugin)
     {
         private readonly GatherBuddy _plugin = plugin;
+        internal readonly Lists.ActiveItemList _activeItemList = new();
 
         public bool Enabled { get; set; }
     }
@@ -60,6 +61,15 @@ namespace GatherBuddy.AutoGather
 
 namespace GatherBuddy.AutoGather.Lists
 {
+    public readonly record struct GatherTarget(IGatherable Item, uint Quantity);
+
+    internal sealed class ActiveItemList
+    {
+        private GatherTarget _currentItem;
+
+        public void After(IGatherable item) => _currentItem = new GatherTarget(item, 1);
+    }
+
     public class AutoGatherList
     {
         private readonly List<IGatherable> items = [];
@@ -176,6 +186,17 @@ namespace GilLedger.Tests
             Assert.True(Direct.DeleteList("Run"));
             Assert.False(Direct.DeleteList("Run"));
             Assert.Equal(new[] { "Mine", "Hard" }, lists.Lists.Select(l => l.Name));
+        }
+
+        [Fact]
+        public void Says_the_item_its_after()
+        {
+            Start();
+            Assert.Null(Direct.Target());
+            GatherBuddy.AutoGather._activeItemList.After(new Gatherable(12943));
+            Assert.Equal(12943u, Direct.Target());
+            GatherBuddy.Stop();
+            Assert.Throws<InvalidOperationException>(() => Direct.Target());
         }
 
         [Fact]

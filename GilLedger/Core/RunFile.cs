@@ -216,6 +216,9 @@ public sealed record RunFile(
     /// <summary>The run whose steps left this one carries on (<c>restOf</c>), or null.</summary>
     public string? RestOf { get; init; }
 
+    /// <summary>It does some steps of another run again (Retry), its lines' needs as they were there (<c>continues</c>): not counted anew.</summary>
+    public bool Continues { get; init; }
+
     /// <summary>The run's id as a Guid (the site's uuid), or Guid.Empty when it isn't one.</summary>
     public Guid Guid => Guid.TryParse(Id, out var g) ? g : Guid.Empty;
 
@@ -276,6 +279,7 @@ public sealed record RunFile(
             ConsumablesGil = Math.Clamp(JsonRead.Long(o, "consumablesGil") ?? 0, 0, 999_999_999),
             BuyOn = (o["buyOn"] as JsonArray)?.Select(p => p is JsonValue v && v.TryGetValue<string>(out var s) ? s.Trim() : string.Empty).Where(p => p.Length > 0).ToArray() ?? Array.Empty<string>(),
             RestOf = JsonRead.Str(o, "restOf"),
+            Continues = JsonRead.Bool(o, "continues"),
         };
     }
 
@@ -371,23 +375,7 @@ public sealed record RunFile(
     /// <summary>The run file written back as the site writes it (camelCase JSON).</summary>
     public JsonObject ToJson()
     {
-        var steps = new JsonArray();
-        foreach (var s in Steps)
-        {
-            var so = new JsonObject { ["id"] = s.Id, ["kind"] = RunWords.Of(s.Kind) };
-            if (s.Kind == RunStepKind.Craft)
-            {
-                so["recipe"] = s.Recipe;
-                so["job"] = s.Job;
-                so["crafts"] = s.Crafts;
-                so["line"] = LineJson(s.Line, s.Kind);
-            }
-            else
-            {
-                so["lines"] = new JsonArray(s.Lines.Select(l => (JsonNode)LineJson(l, s.Kind)).ToArray());
-            }
-            steps.Add(so);
-        }
+        var steps = new JsonArray(Steps.Select(s => (JsonNode)StepJson(s)).ToArray());
         var file = new JsonObject
         {
             ["format"] = Format,
@@ -413,7 +401,26 @@ public sealed record RunFile(
         if (ConsumablesGil > 0) file["consumablesGil"] = ConsumablesGil;
         if (BuyOn.Count > 0) file["buyOn"] = new JsonArray(BuyOn.Select(p => (JsonNode)JsonValue.Create(p)!).ToArray());
         if (RestOf != null) file["restOf"] = RestOf;
+        if (Continues) file["continues"] = true;
         return file;
+    }
+
+    /// <summary>One step as the run file has it.</summary>
+    public static JsonObject StepJson(RunStep s)
+    {
+        var so = new JsonObject { ["id"] = s.Id, ["kind"] = RunWords.Of(s.Kind) };
+        if (s.Kind == RunStepKind.Craft)
+        {
+            so["recipe"] = s.Recipe;
+            so["job"] = s.Job;
+            so["crafts"] = s.Crafts;
+            so["line"] = LineJson(s.Line, s.Kind);
+        }
+        else
+        {
+            so["lines"] = new JsonArray(s.Lines.Select(l => (JsonNode)LineJson(l, s.Kind)).ToArray());
+        }
+        return so;
     }
 
     private static JsonObject LineJson(RunLine l, RunStepKind kind)
@@ -453,7 +460,14 @@ public sealed record RunFile(
 }
 
 /// <summary>One step's progress, as <c>RunProgress.steps</c> has it.</summary>
-public sealed record ProgressStep(string Id, StepState State, int Done, int Of, string? Note = null);
+public sealed record ProgressStep(string Id, StepState State, int Done, int Of, string? Note = null)
+{
+    /// <summary>
+    /// What it does (<c>step</c>), for one the plugin added to buy what couldn't be gathered, or the other way round, and that
+    /// isn't done: the site's run file doesn't have it, and its Carry on in a new run needs it. Null for any other.
+    /// </summary>
+    public RunStep? Added { get; init; }
+}
 
 /// <summary>One line of a run's log, as <c>RunProgress.log</c> has it.</summary>
 public sealed record ProgressLog(DateTime At, string Who, string Text);
@@ -481,6 +495,9 @@ public sealed record RunProgress(
     /// <summary>What of <see cref="Spent"/> went on consumables: <c>consumablesSpent</c>.</summary>
     public long ConsumablesSpent { get; init; }
 
+    /// <summary>How far its lines' needs were moved when it started (<see cref="RunAgain.Shift"/>), by item: <c>shift</c>. The site's Carry on in a new run moves them too.</summary>
+    public IReadOnlyDictionary<uint, int> Shift { get; init; } = new Dictionary<uint, int>();
+
     /// <summary>The most log lines sent (the newest, newest first).</summary>
     public const int LogLines = 40;
 
@@ -496,6 +513,7 @@ public sealed record RunProgress(
             {
                 var so = new JsonObject { ["id"] = s.Id, ["state"] = RunWords.Of(s.State), ["done"] = s.Done, ["of"] = s.Of };
                 if (s.Note != null) so["note"] = s.Note;
+                if (s.Added != null) so["step"] = RunFile.StepJson(s.Added);
                 return (JsonNode)so;
             }).ToArray()),
             ["spent"] = Spent,
@@ -507,7 +525,17 @@ public sealed record RunProgress(
         if (Doing != null) o["doing"] = Doing;
         if (HeldForYou) o["heldForYou"] = true;
         if (ConsumablesSpent > 0) o["consumablesSpent"] = ConsumablesSpent;
+        if (Shift.Count > 0) o["shift"] = new JsonObject(Shift.Select(s => KeyValuePair.Create(s.Key.ToString(CultureInfo.InvariantCulture), (JsonNode?)JsonValue.Create(s.Value))));
         return o;
+    }
+
+    private static Dictionary<uint, int> ShiftFrom(JsonNode? node)
+    {
+        var shift = new Dictionary<uint, int>();
+        if (node is JsonObject o)
+            foreach (var (key, _) in o)
+                if (uint.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out var item) && JsonRead.Int(o, key) is { } off) shift[item] = off;
+        return shift;
     }
 
     /// <summary>Reads progress as the site keeps it; null when it isn't readable.</summary>
@@ -530,6 +558,7 @@ public sealed record RunProgress(
             Doing = JsonRead.Str(o, "doing"),
             HeldForYou = JsonRead.Bool(o, "heldForYou"),
             ConsumablesSpent = Math.Max(0, JsonRead.Long(o, "consumablesSpent") ?? 0),
+            Shift = ShiftFrom(o["shift"]),
         };
     }
 }

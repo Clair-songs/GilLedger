@@ -96,6 +96,16 @@ public static class StepMath
         _ => HelperNames.Ledger,
     };
 
+    /// <summary>Why a step already through when it begins has nothing to do: your bags have it, or it's got another way (its lines left with nothing to get).</summary>
+    public static string NothingToDo(RunStep step, bool stowed)
+    {
+        var instead = step.Kind == RunStepKind.Gather ? "bought" : "gathered";
+        var have = stowed ? "your bags and Armoury Chest have" : "your bags have";
+        return step.Lines.All(l => l.Amount == 0) ? $"it's all being {instead} instead."
+            : step.Lines.Any(l => l.Amount == 0) ? $"nothing left to do here ({have} what isn't being {instead} instead)."
+            : $"{have} it all already.";
+    }
+
     /// <summary>"Gather Ra'Kaznar Ore and 1 more", "Craft Gemdraught of Strength": a step in a few words.</summary>
     public static string Label(RunStep step, Func<uint, string> name)
     {
@@ -112,6 +122,19 @@ public static class StepMath
             _ => $"Entrust {what}",
         };
     }
+}
+
+/// <summary>
+/// Gear, which the game may put in your Armoury Chest in place of your bags (one of its settings): what comes there during a
+/// run counts as come. What was there or worn before doesn't, as the site plans from your bags. Pure, so it's tested.
+/// </summary>
+public static class Gear
+{
+    /// <summary>How many a run has: those in your bags, and those stowed or worn past what was when it began. Never fewer than your bags hold.</summary>
+    public static int Have(int bags, int stowed, int stowedBefore) => bags + Math.Max(0, stowed - stowedBefore);
+
+    /// <summary>What was stowed or worn when a run began, for one kept before that was noted: what's there now, less what the run has bought.</summary>
+    public static int Before(int stowed, int bought) => Math.Max(0, stowed - bought);
 }
 
 /// <summary>Shards, crystals and clusters (items 2–19), which have a bag of their own: at most 9,999 of each. Pure, so it's tested.</summary>
@@ -210,6 +233,31 @@ public static class GatherOrder
         return StepMath.NextStep(states, current + 1);
     }
 
+    /// <summary>A gather step still to gather something, none of which can be got to.</summary>
+    private static bool OutOfReach(RunStep step, Func<RunLine, bool> needed, Func<uint, bool> unreached) =>
+        step.Kind == RunStepKind.Gather && step.Lines.Any(needed) && step.Lines.Where(needed).All(l => unreached(l.Item));
+
+    /// <summary>
+    /// The steps' states with those waiting that can only gather what can't be got to (<paramref name="unreached"/>)
+    /// as skipped: <see cref="Soonest"/> and <see cref="Meanwhile"/> pass them over.
+    /// </summary>
+    public static IReadOnlyList<StepState> InReach(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, Func<RunLine, bool> needed, Func<uint, bool> unreached) =>
+        states.Select((s, i) => s == StepState.Waiting && OutOfReach(steps[i], needed, unreached) ? StepState.Skipped : s).ToList();
+
+    /// <summary>
+    /// The step to begin instead of <paramref name="index"/> when nothing it still gathers can be got to: another of its
+    /// gather steps in a row not begun yet, or itself when none is left (the run pauses there).
+    /// </summary>
+    public static int Past(IReadOnlyList<RunStep> steps, IReadOnlyList<StepState> states, int index, Func<RunLine, bool> needed, Func<uint, bool> unreached)
+    {
+        if (index < 0 || index >= steps.Count || !OutOfReach(steps[index], needed, unreached)) return index;
+        var reach = InReach(steps, states, needed, unreached);
+        var (start, end) = Block(steps, index);
+        for (var i = start; i <= end; i++)
+            if (i != index && reach[i] == StepState.Waiting) return i;
+        return index;
+    }
+
     /// <summary>
     /// How long until a step's soonest node opens (zero when one is open, or isn't timed). With
     /// <paramref name="nodes"/>, a node used up for now counts from its next window; with
@@ -230,7 +278,7 @@ public static class GatherOrder
     }
 
     /// <summary>The gather steps one after another that <paramref name="index"/> is in: first and last.</summary>
-    private static (int Start, int End) Block(IReadOnlyList<RunStep> steps, int index)
+    public static (int Start, int End) Block(IReadOnlyList<RunStep> steps, int index)
     {
         int start = index, end = index;
         while (start > 0 && steps[start - 1].Kind == RunStepKind.Gather) start--;

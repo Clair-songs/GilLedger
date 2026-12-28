@@ -19,7 +19,11 @@ namespace GilLedger.Session;
 /// </summary>
 public sealed partial class RunEngine
 {
-    private readonly record struct Part(string Title, Func<List<Step>> Steps, string Who);
+    private readonly record struct Part(string Title, Func<List<Step>> Steps, string Who)
+    {
+        /// <summary>The line it buys from a vendor, and where.</summary>
+        public (RunLine Line, VendorOffer Offer)? Buys { get; init; }
+    }
 
     private readonly List<Part> segments = new();
     private int segment = -1;
@@ -34,6 +38,7 @@ public sealed partial class RunEngine
         segments.Clear();
         segment = -1;
         noAethernet.Clear();
+        noShopLines.Clear();
         if (!Nav.Installed || !Travel.Installed)
         {
             StepProblem(Nav.Installed ? HelperCheck.StepProblem(HelperNames.Lifestream, Travel.State) : HelperCheck.StepProblem(HelperNames.Vnavmesh, Nav.State));
@@ -85,16 +90,24 @@ public sealed partial class RunEngine
             EndStep();
             return;
         }
+        if (step.Kind == RunStepKind.Vendor && OtherVendors(step, short_)) return;
         var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
         var also = alsoTried.Count + alsoVendors.Count > 0 ? $" Also tried: {string.Join("; ", alsoVendors.Concat(alsoTried))}." : string.Empty;
         StepProblem(step.Kind switch
         {
             RunStepKind.Market when Consumables.Adds(step) => $"Not bought: {words}{NotEaten(short_)}{also}",
             RunStepKind.Market => $"Not bought: {words} ({(AnyPrice ? "none listed, or your gil or market ceiling ran out" : "none listed at or under the run's price, or the gil agreed ran out")}). Buy them yourself and Resume, or Skip.{also}",
-            RunStepKind.Vendor => $"Not bought: {words}{(short_.Any(l => l.Currency != 0) ? " (too few scrips or tomestones, or a quest or aetheryte for the vendor is missing)" : string.Empty)}. Buy them yourself and Resume, or Skip.",
+            RunStepKind.Vendor => $"Not bought: {words}{(short_.Any(l => l.Currency != 0) ? " (too few scrips or tomestones, or a quest or aetheryte for the vendor is missing)" : NoVendorWords(short_))}. Buy them yourself and Resume, or Skip.",
             RunStepKind.Withdraw => $"Not taken: {words}. Take them yourself and Resume, or Skip.",
-            _ => $"Still in your bags: {words}. Entrust them yourself and Resume, or Skip.",
+            _ => $"Still to entrust: {words}. Entrust them yourself and Resume, or Skip.",
         });
+    }
+
+    /// <summary>Why a gil vendor's lines weren't bought, for those no vendor can be gone to for; empty when there is one.</summary>
+    private string NoVendorWords(IEnumerable<RunLine> lines)
+    {
+        var why = lines.Where(l => OptionsFor(l).Count == 0).Select(NoVendorWhy).Distinct().ToList();
+        return why.Count == 0 ? string.Empty : $" (no vendor the plugin can buy from: {string.Join(", ", why)})";
     }
 
     private void TickClicks()
@@ -867,6 +880,43 @@ public sealed partial class RunEngine
             return GameUi.Fire(UiTable.YesNoYes) ? StepOutcome.Done : StepOutcome.Halt("The yes/no closed.");
         },
     };
+
+    /// <summary>When the last question about gear you can't equip was answered: its window may take a moment to go.</summary>
+    private DateTime cantEquipAnswered = DateTime.MinValue;
+
+    /// <summary>
+    /// The game asks whether to buy gear you can't equip (as the job you're on, say). It doesn't name the item or its price: it's
+    /// only answered about a purchase of the plugin's own, chosen and checked before.
+    /// </summary>
+    private bool AsksCantEquip() =>
+        DateTime.UtcNow - cantEquipAnswered > TimeSpan.FromSeconds(0.6) && MarketRule.Asks(GameUi.YesNoText(), InGame.CantEquipQuestions);
+
+    /// <summary>Ticks that question's box and says yes to it.</summary>
+    private Step BuyUnequippable(string name)
+    {
+        var ticked = DateTime.MinValue;
+        return new Step
+        {
+            Label = $"Buy {name} though you can't equip it now",
+            IsAction = true,
+            Timeout = TimeSpan.FromSeconds(6),
+            TimeoutMessage = $"The game asked whether to buy {name} though you can't equip it, and its box couldn't be ticked: said no. Buy it yourself and Resume, or Skip.",
+            Run = () =>
+            {
+                // (Answered by you meanwhile.)
+                if (!AsksCantEquip()) return StepOutcome.Done;
+                var tick = DateTime.UtcNow - ticked > TimeSpan.FromSeconds(1.5);
+                if (tick) ticked = DateTime.UtcNow;
+                if (!GameUi.YesReady(tick)) return StepOutcome.Waiting;
+                if (!GameUi.Fire(UiTable.YesNoYes)) return StepOutcome.Halt("The yes/no closed.");
+                cantEquipAnswered = DateTime.UtcNow;
+                // (It's from now that the item may take a moment to come.)
+                if (purchase is { } p) purchase = p with { At = cantEquipAnswered };
+                Say(HelperNames.Ledger, $"You can't equip {name} now: buying it all the same, as planned.");
+                return StepOutcome.Done;
+            },
+        };
+    }
 
     /// <summary>The part has nothing left to do: its remaining steps are passed.</summary>
     private StepOutcome Finished()

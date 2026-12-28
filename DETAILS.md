@@ -29,7 +29,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   market, the vendor's price) or past the gil agreed on the site when the run was sent (`maxGil`),
   your own market ceiling, or your gil; every purchase question is checked against the price
   chosen before it's answered. A run sent with **Buy at any price** ticked (`anyPrice`) skips the
-  gil agreed and the vendor's price, and each line's `maxPrice`
+  gil agreed and the vendor's price, and each line's `maxPrice` once no world has the item within it
   (`MarketRule.NoLimit`); your market ceiling and your gil stop it, the cheapest listings still first. Food and medicine
   for the crafts, bought only when **Buy consumables if needed** was ticked, have no price for each but a limit of their
   own (`consumablesGil`), apart from `maxGil`, gone past only at any price and once no world has them within it. A run in progress can be sent to buy at any price
@@ -44,8 +44,8 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   asks again. It pauses on anything it didn't expect.
 - **Automation is against Square Enix's terms of service**, like every third-party tool, and this
   one acts in the game. Use it where you're happy to; don't talk about it in the game.
-- **The retainer steps haven't been tried in the game yet.** Runs have bought from vendors and on the market,
-  gathered and crafted there; none has taken things from a retainer or entrusted to one. It compiles against
+- **Entrusting to a retainer hasn't been tried in the game yet.** Runs have bought from vendors and on the market,
+  gathered, crafted and taken things from a retainer's bags there; none has entrusted to one. It compiles against
   Dalamud 15 and its Core is unit-tested; the clicks come from Decorium's plugin, where they were recorded working. The
   clicks not yet seen working anywhere (opening a retainer's item menu, entrusting) hold the run until
   you press Continue, until you turn on **Trust the new clicks**.
@@ -57,7 +57,7 @@ The run file is the site's (`public/app.js` writes it from `public/planner.js`'s
 `estimate`, `anyPrice` (true only when ticked: buy past `maxGil` and each line's price), `consumablesGil` (only when
 **Buy consumables if needed** is ticked: the most the crafts' food and medicine may cost, apart from `maxGil`), `buyOn`
 (where the site was set to buy: Universalis' data centers, or one world; not in a run sent by an older site), and
-`restOf` (the run whose steps left it carries on). Each step has an `id` and a `kind`:
+`restOf` (the run whose steps left it carries on), `continues` (true only on a Retry's new run: steps of another, with their needs as they were). Each step has an `id` and a `kind`:
 
 | kind | lines | done by |
 | --- | --- | --- |
@@ -74,6 +74,19 @@ or count). `RunProgress` is what goes back (`status`, `step`, `steps[{id, state,
 `spent`, `startedAt`, `updatedAt`, the newest 40 `log` lines newest first, `message`, and, when there's
 something to say, `doing` (what it's doing now, in words) and `heldForYou` (true while it holds for you
 in the game)); statuses and states are written in the site's lower-case words (`RunWords`).
+
+**Counted again at the start** (`RunAgain.Shift`, tested). The site counts each `need` from the bags it was last told of, which
+may be minutes old, or from before another run. So when a run starts, the needs of what it gets for you are moved by what came or
+went since, and it gets as many as you asked for. What its crafts use up keeps its need: enough for them is what's wanted. Not for
+a run that carries on another (`restOf`, `continues`). Kept with the run (`RunRecord.Shift`) and told to the site (`shift` in the
+progress), whose Carry on in a new run moves them the same, and from which it's read back should the record here be lost.
+
+**Run again gets what's gone** (`RunAgain.TopUp`, tested; the site's `topUp` does the same for its Run again and step editor). A run
+is planned with what your bags held, so its steps may get only part of what its crafts use. Made again, the last step that gets such
+an item gets the rest too (never a withdrawal), a craft that makes one makes more, and what no step gets is said. The gil agreed stays.
+
+**Steps added here** (gather instead, buy instead), while not done, are in the progress whole (`steps[].step`): the site's Carry on
+in a new run takes them in place of the lines they stand for.
 
 **The counts** (`Core/Steps.cs`, `StepMath`, tested). A line's `need` is how many of the item must be
 in your bags once its step is done (for an entrust line, how many are left after); `amount` is how
@@ -137,8 +150,8 @@ Steps on the framework thread, one `Tick` a frame, as Decorium's errand runner d
   purchase or retrieve that would eat into the slots you keep free (Settings, 5 by default), and
   gathering pauses when your bags come down to them. Before each purchase: your gil, the run's gil
   left (`maxGil` less everything spent but consumables; no limit at any price; for consumables, `consumablesGil` less
-  what they've cost, or no limit once `foodPastGil`), your market ceiling (Settings, 0: none), the line's own
-  gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price, nor for consumables); after it,
+  what they've cost, or no limit once `pastPrices`), your market ceiling (Settings, 0: none), the line's own
+  gil (its amount at `maxPrice`, tax included, kept for the line across pauses and resumes; none at any price once `pastPrices`, nor for consumables); after it,
   what was really spent (a listing dearer than shown pauses the run). A purchase answered yes to and not
   seen yet (a run paused meanwhile, or a listing that didn't show in the 10 s after the Yes and was passed) is
   counted once its item or its gil shows, and nothing more is bought until that's known (20 s from the Yes at
@@ -232,7 +245,7 @@ recipe's level, quick synthesis). A run with `consumablesGil` counts how many it
 (`Core/Consumables.cs`, 55 s a craft) and adds a market step that buys them: before its first market step, or right
 before the craft that lacks them. They're bought on the world you're on, else on the other worlds the run may buy on ("Other worlds" below), only in the
 quality Artisan uses, within `consumablesGil`, your market ceiling and your gil. At any price, what no world has within
-`consumablesGil` is looked for once more without it (`RunEngine.FoodAtAnyPrice`), the boards read already too, by what they
+`consumablesGil` is looked for once more without it (`RunEngine.AtAnyPrice`), the boards read already too, by what they
 were seen to list (`Elsewhere.WithSeen`). Right before a market step, the run doesn't go home in between. Skipping that step means doing without for the rest of the run.
 When Artisan would refuse to craft for want of them and they can't be bought (not ticked, or not sold on the market),
 the run pauses and names them. If Artisan's settings can't be read (another version), it crafts as before.
@@ -270,14 +283,32 @@ take them by hand. Crystals go to the crystal bag, so they're counted there and 
 loads (`Vendors`, from Decorium's VendorData: GilShopItem, each NPC's ENpcData through
 TopicSelect, PreHandler and CustomTalk, their Level spots, and the layout files of every zone with an
 aetheryte and of the residential wards, where some cities' merchants and the housing districts' vendors stand;
-items behind a quest or achievement left out). A vendor line goes to
-the NPC and zone the site named when one matches, else the cheapest NPC somewhere known outside the
-residential districts, then in them, whose aetheryte you've attuned to. Lifestream teleports there
+items behind a quest or achievement left out; a shop its NPC only offers after a quest, as the allied societies'
+vendors do, once you've done it, and a housing district's vendors once you've done the quest that opens it). A vendor line goes to
+the NPC and zone the site named when one matches, else to one of the cheapest whose aetheryte you've attuned to: together, a
+step's lines go to few vendors (`Core/VendorStops.cs`, tested), whoever sells most of what's left first, and outside the
+residential districts when it takes no more stops. When an NPC's menu doesn't have the shop after all, what was to be bought
+there is bought from someone else (`WithoutShop`, `OtherVendors`); the run pauses only when nobody else sells it. Lifestream teleports there
 (or, for a residential district, its city's Residential District Aethernet to ward 1), vnavmesh walks
 to them (the path ending within reach, `PathfindAndMoveCloseTo`; one behind a counter, whose own spot the
 floor doesn't reach, is talked to from within 4.5 yalms, after a walk to the nearest floor that reaches
 it, `NearestPointReachable`), the plugin talks to them, picks the shop in their menu by name, and buys in lots of up to 99
 (`Shop` [i:0, row, count, empty]), the yes/no answered only when it names the price and the item.
+
+**Gear you can't equip** (`AsksCantEquip`, `BuyUnequippable`): on the job you're on, say, the game asks once more, without
+the item or its price, and its Yes waits for a checkbox ("Purchase despite being unable to equip."). The question is known
+by the game's own text (its Addon sheet, in your language) and answered only about a purchase the plugin has just chosen and
+checked, on the market board and in vendors' shops; any other question is still said no to, or left to you.
+
+**Gear in the Armoury Chest** (`Gear` in `Core/Steps.cs`, tested; `RunEngine.Have`): the game may put new gear there in place
+of your bags. A run notes what the Armoury Chest and what you wear held of its gear when it began (`RunRecord.Stowed`), and
+what came since counts as come. A run of what an ended one left (Retry, or the site's Carry on in a new run) has that
+run's note (`RunStore.KeepGear`, in `runs/gear`, the last 20), so gear it got already isn't bought again. Entrusting goes
+from your bags, so an entrust step first waits for you to move what's in the Armoury Chest there.
+
+**Paid for, not seen** (`SettlePurchase`, `RunRecord.NotSeen`): when a purchase's gil (scrips, tomestones) is gone and its
+item isn't in your bags or Armoury Chest, the run pauses saying so, and nothing more of that item is bought. Resume looks
+again: if it still isn't there, the run asks once whether to buy another (Resume) or go on without (Skip).
 
 **A walk that's stuck** (`Core/Unstuck.cs`, tested; `RunEngine.WalkSteps`), under way but not moving for 6 s: where you are,
 what the game is doing and the path's next point go in the run's log, vnavmesh is let go if another plugin has it hold
@@ -303,8 +334,8 @@ new clicks trusted or not. Both kinds of shop were seen working on 2026-12-26, s
 
 **When the market runs out** (`RunEngine.GoToVendors`): once the last planned board is closed, a vendor is gone to for
 each item still missing, once for each currency each time the step runs: for gil at no more than the item's highest price
-on its lines (at any price too) and within what's left of their gil, else for scrips or tomestones, as many as those you
-hold buy. What's still missing then is looked for on other worlds; at any price, a dearer gil vendor comes after those.
+on its lines (at any price too) and, unless it's at any price, within what's left of their gil, else for scrips or tomestones, as many as those you
+hold buy. What's still missing then is looked for on other worlds; at any price, a dearer gil vendor comes after those, unless a listing known costs less.
 Not for food and medicine, or an HQ line. Off with **Try vendors** in Settings.
 
 **The market**: lines grouped by world (yours, and "any", first); for another world, Lifestream's
@@ -316,7 +347,8 @@ order of their IDs, every item sold there whose name holds the words (Leather is
 the two either side, then the first dozen, are opened by number (in view or not) until it's that item's, told
 by the listings window's title, else the board's history for it (`BoardListings.Shown`, which can come late).
 "None listed" only once the board has answered for that item; when it sent nothing (asked too often), the row
-is opened again, three times. When it can't be opened, you're asked to, and the log says why. Its listings are
+is opened again, three times. When the results are still the last search's (`MarketRule.OnOldResults`), the row is
+opened twice more, then the name is searched for again, three times. When it can't be opened, or hasn't been in two minutes (`SearchLimit`), you're asked to, and the log says why. Its listings are
 read as the game receives them (Dalamud's market board service, `Game/BoardListings.cs`), and bought cheapest
 for what's still wanted first (`MarketRule.CostPerWanted`: a listing is bought whole, so 3 at 182 goes before
 9 at 181 when 2 are wanted) while `MarketRule.WhyNot` allows (`Core/Market.cs`,
@@ -331,8 +363,23 @@ what's left, four worlds at most each time the step runs, before going home. A b
 gone back to. The purchases are the board's own, checked as any other: at most the highest price
 of the item's lines, with what's left of all their gil. An item listed only above the run's price is looked for elsewhere
 too, before the run asks (Gather instead or Any price); the gil agreed running out is asked about at once, unless
-a vendor may have the item: then after going there. Food and medicine
+a vendor may have the item: then after going there. At any price nothing is asked: once no world has an item within its
+lines' price, it's looked for once more without it (`RunEngine.AtAnyPrice`), and bought where it costs the least by
+Universalis and by what the boards read were seen to list, a trip to another world counted as 1,500 gil. Food and medicine
 listed only past what's left of their own gil are looked for the same way, in the exact quality. Off with **Try other worlds** in Settings.
+
+**Bought instead of gathered** (`Core/BuyInstead.cs`, tested; `RunEngine.GetsNowhere`): GatherBuddy Reborn never gives
+up on a node it can't get to (up where you can't fly yet, or under water). When it has tried for 5 minutes with nothing
+gathered, not counting the time it waits for a node to open, and has freed itself at least three times ("Advanced
+unstuck in progress!"), the last within a minute (`GatherStall`), the item it's after is bought instead. Its IPC doesn't
+say which that is: it's read in its loaded code (`GatherBuddyDirect.Target`). Universalis is asked for its price on the
+places the run may buy on, and a market step is added after the gather steps in that row, so the rest is gathered first
+and one trip gets all that couldn't be: at most the price of the listings it takes and 15%, within the run's gil. Past
+that, or with no price known (Universalis silent, or **Try other worlds** off), the board step asks, as any other does.
+Kept across reloads (`RunRecord.BuyInstead`). When the market board doesn't sell the item, or with **Buy what
+can't be reached** off in Settings, it's left for last (`RunEngine.unreached`, `GatherOrder.Past`): the rest of that row of gather
+steps is gathered, then the run pauses for it, and Resume tries it again. The run pauses at once when it can't tell which item it
+is, or when the list was imported by hand and has others too.
 
 ## Helpers (`Ipc/*.cs`, `LedgerSession.CheckHelpers`)
 
@@ -538,7 +585,7 @@ would otherwise throw the first time its icon is drawn).
 ## Settings (`Configuration.cs`)
 
 Token; Pause on a tell (on); Keep free bag slots (5); Market ceiling (0: only the run's gil); Try vendors
-(on); Try other worlds (on); Trust the new clicks (off); Hold AutoRetainer (on);
+(on); Try other worlds (on); Buy what can't be reached (on); Trust the new clicks (off); Hold AutoRetainer (on);
 Show the HUD (on); Let the site pause and stop (on); Say pauses and stops in chat (on). The character key's
 salt. Version 1, fields only added (a missing one is its default).
 
@@ -591,6 +638,21 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.45 (2026-12-28)
+
+A new run counts what your bags hold when it starts, not what the site last heard: a run for 5 ore, sent right after another
+had brought more than the site knew of, ended at once with nothing gathered. In the game since, a run for 200 bone chips was
+set right by the 10 the site still counted. Run again gets materials your bags no longer hold too, and the site's Carry on in
+a new run takes along what was switched between buying and gathering.
+
+What GatherBuddy Reborn can't get to in 5 minutes is bought instead, within the run's gil (**Buy what can't be reached** in
+Settings), and what can't be bought either is left until the rest is gathered. A market board search that doesn't go through
+is repeated, and you're asked after two minutes. At any price, an item is bought dearer only once no world has it within its
+price, and then where it costs the least. Vendors who sell something only after a quest are left out until you've done it, and
+a step's purchases go to fewer vendors. The question about gear you can't equip is answered, gear the game puts in the Armoury
+Chest counts as bought, and a purchase paid for but not seen pauses the run instead of being made again. Not yet seen in the
+game: Run again getting more, carrying on with a switched item, the pause for a purchase not seen, and entrusting.
 
 ### 0.1.44 (2026-12-27)
 

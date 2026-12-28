@@ -154,6 +154,9 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>What's kept of the run in hand for after a reload (<see cref="Keep"/>).</summary>
     private RunRecord kept = new();
 
+    /// <summary>The ids of the steps the run came with: any other was added here.</summary>
+    private HashSet<string> ownSteps = new();
+
     /// <summary>A purchase answered yes to and not seen to come yet: a run that pauses meanwhile still counts it.</summary>
     private Purchase? purchase;
 
@@ -206,9 +209,29 @@ public sealed partial class RunEngine : IDisposable
 
     /// <summary>
     /// How many of a line's item your bags hold now, HQ and NQ together, as the site counts a line's need
-    /// (a market line wanting HQ buys HQ listings only, so what it adds is HQ).
+    /// (a market line wanting HQ buys HQ listings only, so what it adds is HQ). Gear that came to your Armoury Chest
+    /// since the run began counts too (<see cref="Gear"/>), so it's also what's still to be entrusted.
     /// </summary>
-    private static int Have(RunLine line) => InGame.BagCount(line.Item);
+    private int Have(RunLine line) => InGame.BagCount(line.Item) + NewlyStowed(line.Item);
+
+    /// <summary>How many of a piece of gear came to your Armoury Chest (or were put on) since the run began.</summary>
+    private int NewlyStowed(uint item)
+    {
+        if (!InGame.IsGear(item)) return 0;
+        if (kept.Stowed?.ContainsKey(item) != true && NoteGear()) Keep();
+        return kept.Stowed is { } before && before.TryGetValue(item, out var was) ? Gear.Have(0, InGame.StowedCount(item), was) : 0;
+    }
+
+    /// <summary>Notes, once for each, what your Armoury Chest and what you wear hold of the run's gear, before it gets any. True when it noted some.</summary>
+    private bool NoteGear()
+    {
+        if (File is not { } file || !InGame.ArmouryRead) return false;
+        var stowed = kept.Stowed ??= new();
+        var noted = stowed.Count;
+        foreach (var g in file.Steps.SelectMany(s => s.Lines).Where(l => InGame.IsGear(l.Item)).GroupBy(l => l.Item))
+            stowed.TryAdd(g.Key, Gear.Before(InGame.StowedCount(g.Key), g.Where(l => lineSpent.GetValueOrDefault(l) > 0).Sum(l => l.Amount)));
+        return stowed.Count > noted;
+    }
 
     private RunStep? Current => File != null && StepIndex >= 0 && StepIndex < File.Steps.Count ? File.Steps[StepIndex] : null;
 
@@ -222,7 +245,9 @@ public sealed partial class RunEngine : IDisposable
             var s = File.Steps[i];
             var (done, of) = StepMath.Progress(s, l => Have(l));
             if (states[i] == StepState.Done) done = Math.Max(done, of);
-            list.Add(new ProgressStep(s.Id, states[i], done, of, notes[i]));
+            // (Food and medicine are bought again on their own: not told.)
+            var added = states[i] != StepState.Done && !ownSteps.Contains(s.Id) && !s.Line.Consumable;
+            list.Add(new ProgressStep(s.Id, states[i], done, of, notes[i]) { Added = added ? s : null });
         }
         return list;
     }
@@ -237,6 +262,7 @@ public sealed partial class RunEngine : IDisposable
             Doing = Doing,
             HeldForYou = HeldForYou,
             ConsumablesSpent = ConsumablesSpent,
+            Shift = kept.Shift,
         };
     }
 
@@ -281,14 +307,20 @@ public sealed partial class RunEngine : IDisposable
     public void Start(RunFile file, string? pausedWhy = null)
     {
         if (Active) Stop($"Put aside for \"{file.Name}\".");
-        Take(file, new RunRecord());
+        // (The rest of an ended run: the gear that one got to your Armoury Chest counts.)
+        // The site counted from the bags it was last told of, maybe before another run brought more.
+        var shift = Services.Objects.LocalPlayer == null ? new() : RunAgain.Shift(file, InGame.BagCount, InGame.RecipeIngredients);
+        Take(file, new RunRecord { Stowed = runs.GearFor(file.Guid, file.RestOf), Shift = shift });
         runs.Began(file.Guid, RunKey ?? string.Empty);
+        NoteGear();
         Keep();
         states = File!.Steps.Select(_ => StepState.Waiting).ToArray();
         notes = new string?[File.Steps.Count];
         StepIndex = 0;
         StartedAt = DateTime.UtcNow;
         Say(HelperNames.Ledger, $"Started \"{file.Name}\": {file.Steps.Count} step{(file.Steps.Count == 1 ? string.Empty : "s")}, {file.AgreedWords}.");
+        if (shift.Count > 0)
+            Say(HelperNames.Ledger, $"Your bags changed since the site counted them, so the run counts from what they hold now: {string.Join(", ", shift.Keys.Take(5).Select(i => $"{InGame.BagCount(i)} × {InGame.ItemName(i)}"))}{(shift.Count > 5 ? $" and {shift.Count - 5} more" : string.Empty)}.");
         if (pausedWhy != null)
         {
             Status = RunStatus.Paused;
@@ -312,7 +344,8 @@ public sealed partial class RunEngine : IDisposable
     {
         if (Active) return;
         var record = runs.Get(file.Guid);
-        Take(file, record ?? new RunRecord());
+        // (What was kept here is lost: the site still has what its needs were moved by.)
+        Take(file, record ?? new RunRecord { Shift = progress?.Shift.ToDictionary(x => x.Key, x => x.Value) ?? new() });
         // The character it was being carried out by, as the site has it: only that one carries it on.
         if (!string.IsNullOrEmpty(takenKey)) RunKey = takenKey;
         var (s, n, step) = RunPickup.Restore(File!, progress);
@@ -325,6 +358,7 @@ public sealed partial class RunEngine : IDisposable
         foreach (var st in File!.Steps)
             for (var i = 0; i < st.Lines.Count; i++)
                 if (kept.LineSpent.TryGetValue($"{st.Id}/{i}", out var gil)) lineSpent[st.Lines[i]] = gil;
+        NoteGear();
         Keep();
         // Left as they were when the game crashed, say (put back already if the plugin was unloaded).
         PutListsBack(file.Guid, kept);
@@ -341,11 +375,16 @@ public sealed partial class RunEngine : IDisposable
     private void Take(RunFile file, RunRecord record)
     {
         kept = record;
+        ownSteps = file.Steps.Select(s => s.Id).ToHashSet();
         // Sent to buy at any price in the plugin (BuyAtAnyPrice): still so after a reload.
         File = record.AnyPrice ? file with { AnyPrice = true } : file;
+        // What the bags held when it started, in place of what the site counted.
+        File = RunAgain.Shifted(File, record.Shift);
         // Items chosen to be gathered in place of bought (GatherInsteadOfBuying): still so after a reload.
         foreach (var (stepId, adds) in Core.GatherInstead.Load(record.GatherInstead))
             File = Core.GatherInstead.Apply(File, stepId, adds);
+        // What couldn't be gathered and is bought instead: too.
+        foreach (var buy in record.BuyInstead) File = Core.BuyInstead.Apply(File, buy);
         // Steps added to buy consumables: there again too.
         foreach (var buy in record.Consumables) File = Consumables.Apply(File, buy);
         // Failed steps tried again for less than they were planned for.
@@ -353,6 +392,8 @@ public sealed partial class RunEngine : IDisposable
         OverLimit = null;
         taken.Add(file.Guid);
         lineSpent.Clear();
+        noShop.Clear();
+        unreached.Clear();
         purchase = null;
         visited = false;
         EndedAt = null;
@@ -391,7 +432,14 @@ public sealed partial class RunEngine : IDisposable
     public void Pause(string why)
     {
         if (!Active || Status == RunStatus.Paused) return;
+        var bought = purchase;
         HaltStep();
+        // It paused on a purchase whose gil is gone and whose item isn't seen: that's what to say, not that it was sold to someone else.
+        if (bought is { } p && purchase == null && PaidFor(p.Line.Item) is { } paidFor)
+        {
+            if (StepIndex >= 0 && StepIndex < notes.Length && notes[StepIndex] == why) notes[StepIndex] = paidFor;
+            why = paidFor;
+        }
         Status = RunStatus.Paused;
         Message = why;
         HeldForYou = false;
@@ -414,7 +462,7 @@ public sealed partial class RunEngine : IDisposable
         File = file with { AnyPrice = true };
         kept.AnyPrice = true;
         Keep();
-        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed and each line's price, and past the gil for food and medicine when no world has them within it.");
+        Say(HelperNames.Ledger, "Buying at any price from now on, as you said: past the gil agreed, each line's price and the gil for food and medicine, where it costs the least, once no world has it within them.");
         Touch(true);
     }
 
@@ -512,7 +560,9 @@ public sealed partial class RunEngine : IDisposable
         var needs = again.Select(i => file.Steps[i]).Where(s => kept.ShortBy.ContainsKey(s.Id))
             .ToDictionary(s => s.Id, s => RunRetry.Left(s, Have(s.Line), kept.ShortBy[s.Id]).Line.Need);
         var run = RunRetry.Make(RunRetry.WithNeeds(file, needs), states, again, RunSpent, ConsumablesSpent, Guid.NewGuid(), DateTime.UtcNow);
-        return run.Steps.Count > 0 ? run : null;
+        if (run.Steps.Count == 0) return null;
+        runs.KeepGear(run.Guid, kept.Stowed);
+        return run;
     }
 
     /// <summary>
@@ -565,6 +615,8 @@ public sealed partial class RunEngine : IDisposable
     {
         Status = RunStatus.Running;
         Message = null;
+        // (What couldn't be gathered is tried again.)
+        unreached.Clear();
         lastTerritory = InGame.Territory;
         runBy = Services.PlayerState.ContentId;
         if (RunKey == null && CharacterKey() is { } key)
@@ -590,11 +642,10 @@ public sealed partial class RunEngine : IDisposable
         HaltStep();
         states[StepIndex] = StepState.Skipped;
         // Skipping what buys consumables means doing without: no other is added.
-        if (Consumables.Adds(step))
-        {
-            kept.NoConsumables = true;
-            Keep();
-        }
+        if (Consumables.Adds(step)) kept.NoConsumables = true;
+        // And without what was paid for and never seen.
+        foreach (var l in step.Lines) kept.NotSeen.Remove(l.Item);
+        Keep();
         Say(HelperNames.Ledger, $"Skipped: {StepMath.Label(step, InGame.ItemName)}.");
         Status = RunStatus.Running;
         Message = null;
@@ -629,6 +680,7 @@ public sealed partial class RunEngine : IDisposable
     private void RaiseEnded()
     {
         if (File is not { } file) return;
+        runs.KeepGear(file.Guid, kept.Stowed);
         try
         {
             Ended?.Invoke(file, Progress());
@@ -665,7 +717,7 @@ public sealed partial class RunEngine : IDisposable
     /// <summary>Stops whatever the current step started: walking, travel, helpers, the clicks' windows.</summary>
     private void HaltStep()
     {
-        SettlePurchase();
+        SettlePurchase(true);
         guessByHand = null;
         if (queue.State is QueueState.Running or QueueState.AwaitingContinue) queue.Abort("Stopped.");
         Nav.Stop();
@@ -705,8 +757,15 @@ public sealed partial class RunEngine : IDisposable
             Finish();
             return;
         }
+        // What GatherBuddy Reborn couldn't get to comes after the rest of the gathering.
+        var past = GatherOrder.Past(File.Steps, states, index, ToGather, unreached.ContainsKey);
+        if (past != index)
+        {
+            if (states[index] == StepState.Running) states[index] = StepState.Waiting;
+            index = past;
+        }
         // Among gather steps one after another, the one whose node opens soonest goes first.
-        var soonest = GatherOrder.Soonest(File.Steps, states, index, DateTime.UtcNow, nodes, ToGather);
+        var soonest = GatherOrder.Soonest(File.Steps, StatesInReach(), index, DateTime.UtcNow, nodes, InReach);
         if (soonest != index)
         {
             if (states[index] == StepState.Running) states[index] = StepState.Waiting;
@@ -741,10 +800,13 @@ public sealed partial class RunEngine : IDisposable
         var away = step.Kind == RunStepKind.Market && visited && InGame.CurrentWorld() != InGame.HomeWorld();
         if (!away && StepMath.StepDone(step, l => Have(l)))
         {
-            Say(HelperNames.Ledger, step.Lines.All(l => l.Amount == 0)
-                ? $"{StepMath.Label(step, InGame.ItemName)}: it's all being gathered instead."
-                : $"{StepMath.Label(step, InGame.ItemName)}: your bags have it all already.");
+            Say(HelperNames.Ledger, $"{StepMath.Label(step, InGame.ItemName)}: {StepMath.NothingToDo(step, step.Lines.Any(l => NewlyStowed(l.Item) > 0))}");
             EndStep();
+            return;
+        }
+        if (AskPaidFor(step) is { } paidFor)
+        {
+            StepProblem(paidFor);
             return;
         }
         // Consumables the crafts will be short of: bought on the same trip to the market.
@@ -802,6 +864,7 @@ public sealed partial class RunEngine : IDisposable
     {
         if (Current is not { } step) return;
         states[StepIndex] = StepState.Done;
+        if (step.Lines.Count(l => kept.NotSeen.Remove(l.Item)) > 0) Keep();
         var (done, of) = StepMath.Progress(step, l => Have(l));
         Say(HelperNames.Ledger, $"Step {StepIndex + 1} done ({done} of {of}).");
         Doing = null;
@@ -884,7 +947,7 @@ public sealed partial class RunEngine : IDisposable
     {
         if (Status == RunStatus.Paused)
         {
-            SettlePurchase();
+            SettlePurchase(true);
             return;
         }
         var step = Current;

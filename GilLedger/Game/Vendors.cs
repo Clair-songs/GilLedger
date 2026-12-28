@@ -33,7 +33,7 @@ public sealed record VendorOffer(uint Price, uint NpcId, string NpcName, uint Sh
     /// <summary>For scrips and tomestones: the words of the NPC's menu entries on the way to the shop.</summary>
     public IReadOnlyList<string> Menus { get; init; } = Array.Empty<string>();
 
-    /// <summary>For scrips and tomestones: the quests that must be done for the shop to sell it.</summary>
+    /// <summary>The quests that must be done for the NPC to offer the shop, for the shop to sell it, or for you to get to its district.</summary>
     public IReadOnlyList<uint> Quests { get; init; } = Array.Empty<uint>();
 
     public bool Located => TerritoryId != 0 && Position != null;
@@ -68,6 +68,17 @@ public static class Residential
         "goblet" => 9,
         "shirogane" => 111,
         "empyreum" => 70,
+        _ => 0,
+    };
+
+    /// <summary>The quest that opens a district to you: "Where the Heart Is", "I Dream of Shirogane", "Ascending to Empyreum".</summary>
+    public static uint Quest(string? district) => district switch
+    {
+        "lavender-beds" => 66748,
+        "goblet" => 66749,
+        "mist" => 66750,
+        "shirogane" => 68167,
+        "empyreum" => 69708,
         _ => 0,
     };
 
@@ -125,25 +136,35 @@ public sealed class Vendors
         spotsByName is { } s && s.TryGetValue((npcName, territory), out var list) ? list : (IReadOnlyList<Vector3>)Array.Empty<Vector3>();
 
     /// <summary>
-    /// The offer a vendor line means: the NPC and zone the site named when one matches, else (by the
-    /// game's data) one standing somewhere known outside the residential districts, then one in them;
-    /// the cheapest of those. <paramref name="usable"/> rules out what can't be reached (an aetheryte not attuned).
+    /// The offers a vendor line may mean, all as cheap, the best first: of the NPC and zone the site named when one matches,
+    /// else of that NPC anywhere, else of everyone standing somewhere known; outside the residential districts before
+    /// in them. <paramref name="usable"/> rules out what can't be used (an aetheryte not attuned, a quest not done).
     /// </summary>
     /// <param name="currency">What it's paid in: 0 for gil.</param>
-    public VendorOffer? Choose(uint itemId, string? npc, string? zone, uint currency, Func<VendorOffer, bool> usable)
+    public IReadOnlyList<VendorOffer> Options(uint itemId, string? npc, string? zone, uint currency, Func<VendorOffer, bool> usable)
     {
         var offers = Offers(itemId).Where(o => o.Currency == currency && o.Located && usable(o)).ToList();
-        if (offers.Count == 0) return null;
         bool Same(string a, string? b) => b != null && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
-        return offers.FirstOrDefault(o => Same(o.NpcName, npc) && Same(o.PlaceName, zone))
-               ?? offers.Where(o => Same(o.NpcName, npc)).OrderBy(o => o.District != null).ThenBy(o => o.Price).FirstOrDefault()
-               // (For scrips and tomestones the newest NPC, as the site names it: the old cities' may want quests of their own.)
-               ?? offers.OrderBy(o => o.District != null).ThenBy(o => (double)o.Price / o.Gives).ThenBy(o => currency == 0 ? o.NpcId : uint.MaxValue - o.NpcId).FirstOrDefault();
+        var named = offers.Where(o => Same(o.NpcName, npc)).ToList();
+        if (named.Any(o => Same(o.PlaceName, zone))) named.RemoveAll(o => !Same(o.PlaceName, zone));
+        if (named.Count > 0) offers = named;
+        if (offers.Count == 0) return offers;
+        double Each(VendorOffer o) => (double)o.Price / o.Gives;
+        var least = offers.Min(Each);
+        // (For scrips and tomestones the newest NPC, as the site names it: the old cities' may want quests of their own.)
+        return offers.Where(o => Each(o) <= least).OrderBy(o => o.District != null).ThenBy(o => currency == 0 ? o.NpcId : uint.MaxValue - o.NpcId).ToList();
     }
+
+    /// <summary>The best of <see cref="Options"/>, or null.</summary>
+    public VendorOffer? Choose(uint itemId, string? npc, string? zone, uint currency, Func<VendorOffer, bool> usable) =>
+        Options(itemId, npc, zone, currency, usable).FirstOrDefault();
 
     private sealed record Exchange(uint Item, int Gives, uint Cost, uint Coin, uint[] Quests);
 
     private readonly record struct Spot(uint Territory, Vector3 Position);
+
+    /// <summary>The game's quests' rows begin here.</summary>
+    private const uint FirstQuest = 0x10000;
 
     private void Build()
     {
@@ -165,9 +186,22 @@ public sealed class Vendors
             }
 
         var shopNames = new Dictionary<uint, string>();
+        var shopQuests = new Dictionary<uint, uint[]>();
         var gilShops = Services.Data.GetExcelSheet<GilShop>();
-        foreach (var id in shopItems.Keys)
-            shopNames[id] = gilShops.TryGetRow(id, out var shop) ? shop.Name.ExtractText() : string.Empty;
+        foreach (var id in shopItems.Keys.ToList())
+        {
+            var known = gilShops.TryGetRow(id, out var shop);
+            var quest = known ? shop.Quest.RowId : 0;
+            // Not a quest's row: something else opens it (the shops of the relic weapons' replicas). Left out.
+            if (quest is > 0 and < FirstQuest)
+            {
+                shopItems.Remove(id);
+                continue;
+            }
+            shopNames[id] = known ? shop.Name.ExtractText() : string.Empty;
+            // Their menu doesn't have the shop until it's done (the allied societies' vendors).
+            shopQuests[id] = quest == 0 ? Array.Empty<uint>() : new[] { quest };
+        }
 
         // What the shops that take scrips or tomestones sell: one item for one of those currencies.
         var tomestones = new Dictionary<uint, uint>();
@@ -356,7 +390,12 @@ public sealed class Vendors
                 foreach (var spot in at)
                 {
                     var (place, district) = PlaceOf(spot.Territory);
-                    l.Add(offer with { TerritoryId = spot.Territory, PlaceName = place, Position = spot.Position, District = district });
+                    var quest = Residential.Quest(district);
+                    l.Add(offer with
+                    {
+                        TerritoryId = spot.Territory, PlaceName = place, Position = spot.Position, District = district,
+                        Quests = quest == 0 ? offer.Quests : offer.Quests.Append(quest).ToArray(),
+                    });
                 }
             }
             foreach (var shop in shops)
@@ -364,7 +403,7 @@ public sealed class Vendors
                 if (shopItems.TryGetValue(shop, out var sold))
                 {
                     foreach (var item in sold)
-                        if (items.TryGetRow(item, out var it) && it.PriceMid != 0) Offer(item, new VendorOffer(it.PriceMid, npc, name, shop, shopNames[shop], 0, string.Empty, null, null));
+                        if (items.TryGetRow(item, out var it) && it.PriceMid != 0) Offer(item, new VendorOffer(it.PriceMid, npc, name, shop, shopNames[shop], 0, string.Empty, null, null) { Quests = shopQuests[shop] });
                     continue;
                 }
                 if (at.Count == 0) continue;

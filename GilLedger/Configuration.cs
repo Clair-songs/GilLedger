@@ -39,6 +39,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>What a run's planned worlds run out of is bought from a vendor when one sells it: for gil, scrips or tomestones.</summary>
     public bool TryVendors { get; set; } = true;
 
+    /// <summary>What GatherBuddy Reborn can't get to is bought instead (<see cref="Core.BuyInstead"/>). Off: the run pauses for it, once the rest is gathered.</summary>
+    public bool BuyIfStuck { get; set; } = true;
+
     /// <summary>
     /// Clicks not yet seen working in the game (opening a retainer's item menu, entrusting) go without
     /// holding for you. Off: the run holds before each until you press Continue.

@@ -5,8 +5,8 @@ A Dalamud plugin for Final Fantasy XIV that carries out crafting, gathering and 
 [Market Ledger](https://github.com/koko-puffs/market-ledger-plugin) by koko (version 0.1.2, commit c3fdb5f).
 
 **It drives your character and spends gil.** Automation is against Square Enix's terms of service: use it at your own
-risk. This is an early version: runs have bought, gathered and crafted in the game, but taking things from retainers and
-entrusting to them haven't been tried yet. Start with a small run and a low gil limit, and stay at the keyboard.
+risk. This is an early version: runs have bought, gathered, crafted and taken things from retainers in the game, but
+entrusting to retainers hasn't been tried yet. Start with a small run and a low gil limit, and stay at the keyboard.
 
 ## Install
 
@@ -36,7 +36,9 @@ When a planned world has run out of something, the plugin first goes to a vendor
 for the crafters' and gatherers' scrips and Allagan tomestones you hold (it doesn't ask before spending those; **Try
 vendors** in the settings turns it off). For what's still missing it asks [Universalis](https://universalis.app) which other world
 has it. That request holds the items and the places to look in, nothing about you, and **Try other worlds** in the
-settings turns it off.
+settings turns it off. It's asked the same way for what a price is when an item can't be gathered: when GatherBuddy
+Reborn gets nowhere for 5 minutes on the way to it, the run buys it instead, within its gil (**Buy what can't be
+reached** in the settings turns that off).
 
 ## What was changed from Market Ledger
 
@@ -49,7 +51,7 @@ settings turns it off.
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.44): the site's new address, GatherBuddy Reborn lists made for each
+Since then (0.1.1 to 0.1.45): the site's new address, GatherBuddy Reborn lists made for each
 run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
 gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
 that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting

@@ -418,7 +418,12 @@ public sealed class LedgerSession : IDisposable
         notice = $"Making \"{name}\" again…";
         NoticeIsProblem = false;
         Changed?.Invoke();
-        sync.RunAgain(runId, file => Core.RunAgain.Make(file, Guid.NewGuid(), DateTime.UtcNow, InGame.BagCount, InGame.RecipeIngredients), (r, again) =>
+        var also = string.Empty;
+        sync.RunAgain(runId, file =>
+        {
+            also = Core.RunAgain.TopUpWords(Core.RunAgain.TopUp(file, InGame.BagCount, InGame.RecipeIngredients), InGame.ItemName);
+            return Core.RunAgain.Make(file, Guid.NewGuid(), DateTime.UtcNow, InGame.BagCount, InGame.RecipeIngredients);
+        }, (r, again) =>
         {
             Remaking = null;
             if (!r.Ok || again == null)
@@ -426,7 +431,7 @@ public sealed class LedgerSession : IDisposable
                 Notify($"\"{name}\" couldn't be run again: {r.Why ?? "the site didn't answer."}");
                 return;
             }
-            notice = $"\"{again.Name}\" is in Home, its amounts counted from your bags: start it there.";
+            notice = $"\"{again.Name}\" is in Home, its amounts counted from your bags: start it there.{also}";
             NoticeIsProblem = false;
             noticeUntil = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             Changed?.Invoke();

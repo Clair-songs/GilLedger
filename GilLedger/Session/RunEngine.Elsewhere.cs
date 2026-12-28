@@ -11,7 +11,8 @@ namespace GilLedger.Session;
 /// What a market step's own worlds ran out of (or list only above the run's price), looked for at vendors
 /// (<see cref="GoToVendors"/>), then on the others the run may buy on (<see cref="Core.Elsewhere"/>), one world at a
 /// time, before the run goes home: at the same prices, and within the same gil. Food and medicine for the crafts are
-/// too (not at vendors), within the gil of their own; at any price, past it once no world has them within it.
+/// too (not at vendors), within the gil of their own. At any price the run goes past all of these only once no world has
+/// it within them, and then where it costs the least (<see cref="AtAnyPrice"/>).
 /// </summary>
 public sealed partial class RunEngine
 {
@@ -24,13 +25,13 @@ public sealed partial class RunEngine
     /// <summary>What was listed only above the run's price: asked about (<see cref="AskOverLimit"/>) once no other world has it for less.</summary>
     private readonly Dictionary<uint, (RunLine Line, List<InGame.BoardListing> Fits)> tooDear = new();
 
-    /// <summary>What the boards read still list of food and medicine, past what's left of their gil (none, when a board has none): the cheapest is said when the run pauses for want of them.</summary>
-    private readonly Dictionary<(uint Item, string World, bool Hq), List<Offer>> foodSeen = new();
+    /// <summary>What the boards read still list, past the run's prices or the gil for food (none, when a board has none): at any price the cheapest of it is gone back to, and it's said when the run pauses for want of food.</summary>
+    private readonly Dictionary<(uint Item, string World, bool Hq), List<Offer>> listed = new();
 
-    /// <summary>Food and medicine may go past the gil of their own: the run buys at any price, and no world has them within it.</summary>
-    private bool foodPastGil;
+    /// <summary>What's still wanted may go past the run's prices, and food and medicine past the gil of their own: the run buys at any price, and no world has it within them.</summary>
+    private bool pastPrices;
 
-    /// <summary>How many worlds were tried past the planned ones, in this look (<see cref="foodPastGil"/> begins another).</summary>
+    /// <summary>How many worlds were tried past the planned ones, in this look (<see cref="pastPrices"/> begins another).</summary>
     private int worldsTried;
 
     private Task<Dictionary<uint, List<Offer>>>? offers;
@@ -45,8 +46,8 @@ public sealed partial class RunEngine
         vendorTried.Clear();
         alsoVendors.Clear();
         tooDear.Clear();
-        foodSeen.Clear();
-        foodPastGil = false;
+        listed.Clear();
+        pastPrices = false;
         worldsTried = 0;
         offers = null;
         goesHome = false;
@@ -55,10 +56,12 @@ public sealed partial class RunEngine
     /// <summary>A step's market lines for an item: another world buys for them all, at their highest price and with what's left of their gil.</summary>
     private static List<RunLine> LinesFor(RunStep step, uint item) => step.Lines.Where(l => l.Item == item && !l.Consumable).ToList();
 
-    private long PriceLimit(IReadOnlyCollection<RunLine> lines) => AnyPrice ? MarketRule.NoLimit : lines.Max(l => l.MaxPrice);
+    private bool PastPrices => AnyPrice && pastPrices;
+
+    private long PriceLimit(IReadOnlyCollection<RunLine> lines) => PastPrices ? MarketRule.NoLimit : lines.Max(l => l.MaxPrice);
 
     private long GilLeft(IReadOnlyCollection<RunLine> lines) =>
-        AnyPrice ? MarketRule.NoLimit : lines.Sum(l => MarketRule.LineBudget(l.Amount, l.MaxPrice) - lineSpent.GetValueOrDefault(l));
+        PastPrices ? MarketRule.NoLimit : lines.Sum(l => MarketRule.LineBudget(l.Amount, l.MaxPrice) - lineSpent.GetValueOrDefault(l));
 
     /// <summary>What the step still wants, each with the line that says how many your bags should hold in the end.</summary>
     private List<(StillWanted Want, RunLine Line)> WantedElsewhere(RunStep step)
@@ -74,20 +77,16 @@ public sealed partial class RunEngine
         }).Where(w => w.Item1.Missing > 0).ToList();
     }
 
-    /// <summary>Whether another world may still be tried for any of these items.</summary>
+    /// <summary>Whether another world may still be tried for any of these items (at any price, one whose board was read is too).</summary>
     private bool MayLookElsewhere(params uint[] items) =>
-        config.TryOtherWorlds && worldsTried < Elsewhere.MostWorlds && File is { } file
+        (config.TryOtherWorlds || PastPrices) && worldsTried < Elsewhere.MostWorlds && File is { } file
         && Elsewhere.Places(file).Any(p => items.Any(i => !boardsRead.Contains((i, p))));
 
     /// <summary>The last board is closed: what's still missing is looked for at vendors, then on another world, or, when there's none left to try, asked about.</summary>
     private StepOutcome BoardsDone(RunStep step)
     {
-        // Any price pressed since something was too dear: its boards count as not read.
-        if (AnyPrice && tooDear.Count > 0)
-        {
-            boardsRead.RemoveWhere(b => tooDear.ContainsKey(b.Item));
-            tooDear.Clear();
-        }
+        // Any price pressed since something was too dear: nothing to ask (AtAnyPrice goes back for it).
+        if (AnyPrice) tooDear.Clear();
         var wanted = WantedElsewhere(step);
         if (wanted.Count == 0) return StepOutcome.Done;
         // A vendor first, for gil, scrips or tomestones: a fixed price, and none run out.
@@ -98,25 +97,42 @@ public sealed partial class RunEngine
         return StepOutcome.Done;
     }
 
-    /// <summary>No other world is left to try: at any price, a vendor dearer than the run's price is, then what's too dear is asked about.</summary>
+    /// <summary>
+    /// No other world is left to try. At any price: a vendor dearer than the run's price, when no listing is known to cost
+    /// less, then the cheapest listings there are. Else what's too dear is asked about.
+    /// </summary>
     private StepOutcome NowhereElse(RunStep step) =>
-        GoToVendors(step, WantedElsewhere(step).Select(w => w.Line), true) || FoodAtAnyPrice(step) ? StepOutcome.Done : AskTooDear(step);
+        GoToVendors(step, WantedElsewhere(step).Select(w => w.Line), true) || AtAnyPrice(step) ? StepOutcome.Done : AskTooDear(step);
 
     /// <summary>
-    /// At any price, food and medicine no world has within the gil of their own: looked for once more without that limit,
-    /// the boards read already too. False when there's nothing to look for (or it was done).
+    /// At any price, what no world has within the run's prices (food and medicine: within the gil of their own): looked for
+    /// once more without them where it costs the least, the boards read already too. False when there's nothing to look for
+    /// (or it was done).
     /// </summary>
-    private bool FoodAtAnyPrice(RunStep step)
+    private bool AtAnyPrice(RunStep step)
     {
-        if (!AnyPrice || foodPastGil) return false;
-        var food = WantedElsewhere(step).Where(w => w.Line.Consumable).Select(w => w.Want.Item).ToHashSet();
-        if (food.Count == 0) return false;
-        foodPastGil = true;
+        if (!AnyPrice || pastPrices) return false;
+        var wanted = WantedElsewhere(step);
+        if (wanted.Count == 0) return false;
+        pastPrices = true;
         worldsTried = 0;
-        boardsRead.RemoveWhere(b => food.Contains(b.Item));
-        Say(HelperNames.Ledger, $"No world has {string.Join(", ", food.Select(InGame.ItemName))} within the gil for food and medicine. The run buys at any price, so it goes past that limit.");
-        segments.Insert(segment + 1, new Part($"Looking for the cheapest {string.Join(", ", food.Select(InGame.ItemName))}", () => ElsewhereSteps(step), HelperNames.Ledger));
+        var items = wanted.Select(w => w.Want.Item).ToHashSet();
+        var names = string.Join(", ", items.Select(InGame.ItemName));
+        boardsRead.RemoveWhere(b => items.Contains(b.Item));
+        Say(HelperNames.Ledger, $"No world has {names} within {(wanted.All(w => w.Line.Consumable) ? "the gil for food and medicine" : "the run's prices")}. The run buys at any price, so it goes past that, where it costs the least.");
+        segments.Insert(segment + 1, new Part($"Looking for the cheapest {names}", () => ElsewhereSteps(step), HelperNames.Ledger));
         return true;
+    }
+
+    /// <summary>At any price, whether a vendor dearer than the run's price is worth going to: no listing known (Universalis' and the boards read) gets it all for less.</summary>
+    private bool WorthItsPrice(RunStep step, RunLine line, VendorOffer vendor)
+    {
+        // (The cheapest listings were tried, and it's still missing.)
+        if (vendor.Currency != 0 || pastPrices) return true;
+        var missing = StepMath.Missing(step.Kind, line, Have(line));
+        var known = Elsewhere.WithSeen(offers is { IsCompletedSuccessfully: true } o ? o.Result : new Dictionary<uint, List<Offer>>(), listed);
+        var (got, cost) = Elsewhere.Cheapest(new StillWanted(line.Item, missing, line.Hq, MarketRule.NoLimit, InGame.Gil()), known);
+        return got < missing || (long)vendor.Price * missing <= cost;
     }
 
     /// <summary>The question about what was listed only above the run's price, now that no other world has it for less (none: carry on).</summary>
@@ -138,7 +154,7 @@ public sealed partial class RunEngine
             {
                 if (File is not { } file) return StepOutcome.Done;
                 var wanted = WantedElsewhere(step);
-                // (Off in Settings, only the boards read already are looked at: food past the gil of its own.)
+                // (Off in Settings, only the boards read already are looked at, at any price.)
                 offers ??= config.TryOtherWorlds ? Universalis.OffersAsync(Elsewhere.Places(file), wanted.Select(w => w.Want.Item).ToList())
                     : Task.FromResult(new Dictionary<uint, List<Offer>>());
                 if (!offers.IsCompleted) return StepOutcome.Waiting;
@@ -147,9 +163,9 @@ public sealed partial class RunEngine
                     Services.Log.Warning(offers.Exception, "Gil Ledger couldn't ask Universalis");
                     Say(HelperNames.Ledger, "Universalis didn't answer, so no other world is tried.");
                     offers = Task.FromResult(new Dictionary<uint, List<Offer>>());
-                    if (!foodPastGil) return NowhereElse(step);
+                    if (!pastPrices) return NowhereElse(step);
                 }
-                var listed = foodPastGil ? Elsewhere.WithSeen(offers.Result, foodSeen) : offers.Result;
+                var known = PastPrices ? Elsewhere.WithSeen(offers.Result, listed) : offers.Result;
                 var here = InGame.CurrentWorld();
                 var reach = new Dictionary<string, bool>();
                 bool MayTry(uint item, string world)
@@ -158,14 +174,14 @@ public sealed partial class RunEngine
                     if (!reach.TryGetValue(world, out var can)) reach[world] = can = world == here || Travel.CanVisit(world) == true;
                     return can;
                 }
-                if (Elsewhere.Next(wanted.Select(w => w.Want).ToList(), listed, MayTry) is not { } next)
+                if (Elsewhere.Next(wanted.Select(w => w.Want).ToList(), known, MayTry, here) is not { } next)
                 {
-                    Say(HelperNames.Ledger, $"No other world the run may buy on has {(wanted.Count == 1 ? "it" : "them")} listed{(wanted.All(w => w.Want.Exact) ? foodPastGil ? " for the gil you have" : " within the gil for food and medicine" : AnyPrice ? string.Empty : " within the run's prices")}.");
+                    Say(HelperNames.Ledger, $"No other world the run may buy on has {(wanted.Count == 1 ? "it" : "them")} listed{(PastPrices ? " for the gil you have" : wanted.All(w => w.Want.Exact) ? " within the gil for food and medicine" : " within the run's prices")}.");
                     return NowhereElse(step);
                 }
                 worldsTried++;
                 if (!alsoTried.Contains(next.World)) alsoTried.Add(next.World);
-                Say(HelperNames.Ledger, next.Items.All(i => foodSeen.Any(s => s.Key.Item == i && s.Key.World == next.World && s.Value.Count > 0))
+                Say(HelperNames.Ledger, next.Items.All(i => listed.Any(s => s.Key.Item == i && s.Key.World == next.World && s.Value.Count > 0))
                     ? $"{next.World} has the cheapest {string.Join(", ", next.Items.Select(InGame.ItemName))}: buying there."
                     : $"{next.World} has {string.Join(", ", next.Items.Select(InGame.ItemName))} listed, says Universalis: trying there.");
                 segments.InsertRange(segment + 1, BoardParts(step, next.World, wanted.Where(w => next.Items.Contains(w.Want.Item)).Select(w => w.Line).ToList(), true, true));

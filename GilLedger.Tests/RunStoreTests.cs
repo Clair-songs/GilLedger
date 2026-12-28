@@ -19,6 +19,16 @@ public sealed class RunStoreTests : IDisposable
     private static RunRecord Record(string character, long spent, bool any = false) =>
         new() { Character = character, LineSpent = new() { ["s1/0"] = spent }, AnyPrice = any };
 
+    [Fact]
+    public void KeepsWhatWasStowedWhenItBegan()
+    {
+        var record = Record("A", 1);
+        Assert.Null(record.Stowed);
+        record.Stowed = new() { [2538] = 1 };
+        Client().Put(RunA, record);
+        Assert.Equal(1, Client().Get(RunA)!.Stowed![2538]);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(folder)) Directory.Delete(folder, true);
@@ -104,6 +114,35 @@ public sealed class RunStoreTests : IDisposable
         Client().Put(RunB, Record("anna", 1));
         Assert.Equal(RunB, Client().PickUp("anna", new (Guid, string?)[] { (RunA, "anna"), (RunB, "anna") }));
         problems.Clear();
+    }
+
+    [Fact]
+    public void What_a_run_left_counts_the_gear_the_first_one_got()
+    {
+        Client().KeepGear(RunA, new() { [2538] = 0 });
+        // Under its own id (a retry), or the id of the run it's the rest of.
+        Assert.Equal(0, Client().GearFor(RunA, null)![2538]);
+        Assert.Equal(0, Client().GearFor(RunB, RunA.ToString())![2538]);
+        Assert.Null(Client().GearFor(RunB, null));
+        Assert.Null(Client().GearFor(RunB, "not an id"));
+        // Not taken for runs in hand, and only the latest are kept.
+        Assert.Empty(Client().Of("anna"));
+        for (var i = 0; i < 25; i++) Client().KeepGear(Guid.NewGuid(), new() { [1] = i });
+        Assert.Equal(20, Directory.GetFiles(Path.Combine(folder, "gear"), "*.json").Length);
+        Client().KeepGear(RunB, null);
+        Assert.Null(Client().GearFor(RunB, null));
+    }
+
+    [Fact]
+    public void What_was_paid_for_and_not_seen_is_kept()
+    {
+        var record = Record("anna", 5);
+        record.NotSeen[2538] = new PaidNotSeen("10,497 gil", 0);
+        Client().Put(RunA, record);
+        Assert.Equal(new PaidNotSeen("10,497 gil", 0), Client().Get(RunA)!.NotSeen[2538]);
+        // One kept by an earlier version has none.
+        File.WriteAllText(Path.Combine(folder, RunB + ".json"), "{\"Character\":\"bea\"}");
+        Assert.Empty(Client().Get(RunB)!.NotSeen);
     }
 
     [Fact]

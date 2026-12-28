@@ -121,6 +121,9 @@ public sealed class GatherBuddy
         ? guard.Call("DeleteAutoGatherList", () => deleteList.InvokeFunc(name), false)
         : directGuard.Call("deleting a list", () => direct.DeleteList(name), false);
 
+    /// <summary>The item auto-gather is after now, read directly (its IPC doesn't say), or null.</summary>
+    public uint? Target => Installed ? directGuard.Call<uint?>("the item it's after", direct.Target, null) : null;
+
     public (int Answered, int Asked) Probe()
     {
         guard.Reset();
