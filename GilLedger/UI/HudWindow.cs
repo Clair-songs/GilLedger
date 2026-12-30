@@ -319,7 +319,7 @@ public sealed class HudWindow : Window, IDisposable
         }
         const string buy = "Buy anyway";
         if (Kit.Button("##hud-over-buy", new Vector2(x, b.Y), buy, can > 0 ? Btn.Glass : Btn.Primary, BtnSize.Tiny, Icon.Coins, 0, false,
-                "Buys past the gil agreed and each line's price for the rest of this run"))
+                "Buys past the gil agreed for the rest of this run, and past a line's price once no world has the item within it"))
             later.Add(() =>
             {
                 if (session.Current is { } now && now.File.Id == fileId && Ui.Going(now.Status)) session.BuyAtAnyPrice();
@@ -430,7 +430,7 @@ public sealed class HudWindow : Window, IDisposable
         var eats = run.StepIndex >= 0 && run.StepIndex < run.File.Steps.Count && Consumables.Adds(run.File.Steps[run.StepIndex]);
         Lines.Para(eats ? run.File.AnyPrice ? "It buys the crafts' food and medicine by itself, cheapest first, past the gil agreed for them only if no world has them within it."
                 : "It buys the crafts' food and medicine by itself, cheapest first, within the gil agreed for them."
-            : run.File.AnyPrice ? "It buys by itself, cheapest first, past the agreed gil and each line's price."
+            : run.File.AnyPrice ? "It buys by itself, cheapest first, past the agreed gil if need be, and past a line's price once no world has the item within it."
             : "It buys by itself at or under each line's price, never past the agreed gil.", Palette.Faint, 11, 16);
     }
 

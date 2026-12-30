@@ -132,7 +132,7 @@ public sealed partial class MainWindow
         Lines.Para("It sends your jobs and levels, gil and free slots, what you hold, each run's progress and your retainers' sales and listings. Never your chat or anyone else's names.",
             Palette.Muted, 12, 18);
         Kit.Gap(10);
-        Lines.Para("On the market board it buys at or under each line's price from the plan, checks every purchase question against it, and stops before the run's agreed gil (a run sent to buy at any price goes past it and each line's price, cheapest first, and stops at your gil and your market ceiling). Food and medicine for the crafts, when the run was sent to buy them, have no price from the plan but a gil limit of their own, gone past only at any price and when no world has them within it. Purchases don't wait for you; it waits for Continue before retainer clicks it hasn't been trusted with (Settings).",
+        Lines.Para("On the market board it buys at or under each line's price from the plan, checks every purchase question against it, and stops before the run's agreed gil (a run sent to buy at any price goes past it, and past a line's price once no world has the item within it, and stops at your gil and your market ceiling). Food and medicine for the crafts, when the run was sent to buy them, have no price from the plan but a gil limit of their own, gone past only at any price and when no world has them within it. Purchases don't wait for you; it waits for Continue before entrusting to a retainer, until you trust the new clicks (Settings).",
             Palette.Muted, 12, 18);
         Kit.EndPanel();
 

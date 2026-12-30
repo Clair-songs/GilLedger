@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             var aw = Kit.ButtonWidth(again, BtnSize.Tiny, Icon.Refresh);
             x -= S(6) + aw;
             if (Kit.Button(Ids.Of("##history-again", i), new Vector2(x, by), again, Btn.Glass, BtnSize.Tiny, Icon.Refresh,
-                    disabled: session.Remaking != null, tip: "The same steps again, the amounts counted from your bags now. It waits in Home to start."))
+                    disabled: session.Remaking != null, tip: "The same steps again, the amounts counted from your bags now, with any materials they no longer hold. It waits in Home to start."))
             {
                 var id = run.Id;
                 Later(() => session.RunAgain(id, () => ShowTab(MainTab.Home)));

@@ -70,6 +70,35 @@ public class GatherInsteadTests
     }
 
     [Fact]
+    public void MoreThanOneWindowGivesIsWaitedForAgain()
+    {
+        var node = new GatherNode("MIN", 50, "Coerthas Central Highlands", new TimedWindow(new[] { 1, 13 }, 120));
+        // An Eorzea hour is 175 s. 45 take three windows (1:00, 13:00, 1:00): from 0:00, the last opens 25 hours on.
+        var (total, wait, waitFor) = GatherInstead.Time(new[] { (5121u, 45, node) }, At(0));
+        var visit = (45 * 0.07 + 3) / 3 + 1;
+        Assert.Equal(25 * 175 / 60.0 + visit, total, 2);
+        Assert.Equal(total - 3 * visit, wait, 2);
+        // (Several waits: no one window to name.)
+        Assert.Equal(0u, waitFor);
+        // What one window gives is as before.
+        var one = GatherInstead.Time(new[] { (5121u, 20, node) }, At(0));
+        Assert.Equal(175 / 60.0, one.Wait, 2);
+        Assert.Equal(5121u, one.WaitFor);
+    }
+
+    [Fact]
+    public void AnotherNodeIsGatheredWhileOneIsUsedUp()
+    {
+        var early = new GatherNode("MIN", 50, "A", new TimedWindow(new[] { 1, 13 }, 120));
+        var late = new GatherNode("MIN", 50, "B", new TimedWindow(new[] { 6, 18 }, 120));
+        // A at 1:00, B at 6:00, A again at 13:00: no longer than A's two windows alone.
+        var both = GatherInstead.Time(new[] { (1u, 30, early), (2u, 10, late) }, At(0));
+        var alone = GatherInstead.Time(new[] { (1u, 30, early) }, At(0));
+        Assert.Equal(alone.Total, both.Total, 2);
+        Assert.True(both.Wait < alone.Wait);
+    }
+
+    [Fact]
     public void WithoutGatherBuddyNothingCanBeGathered()
     {
         var over = GatherInstead.Build(1, Market(), _ => 0, 5121, null, 10_000, 0, new Dictionary<string, int> { ["MIN"] = 90, ["BTN"] = 90 }, false, At(2));

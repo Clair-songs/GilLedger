@@ -47,7 +47,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
 - **Entrusting to a retainer hasn't been tried in the game yet.** Runs have bought from vendors and on the market,
   gathered, crafted and taken things from a retainer's bags there; none has entrusted to one. It compiles against
   Dalamud 15 and its Core is unit-tested; the clicks come from Decorium's plugin, where they were recorded working. The
-  clicks not yet seen working anywhere (opening a retainer's item menu, entrusting) hold the run until
+  clicks not yet seen working anywhere (entrusting's) hold the run until
   you press Continue, until you turn on **Trust the new clicks**.
 
 ## A run (`Core/RunFile.cs`)
@@ -70,10 +70,10 @@ The run file is the site's (`public/app.js` writes it from `public/planner.js`'s
 
 `RunFile.Parse` checks it all and says in words what's wrong (another format or version, a kind it
 doesn't know, a recipe Artisan can't take (above 65,535), two steps with one id, a line with no item
-or count). `RunProgress` is what goes back (`status`, `step`, `steps[{id, state, done, of, note}]`,
+or count). `RunProgress` is what goes back (`status`, `step`, `steps[{id, state, done, of, note}]` (and `step` for one added here, below),
 `spent`, `startedAt`, `updatedAt`, the newest 40 `log` lines newest first, `message`, and, when there's
-something to say, `doing` (what it's doing now, in words) and `heldForYou` (true while it holds for you
-in the game)); statuses and states are written in the site's lower-case words (`RunWords`).
+something to say, `doing` (what it's doing now, in words), `heldForYou` (true while it holds for you
+in the game), `consumablesSpent` (what of `spent` went on food and medicine) and `shift` (below)); statuses and states are written in the site's lower-case words (`RunWords`).
 
 **Counted again at the start** (`RunAgain.Shift`, tested). The site counts each `need` from the bags it was last told of, which
 may be minutes old, or from before another run. So when a run starts, the needs of what it gets for you are moved by what came or
@@ -81,12 +81,24 @@ went since, and it gets as many as you asked for. What its crafts use up keeps i
 a run that carries on another (`restOf`, `continues`). Kept with the run (`RunRecord.Shift`) and told to the site (`shift` in the
 progress), whose Carry on in a new run moves them the same, and from which it's read back should the record here be lost.
 
+**Materials gone since it was planned** (`Core/Materials.cs`, tested; `GetMaterialsBefore`). Before each craft, what the crafts
+still to do take is counted against your bags and what later steps get. What's short and can be gathered at your level is
+gathered first, and a part that can be made is made (with what it takes gathered too), in steps put right before that craft
+(`s3-g1`, `s3-c1`; kept in `RunRecord.Materials`). Where each item is gathered and what makes it come from the game's data
+(`Game/GatherNodes.cs`, `Game/PartRecipes.cs`, as the site's; no recipe from a master book, unless the run has it). Once for each
+time a craft begins, when Artisan is idle: during a craft its materials have left your bags and its item isn't there yet. Left alone:
+what's in a step you skipped, a part whose craft failed (Retry), and anything for a craft that can't be made anyway. A retainer
+with less than planned doesn't pause the run when the rest can be got that way (`RestGotLater`). On 28 December 2026 a run's 24 Wind
+Crystals, counted on when it was planned, had been used by the run before it, and five of its eight steps fell short. Seen working in
+the game since: the next run for the same items gathered the 24 right before the craft that takes them, and every step went
+through. Not yet seen there: a part made this way, and a retainer with less than planned.
+
 **Run again gets what's gone** (`RunAgain.TopUp`, tested; the site's `topUp` does the same for its Run again and step editor). A run
 is planned with what your bags held, so its steps may get only part of what its crafts use. Made again, the last step that gets such
 an item gets the rest too (never a withdrawal), a craft that makes one makes more, and what no step gets is said. The gil agreed stays.
 
-**Steps added here** (gather instead, buy instead), while not done, are in the progress whole (`steps[].step`): the site's Carry on
-in a new run takes them in place of the lines they stand for.
+**Steps added here** (gather instead, buy instead, materials gone) are in the progress whole (`steps[].step`): the site's run page
+says what they get, and its Carry on in a new run takes those not done in place of the lines they stand for.
 
 **The counts** (`Core/Steps.cs`, `StepMath`, tested). A line's `need` is how many of the item must be
 in your bags once its step is done (for an entrust line, how many are left after); `amount` is how
@@ -188,8 +200,9 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
-  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026) and still there in 7.5.8.31, with which runs have gathered in
-  the game, and in 7.5.8.33, which can walk with MappingTheRealm too (its own setting, "Navigation plugin").
+  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026) and still there in 7.5.8.36, with which runs have gathered in
+  the game, and in main's code of 28 Dec 2026 (commit 6eea0d0; 7.5.8.37 was out by then). Since 7.5.8.33 it can walk with
+  MappingTheRealm too (its own setting, "Navigation plugin").
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -272,8 +285,8 @@ naming the saddlebags ("Saddlebag", the place name the plugin reports) wait for 
 out by hand (their window isn't one the plugin drives). Entrust goes to the first retainer in the
 bell's list: each whole stack whose size doesn't take the bags below the line's need, from your bag
 window's item menu, **Entrust to Retainer**; a stack bigger than what should go is left for you.
-Opening a retainer's item menu and entrusting are guesses (held for you until trusted); done by hand
-meanwhile, the run notices (the count moved) and carries on. A retainer's crystals are looked for too
+Taking items out has been seen working in the game, so it goes ahead by itself. Entrusting is a guess (held for you until
+trusted); done by hand meanwhile, the run notices (the count moved) and carries on. A retainer's crystals are looked for too
 (its crystal container); should the game ask how many to take (crystals may), the run pauses for you to
 take them by hand. Crystals go to the crystal bag, so they're counted there and need no free bag slot.
 
@@ -309,6 +322,9 @@ from your bags, so an entrust step first waits for you to move what's in the Arm
 **Paid for, not seen** (`SettlePurchase`, `RunRecord.NotSeen`): when a purchase's gil (scrips, tomestones) is gone and its
 item isn't in your bags or Armoury Chest, the run pauses saying so, and nothing more of that item is bought. Resume looks
 again: if it still isn't there, the run asks once whether to buy another (Resume) or go on without (Skip).
+
+**Before a walk**, what it goes to is looked for for up to 10 s (again after an aethernet ride), and the run pauses only when it's still not there: on
+28 December 2026 a run came to Limsa Lominsa and looked for the market board before anything around it had loaded.
 
 **A walk that's stuck** (`Core/Unstuck.cs`, tested; `RunEngine.WalkSteps`), under way but not moving for 6 s: where you are,
 what the game is doing and the path's next point go in the run's log, vnavmesh is let go if another plugin has it hold
@@ -381,6 +397,10 @@ can't be reached** off in Settings, it's left for last (`RunEngine.unreached`, `
 steps is gathered, then the run pauses for it, and Resume tries it again. The run pauses at once when it can't tell which item it
 is, or when the list was imported by hand and has others too.
 
+**Collectables handed in meanwhile** (`Core/HandIn.cs`): with GatherBuddy Reborn's "Auto turn in collectables" on, it hands in
+the collectables in your bags once enough have piled up, and a run that gets some would gather them over again. When it says
+that's what it's doing and the run has a collectable anywhere in it, the run pauses (which stops the hand-in) and says to turn it off.
+
 ## Helpers (`Ipc/*.cs`, `LedgerSession.CheckHelpers`)
 
 One wrapper per plugin; every call goes through `IpcGuard` (`Core/IpcCheck.cs`, tested): not
@@ -444,7 +464,7 @@ run, and the last word on unloading). The Gil Ledger site has no hourly limits o
 | `ml_plugin_inbox` (p_known) | every 30 s; every 6 s while a run is in hand | `p_known`: the ids of the runs whose files the plugin has (in hand, and waiting), whose `run` and `progress` the site then leaves out (the files kept from before are used). The runs sent (read and checked: one that can't be read is logged and left out; one this plugin has had in hand isn't offered again; each one's `sent_at` kept as the site wrote it); a pending command it shows for the run in hand makes the next run update go at once; the first after loading, its `active` runs (`ActiveRun`: id, name, status, command, run, progress, `taken_key`), to pick up the one this install had in hand (carried on only by the character in `taken_key`) |
 | `ml_plugin_run_update` (p_run, p_status, p_progress, p_sent_at, p_key) | taking a run (it sends "accepted", the claim, before it starts, with `p_sent_at`, the inbox's `sent_at` for the sending it has, so a run sent again since is refused); each change (at most every 2 s); every 15 s while running and at least every 45 s in every other status while a run is held (the site takes a plugin silent for 2 minutes to be gone: its Stop then finishes the run, and another plugin may take it over); each run's last word (done, stopped, failed; paused on unloading) | `p_key` on every call: the character carrying the run out (the site holds a run for one plugin and character; another's word on it is refused with `run`, and the run then stops here). `RunProgress`, the status never `sent` or `draft`; its answer's `command` (handed over once there) is obeyed. Last words are queued by run (`SiteSync.QueueFinal`) and sent before the run in hand's progress, again after a failure, until the site takes each (or refuses it as `run`, `data` or `size`): starting another run never loses the one put aside. On unloading what's queued goes at once, waited for 2 s at most |
 | `ml_plugin_history` (p_limit) | while the History tab is open: on opening it, every minute, after a run's last word is taken, and on Refresh (10 s apart at least) | the runs that ended (done, stopped, failed), newest first, 30 asked for (50 at most): `{ id, name, status, steps, steps_done, spent, max_gil, any_price, started_at, ended_at, message, character }` each (`max_gil` with the consumables' limit in it), no file or log (`PastRun`) |
-| `ml_plugin_run_file` (p_run), then `ml_plugin_run_again` (p_from, p_run) | Run again, in the History tab; `ml_plugin_run_again` alone for Retry on a run that has ended (`RunRetry.Make`, then started here) | the file of a run that ended (`{ run }`); then the new run, its needs counted from your bags (`RunAgain.Make`, as the site's `fill`), with a new id, sent at once (`{ id }`): it waits in Home like a run sent from the site |
+| `ml_plugin_run_file` (p_run), then `ml_plugin_run_again` (p_from, p_run) | Run again, in the History tab; `ml_plugin_run_again` alone for Retry on a run that has ended (`RunRetry.Make`, then started here) | the file of a run that ended (`{ run }`); then the new run, its needs counted from your bags (`RunAgain.Make`, as the site's `topUp` and `fill`), with a new id, sent at once (`{ id }`): it waits in Home like a run sent from the site |
 | `ml_plugin_delete_run` (p_run, p_key) | Delete, answered yes: a run waiting in the inbox, or the one that ended here | the site deletes it (a draft, or a run another plugin or character has in hand and is heard from, is refused as `run`; one already gone answers `deleted: false`, fine too). Deleted, it leaves the inbox at once, is never offered again, and its queued last word is dropped |
 | `ml_plugin_sales` (p_key, p_sales) | a retainer's sale history window read with new sales | `[{ retainer, item, hq, quantity, price, at }]`, at most 500 a call, each sale once (by its key) |
 | `ml_plugin_listings` (p_key, p_retainer, p_items) | a retainer's sell list read and changed | `[{ item, hq, quantity, price }]` |
@@ -545,7 +565,7 @@ namespace `GilLedger.UI.Kit` would make every `Kit.Button(...)` resolve to it an
   Stopped or Failed, when it ended, its steps done, what it spent of the gil agreed (or at any price), how long it took
   and who ran it, and why for one that didn't finish; Run again, Open on your site, and Delete (asked
   first). Run again makes a new run with the same steps, each amount counted from what your bags hold
-  now (so log in first), and sends it to Home, where you Start it.
+  now (so log in first), and what's gone from them got too, and sends it to Home, where you Start it.
   Refresh asks at once; the tab asks by itself every minute while it's open.
 - **Plugins**: how many needed plugins are ready, Install all needed and Check again; each plugin, needed or
   optional, with what it does, where it comes from, its note, and its state (its version and whether its IPC
@@ -591,7 +611,8 @@ salt. Version 1, fields only added (a missing one is its default).
 
 A run in hand isn't kept there but in a file of its own (`Core/RunStore.cs`: `runs/<its id>.json` in the plugin's
 config folder): the character carrying it out, what each of its market lines has spent, whether you chose any
-price or gathering instead, its list in GatherBuddy Reborn and those of yours it turned off, and which timed nodes are
+price or gathering instead, how far its needs were moved when it started, what's bought instead of gathered, the food and
+medicine added, what failed crafts were short of, its gear in the Armoury Chest, what was paid for and not seen, its list in GatherBuddy Reborn and those of yours it turned off, and which timed nodes are
 used up. So two game windows each keep their own run. It goes when the site has heard the run's
 end, and when GatherBuddy Reborn's lists are back as they were (`RunStore.Forget`). Written onto the disk itself
 (`JsonFolder.Write`); one damaged all the same is picked up from what the site has, saying what's forgotten. Until 0.1.32 one run
@@ -638,6 +659,16 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.46 (2026-12-30)
+
+Materials a run counted on and that another run used up are gathered, or made if they're crafted parts, right before the craft
+that needs them; the site's run page shows those steps. A retainer with less than planned doesn't pause the run when the rest can
+be got that way. After a loading screen, what the run walks to is looked for for up to 10 seconds before it pauses. Taking items
+out of a retainer has been seen working, so it no longer waits for Continue. The run pauses when GatherBuddy Reborn begins handing
+in the collectables in your bags, and the time given for gathering instead counts every wait for a timed node. The texts about
+buying at any price say when it goes past a line's price. Seen in the game: 24 crystals another run had used, gathered before the
+craft. Not yet seen in the game: a part made that way, a retainer with less than planned, and the pause for collectables.
 
 ### 0.1.45 (2026-12-28)
 

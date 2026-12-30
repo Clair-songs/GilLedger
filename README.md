@@ -22,7 +22,7 @@ entrusting to retainers hasn't been tried yet. Start with a small run and a low 
    That page has these steps too.
 
 Gil Ledger makes each run's auto-gather list in GatherBuddy Reborn directly, in its loaded code (it works with
-7.5.8.33). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
+7.5.8.36). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
 a later version move what Gil Ledger reaches, a gathering step waits for you to paste the list in its Auto-Gather tab
 (Import from TeamCraft) instead; the run window copies it for you.
 
@@ -51,7 +51,7 @@ reached** in the settings turns that off).
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.45): the site's new address, GatherBuddy Reborn lists made for each
+Since then (0.1.1 to 0.1.46): the site's new address, GatherBuddy Reborn lists made for each
 run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
 gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
 that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting
@@ -60,7 +60,9 @@ would go past its gil, a Plugins tab that installs the plugins it needs, more ve
 find crowded names, a run for each of two game windows, runs picked up again after a reload or a crash,
 failed steps that can be tried again, the food and medicine the crafts need bought when missing, waiting while
 GatherBuddy Reborn is updated, buying from vendors with scrips and tomestones, vendors and other worlds tried when the
-market runs out, aethernet shortcuts in cities, stuck walks freed, clearer wording, and bug fixes.
+market runs out, aethernet shortcuts in cities, stuck walks freed, amounts counted from your bags when a run starts,
+what can't be gathered bought instead, Run again getting materials your bags no longer hold, vendors you haven't unlocked
+left out, materials another run used up gathered or made before the craft that needs them, clearer wording, and bug fixes.
 Each version's notes are at the end of [DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to
 date from the original's.
 

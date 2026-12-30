@@ -66,6 +66,7 @@ public sealed partial class MainWindow
                     var (h, m) = Eorzea.Now(opens);
                     wait = $"That includes {Ui.About(o.WaitMinutes)} waiting for {LedgerSession.ItemName(o.WaitFor)}'s window ({Eorzea.Format(h, m)}). ";
                 }
+                else if (o.WaitMinutes >= 1) wait = $"That includes {Ui.About(o.WaitMinutes)} waiting for timed nodes to open. ";
                 var rest = o.Items.Count > gatherable.Count ? " What can't be gathered is still bought on the market." : string.Empty;
                 var detail = $"{wait}Saves about {Ui.Gil(o.Saves)} gil.{rest}";
                 var boxH = S(12) + S(20) + Lines.Height(detail, bi, Face.Sans, 12, 18) + S(12);
@@ -102,7 +103,7 @@ public sealed partial class MainWindow
             }
             x -= Kit.ButtonWidth(buy);
             if (Kit.Button("##over-buy", new Vector2(x, bt.Y), buy, gatherable.Count > 0 ? Btn.Glass : Btn.Primary, BtnSize.Md, null, 0, false,
-                    "Buys past the gil agreed and each line's price for the rest of this run (your gil and market ceiling still hold)"))
+                    "Buys past the gil agreed for the rest of this run, and past a line's price once no world has the item within it (your gil and market ceiling still hold)"))
                 Later(() =>
                 {
                     if (session.Current is { } now && now.File.Id == fileId && Ui.Going(now.Status)) session.BuyAtAnyPrice();

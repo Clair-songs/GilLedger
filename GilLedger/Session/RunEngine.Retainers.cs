@@ -191,7 +191,6 @@ public sealed partial class RunEngine
                         return StepOutcome.Halt($"{BagsNearlyFull()}: the stack of {slot.Quantity} needs more.");
                     before = InGame.HeldCount(line.Item);
                     menuReopened = false;
-                    guessByHand = () => InGame.HeldCount(line.Item) > before;
                     return InGame.OpenRetainerItemMenu(slot.Container, slot.Slot) ? StepOutcome.Done : StepOutcome.Halt("Couldn't open the item's menu.");
                 },
             },
@@ -200,11 +199,9 @@ public sealed partial class RunEngine
             {
                 Label = $"Choose \"{ErrandTable.RetrieveWords[0]}\" (the whole stack)",
                 IsAction = true,
-                Key = Guess,
                 Timeout = TimeSpan.FromSeconds(8),
                 Run = () =>
                 {
-                    guessByHand = null;
                     if (InGame.HeldCount(line.Item) > before)
                     {
                         if (GameUi.IsOpen(UiTable.ContextMenu)) GameUi.Fire(UiTable.MenuCancel);

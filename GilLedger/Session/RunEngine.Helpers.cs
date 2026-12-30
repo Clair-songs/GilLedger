@@ -295,6 +295,13 @@ public sealed partial class RunEngine
         }
         gatherOffSince = null;
 
+        // Handed in, the collectables the run gets would be gone from your bags, and gathered over again.
+        if (HandIn.Under(status) && File!.Steps.Any(s => s.Lines.Any(l => InGame.CanBeCollectable(l.Item))))
+        {
+            StepProblem("GatherBuddy Reborn began handing in the collectables in your bags, and this run counts them. Turn off \"Auto turn in collectables\" in its settings, then Resume; or Skip.");
+            return;
+        }
+
         if (!stall.Look(now, got || InGame.Gathering, waiting, status)) insteadOffers = null;
         else if (GetsNowhere(step, missing)) return;
 
@@ -540,6 +547,9 @@ public sealed partial class RunEngine
 
     private bool craftStarted;
 
+    /// <summary>What the crafts are short of has been looked for since the step began (<see cref="GetMaterialsBefore"/>).</summary>
+    private bool materialsSeen;
+
     /// <summary>The craft's gear set is settled (put on, or left to Artisan).</summary>
     private bool gearDone;
 
@@ -573,6 +583,7 @@ public sealed partial class RunEngine
 
     private void BeginCraft()
     {
+        materialsSeen = false;
         craftStarted = false;
         craftSeenBusy = false;
         craftIdleSince = null;
@@ -752,6 +763,12 @@ public sealed partial class RunEngine
             {
                 EndStep();
                 return;
+            }
+            // Artisan's idle, so no craft is under way: your bags have what they have.
+            if (!materialsSeen)
+            {
+                materialsSeen = true;
+                if (GetMaterialsBefore(StepIndex)) return;
             }
             // (Artisan turns itself off after a few refusals, so the craft waits for the node's window to close.)
             if (!OutOfGathering(now))

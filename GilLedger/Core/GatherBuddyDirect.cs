@@ -16,7 +16,8 @@ namespace GilLedger.Core;
 /// </summary>
 /// <remarks>
 /// What's used, checked in 7.5.8.9 (FFXIV-CombatReborn/GatherBuddyReborn, commit 24f24fd, 28 Nov 2026) and in its
-/// built GatherBuddyReborn.dll, and unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026); all still there in the built 7.5.8.33:
+/// built GatherBuddyReborn.dll, and unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026); all still there in
+/// 7.5.8.36, with which runs have gathered in the game, and in main's code of 28 Dec 2026 (commit 6eea0d0, 7.5.8.37 out by then):
 /// <list type="bullet">
 /// <item><c>GatherBuddy.GatherBuddy</c>: static <c>AutoGather</c> (its <c>AutoGather.AutoGather</c>), whose private
 /// <c>_plugin</c> is the plugin, whose internal field <c>AutoGatherListsManager</c> is the lists; static

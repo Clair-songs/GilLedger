@@ -463,8 +463,8 @@ public sealed record RunFile(
 public sealed record ProgressStep(string Id, StepState State, int Done, int Of, string? Note = null)
 {
     /// <summary>
-    /// What it does (<c>step</c>), for one the plugin added to buy what couldn't be gathered, or the other way round, and that
-    /// isn't done: the site's run file doesn't have it, and its Carry on in a new run needs it. Null for any other.
+    /// What it does (<c>step</c>), for one the plugin added (to buy what couldn't be gathered, or the other way round, or to get
+    /// materials that are gone): the site's run file doesn't have it, and its page and Carry on in a new run need it. Null for any other.
     /// </summary>
     public RunStep? Added { get; init; }
 }

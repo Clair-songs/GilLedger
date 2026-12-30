@@ -141,7 +141,7 @@ public static unsafe class InGame
     private static readonly Dictionary<uint, bool> Collectables = new();
 
     /// <summary>Copies of it can be collectables (the Item sheet's IsCollectable): always for a Rarefied craft, by choice for some of what's gathered.</summary>
-    private static bool CanBeCollectable(uint itemId)
+    public static bool CanBeCollectable(uint itemId)
     {
         if (Collectables.TryGetValue(itemId, out var can)) return can;
         can = Services.Data.GetExcelSheet<Item>().TryGetRow(itemId, out var item) && (item.IsCollectable || item.AlwaysCollectable);

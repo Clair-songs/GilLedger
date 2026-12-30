@@ -121,8 +121,8 @@ public static class ErrandTable
     /// <summary>
     /// The item menu's entry that takes a stack from the retainer to your bags, matched by its words
     /// (never "Retrieve Quantity"). [Recording 2: the menu reads "Retrieve from Retainer | Have Retainer
-    /// Sell Items | Dye | Search for Item | …", and [i:0, i:0, u:0] chose it.] How the plugin opens the
-    /// menu (the game's own item menu for that slot) is still a guess.
+    /// Sell Items | Dye | Search for Item | …", and [i:0, i:0, u:0] chose it.] The plugin opens the
+    /// menu itself (the game's own item menu for that slot), seen working in the game on 28 December 2026.
     /// </summary>
     public static readonly string[] RetrieveWords = { "Retrieve from Retainer", "Retrieve All", "Retrieve" };
 
@@ -174,7 +174,7 @@ public static class ErrandTable
     /// The item menu's entry, on a stack in your bags while a retainer's bags are open, that gives the
     /// whole stack to the retainer ("Entrust to Retainer"; never "Entrust Quantity", which asks how
     /// many). [Guess: the game's English words; the menu is opened the way the retrieve's is, from your
-    /// bag window, and both are held for you until trusted.]
+    /// bag window, and both of entrusting's clicks are held for you until trusted.]
     /// </summary>
     public static readonly string[] EntrustWords = { "Entrust to Retainer", "Entrust" };
 

@@ -91,6 +91,7 @@ public sealed partial class RunEngine
             return;
         }
         if (step.Kind == RunStepKind.Vendor && OtherVendors(step, short_)) return;
+        if (RestGotLater(step, short_)) return;
         var words = string.Join(", ", short_.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"));
         var also = alsoTried.Count + alsoVendors.Count > 0 ? $" Also tried: {string.Join("; ", alsoVendors.Concat(alsoTried))}." : string.Empty;
         StepProblem(step.Kind switch
@@ -432,6 +433,9 @@ public sealed partial class RunEngine
             return Nav.MoveCloseTo(spot, range);
         }
         void SayIt(string s) => Say(HelperNames.Ledger, s.Trim());
+        // Just off a loading screen, what's around you may not be there yet: looked for a while before it's missed.
+        Step InSight(Func<bool> look) => Step.Wait($"See {what}", () => !look() || where() != null, SightWait, StepStatus.Done);
+        var rode = false;
         // No way there: the run stops, or for an optional walk only the walk does.
         StepOutcome NoWay(string why)
         {
@@ -445,6 +449,7 @@ public sealed partial class RunEngine
         {
             WaitFor("vnavmesh has this zone's map", () => Nav.Ready, TimeSpan.FromSeconds(90),
                 "vnavmesh's map of this zone wasn't ready in 90 s (is vnavmesh installed and on?)."),
+            InSight(() => true),
             new Step
             {
                 Label = "The aethernet, if it's shorter",
@@ -452,10 +457,15 @@ public sealed partial class RunEngine
                 {
                     if (!optional && !noAethernet.Contains(InGame.Territory) && InGame.Me is { } me && where() is { } there
                         && Aethernet.Way(me, there, AethernetMap.StopsIn(InGame.Territory).Where(s => InGame.Attuned(s.Id)).ToArray()) is { } way)
+                    {
+                        rode = true;
                         queue.InsertNext(AethernetSteps(way.From, way.To, what, where, Vector3.Distance(me, there), way.Walk));
+                    }
                     return StepOutcome.Done;
                 },
             },
+            // (Off the aethernet's loading screen, looked for again.)
+            InSight(() => rode),
             new Step
             {
                 Label = "Mount up, or sprint",

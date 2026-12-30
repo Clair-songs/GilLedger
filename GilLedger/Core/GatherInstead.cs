@@ -17,8 +17,8 @@ public sealed record OverItem(uint Item, int Missing, long Cost, GatherNode? Nod
 /// <summary>
 /// The question when a market step would go past the gil agreed (or a line's price): what's left and what
 /// it costs (<see cref="Cost"/>, against <see cref="Left"/> of the <see cref="Agreed"/>), and gathering
-/// what can be instead: <see cref="Minutes"/> in all, <see cref="WaitMinutes"/> of it waiting for a
-/// timed node (<see cref="WaitFor"/>'s).
+/// what can be instead: <see cref="Minutes"/> in all, <see cref="WaitMinutes"/> of it waiting for
+/// timed nodes (<see cref="WaitFor"/>'s, or 0 when that's more than one wait).
 /// </summary>
 public sealed record OverLimit(int Id, string StepId, uint Item, long Cost, long Left, long Agreed, IReadOnlyList<OverItem> Items,
     double Minutes, double WaitMinutes, uint WaitFor)
@@ -45,48 +45,58 @@ public static class GatherInstead
     public const int WindowItems = 20;
 
     /// <summary>Minutes at the node(s) for <paramref name="count"/> of an item (no travel, no waiting).</summary>
-    public static double Minutes(int count, GatherNode node) =>
-        count * PickMinutes + (node.Timed != null ? Math.Ceiling(count / (double)WindowItems) : 1) * NodeMinutes;
+    public static double Minutes(int count, GatherNode node) => count * PickMinutes + Visits(count, node) * NodeMinutes;
+
+    /// <summary>Visits to its node: one, or one for each window a timed one takes.</summary>
+    private static int Visits(int count, GatherNode node) => node.Timed != null ? Math.Max(1, (count + WindowItems - 1) / WindowItems) : 1;
 
     private static string WindowKey(string? zone, TimedWindow w) =>
         $"{zone}|{string.Join(",", w.Spawns)}|{w.Duration.ToString(CultureInfo.InvariantCulture)}";
 
     /// <summary>
     /// Real minutes to gather them all from <paramref name="utc"/>, as the run would: the nodes that aren't
-    /// timed together, each timed window on its own, whichever opens soonest first. With the minutes of it
-    /// spent waiting for a window, and the item whose window is waited for longest.
+    /// timed together, each timed window on its own, whichever opens soonest first, and a node that's used up again at its next
+    /// window. With the minutes of it spent waiting, and the item waited for when it's one window of one node (else 0).
     /// </summary>
     public static (double Total, double Wait, uint WaitFor) Time(IReadOnlyList<(uint Item, int Count, GatherNode Node)> items, DateTime utc)
     {
-        var groups = new List<(TimedWindow? Window, double Minutes, uint First)>();
+        // (Minutes: of one visit. From: when the node is there again.)
+        var groups = new List<(TimedWindow? Window, double Minutes, uint First, int Visits, DateTime From)>();
         var open = items.Where(i => i.Node.Timed == null).ToList();
         if (open.Count > 0)
-            groups.Add((null, open.Sum(i => Minutes(i.Count, i.Node)) + open.Select(i => i.Node.Zone ?? string.Empty).Distinct().Count() * ZoneMinutes, open[0].Item));
+            groups.Add((null, open.Sum(i => Minutes(i.Count, i.Node)) + open.Select(i => i.Node.Zone ?? string.Empty).Distinct().Count() * ZoneMinutes, open[0].Item, 1, utc));
         foreach (var g in items.Where(i => i.Node.Timed != null).GroupBy(i => WindowKey(i.Node.Zone, i.Node.Timed!)))
-            groups.Add((g.First().Node.Timed, g.Sum(i => Minutes(i.Count, i.Node)) + ZoneMinutes, g.First().Item));
-        double t = 0, wait = 0, longest = 0;
+        {
+            var visits = g.Max(i => Visits(i.Count, i.Node));
+            groups.Add((g.First().Node.Timed, g.Sum(i => Minutes(i.Count, i.Node)) / visits + ZoneMinutes, g.First().Item, visits, utc));
+        }
+        double t = 0, wait = 0;
+        var waits = 0;
         uint waitFor = 0;
         while (groups.Count > 0)
         {
             var at = utc.AddMinutes(t);
-            double WaitOf(TimedWindow? w)
+            (double Wait, DateTime Closes) Opens(TimedWindow? w, DateTime from)
             {
-                if (w == null) return 0;
-                var (opens, _, isOpen) = Eorzea.NextWindow(w, at);
-                return isOpen ? 0 : Math.Max(0, (opens - at).TotalMinutes);
+                if (w == null) return (0, from);
+                var start = from > at ? from : at;
+                var (opens, closes, isOpen) = Eorzea.NextWindow(w, start);
+                return (((isOpen ? start : opens) - at).TotalMinutes, closes);
             }
-            var next = groups.OrderBy(g => WaitOf(g.Window)).First();
-            groups.Remove(next);
-            var wt = WaitOf(next.Window);
-            if (wt > longest)
+            var i = Enumerable.Range(0, groups.Count).MinBy(n => Opens(groups[n].Window, groups[n].From).Wait);
+            var next = groups[i];
+            var (wt, closes) = Opens(next.Window, next.From);
+            if (wt > 0)
             {
-                longest = wt;
+                waits++;
                 waitFor = next.First;
             }
             wait += wt;
             t += wt + next.Minutes;
+            if (next.Visits > 1) groups[i] = next with { Visits = next.Visits - 1, From = closes };
+            else groups.RemoveAt(i);
         }
-        return (t, wait, waitFor);
+        return (t, wait, waits == 1 ? waitFor : 0);
     }
 
     /// <summary>
@@ -153,26 +163,34 @@ public static class GatherInstead
             .Select(a => new RunLine(a.Item, a.Amount, a.Need) { Job = nodes[a.Item].Job, Zone = nodes[a.Item].Zone, Timed = nodes[a.Item].Timed })
             .ToList();
         if (gathered.Count == 0) return file;
-        var ids = file.Steps.Select(s => s.Id).ToHashSet();
-        var k = 1;
-        string NewId()
-        {
-            while (ids.Contains($"{stepId}-g{k}")) k++;
-            var id = $"{stepId}-g{k}";
-            ids.Add(id);
-            return id;
-        }
-        var added = new List<RunStep>();
-        var open = gathered.Where(l => l.Timed == null).ToList();
-        if (open.Count > 0) added.Add(new RunStep(NewId(), RunStepKind.Gather, open));
-        foreach (var g in gathered.Where(l => l.Timed != null).GroupBy(l => WindowKey(l.Zone, l.Timed!)))
-            added.Add(new RunStep(NewId(), RunStepKind.Gather, g.ToList()));
+        var added = Steps(file, stepId, gathered);
         var steps = file.Steps.ToList();
         steps[at] = market with { Lines = market.Lines.Select(l => nodes.ContainsKey(l.Item) ? l with { Amount = 0, Need = 0 } : l).ToList() };
         var after = at + 1;
         while (after < steps.Count && steps[after].Id.StartsWith(stepId + "-g", StringComparison.Ordinal)) after++;
         steps.InsertRange(after, added);
         return file with { Steps = steps };
+    }
+
+    /// <summary>
+    /// Gather steps for these lines, to add to the run: the nodes that aren't timed in one, each timed window in its own.
+    /// Their ids are <paramref name="stepId"/>'s with "-g1", "-g2" and so on, those the run doesn't have yet.
+    /// </summary>
+    public static List<RunStep> Steps(RunFile file, string stepId, IReadOnlyList<RunLine> gathered)
+    {
+        var ids = file.Steps.Select(s => s.Id).ToHashSet();
+        var k = 1;
+        string NewId()
+        {
+            while (!ids.Add($"{stepId}-g{k}")) k++;
+            return $"{stepId}-g{k}";
+        }
+        var added = new List<RunStep>();
+        var open = gathered.Where(l => l.Timed == null).ToList();
+        if (open.Count > 0) added.Add(new RunStep(NewId(), RunStepKind.Gather, open));
+        foreach (var g in gathered.Where(l => l.Timed != null).GroupBy(l => WindowKey(l.Zone, l.Timed!)))
+            added.Add(new RunStep(NewId(), RunStepKind.Gather, g.ToList()));
+        return added;
     }
 
     /// <summary>The choices made, kept in Settings so a reload makes the same run again: "s2|5121:6:6,12597:9:9;…".</summary>

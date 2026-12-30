@@ -93,7 +93,7 @@ public sealed partial class MainWindow
         }
         if (SwitchRow(i++, "##set-trust", "Trust the new clicks", config.TrustClicks ? "Clicks not yet seen working go ahead by themselves" : "The run holds before each until you press Continue",
                 config.TrustClicks,
-                "Some of the game's windows Gil Ledger clicks through haven't been seen working yet (a retainer's item menu, entrusting). Until you trust them, the run holds before each and waits for Continue (in the HUD or the window), so you can watch it once. Either way, buying stays at or under each line's price and never goes past the agreed gil, unless the run buys at any price; food and medicine for the crafts stay within their own limit, unless the run buys at any price."))
+                "Entrusting items to a retainer hasn't been seen working in the game yet. Until you trust its clicks, the run holds before each and waits for Continue (in the HUD or the window), so you can watch it once. Either way, buying stays at or under each line's price and never goes past the agreed gil, unless the run buys at any price; food and medicine for the crafts stay within their own limit, unless the run buys at any price."))
         {
             config.TrustClicks = !config.TrustClicks;
             config.Save();

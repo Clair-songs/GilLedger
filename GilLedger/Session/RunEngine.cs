@@ -48,6 +48,9 @@ public sealed partial class RunEngine : IDisposable
     private static bool CloseEnough(Vector3 a, Vector3 b, float across) =>
         Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z)) <= across && MathF.Abs(a.Y - b.Y) <= 2.5f;
 
+    /// <summary>How long what's walked to may take to appear after a loading screen.</summary>
+    private static readonly TimeSpan SightWait = TimeSpan.FromSeconds(10);
+
     /// <summary>A gil shop sells at most this many in one purchase.</summary>
     private const int MaxPerPurchase = 99;
 
@@ -246,7 +249,7 @@ public sealed partial class RunEngine : IDisposable
             var (done, of) = StepMath.Progress(s, l => Have(l));
             if (states[i] == StepState.Done) done = Math.Max(done, of);
             // (Food and medicine are bought again on their own: not told.)
-            var added = states[i] != StepState.Done && !ownSteps.Contains(s.Id) && !s.Line.Consumable;
+            var added = !ownSteps.Contains(s.Id) && !s.Line.Consumable;
             list.Add(new ProgressStep(s.Id, states[i], done, of, notes[i]) { Added = added ? s : null });
         }
         return list;
@@ -368,7 +371,7 @@ public sealed partial class RunEngine : IDisposable
         Message = "Picked up again after the plugin loaded. Press Resume to carry on from what your bags hold.";
         Say(HelperNames.Ledger, $"Picked up \"{file.Name}\" again ({Spent:N0} gil spent before): paused until you Resume.");
         if (record == null)
-            Say(HelperNames.Ledger, "What was kept of it on this PC was damaged (the power went, say): what each line had spent, and Any price or Gather instead if you chose them, are forgotten. Its total spending still counts. If it was gathering, check that your own GatherBuddy Reborn lists are on.");
+            Say(HelperNames.Ledger, "What was kept of it on this PC was damaged (the power went, say): what each line had spent, Any price or Gather instead if you chose them, and what was bought instead of gathered, are forgotten. Its total spending still counts. If it was gathering, check that your own GatherBuddy Reborn lists are on.");
         Touch(true);
     }
 
@@ -383,6 +386,9 @@ public sealed partial class RunEngine : IDisposable
         // Items chosen to be gathered in place of bought (GatherInsteadOfBuying): still so after a reload.
         foreach (var (stepId, adds) in Core.GatherInstead.Load(record.GatherInstead))
             File = Core.GatherInstead.Apply(File, stepId, adds);
+        // Materials your bags were short of, got before their craft: too.
+        foreach (var add in record.Materials) File = Materials.Apply(File, add);
+        gotFor.Clear();
         // What couldn't be gathered and is bought instead: too.
         foreach (var buy in record.BuyInstead) File = Core.BuyInstead.Apply(File, buy);
         // Steps added to buy consumables: there again too.
@@ -819,6 +825,57 @@ public sealed partial class RunEngine : IDisposable
         // Gathering, shopping and retainers take travel, which the game refuses until you're out of crafting and gathering.
         else if (FreeToTravel(step, DateTime.UtcNow)) BeginWork(step);
         else workWaits = true;
+    }
+
+    /// <summary>The craft steps their missing materials were just got for: begun next as they are, whatever came of that.</summary>
+    private readonly HashSet<string> gotFor = new();
+
+    private MaterialsPlan MissingMaterials(RunFile file, int craft)
+    {
+        var levels = PlayerReader.JobLevels();
+        return Materials.Missing(file.Steps, states, craft, InGame.BagCount, l => Have(l), InGame.RecipeIngredients,
+            item => unreached.ContainsKey(item) || !GatherBuddy.Installed ? null : Materials.Best(GatherNodes.Of(item), levels),
+            item => Materials.Best(PartRecipes.Of(item), levels));
+    }
+
+    /// <summary>
+    /// Materials the crafts still to do are short of (the run counted on your bags, and another run used them): puts steps
+    /// that gather or make them right before the craft step <paramref name="index"/> and begins those. False when there's
+    /// nothing to get. Asked with no craft under way: its materials have left your bags, and what it makes isn't there yet.
+    /// </summary>
+    private bool GetMaterialsBefore(int index)
+    {
+        if (File is not { } file || gotFor.Remove(file.Steps[index].Id)) return false;
+        var plan = MissingMaterials(file, index);
+        if (plan.Lines.Count + plan.Crafts.Count == 0) return false;
+        var add = new MaterialGather(file.Steps[index].Id, plan.Lines, plan.Crafts);
+        gotFor.Add(add.Before);
+        if (states[index] == StepState.Running) states[index] = StepState.Waiting;
+        kept.Materials.Add(add);
+        StepsAdded(Materials.Apply(file, add));
+        Keep();
+        var how = plan.Crafts.Count == 0 ? "gathering" : plan.Lines.Count == 0 ? "making" : "gathering and making";
+        Say(HelperNames.Ledger, $"Your bags are short of {string.Join(", ", plan.Lines.Concat(plan.Crafts.Select(c => c.Line)).Select(l => $"{l.Amount} × {InGame.ItemName(l.Item)}"))} for the crafts to come (used by another run, maybe): {how} what's missing first.");
+        BeginStep(index);
+        return true;
+    }
+
+    /// <summary>
+    /// Your retainers had less than the run counted on, but all that's missing is only for crafts and can be gathered or made
+    /// before them (<see cref="GetMaterialsBefore"/>): the step is through.
+    /// </summary>
+    private bool RestGotLater(RunStep step, IReadOnlyList<RunLine> missing)
+    {
+        if (step.Kind != RunStepKind.Withdraw || File is not { } file) return false;
+        var craft = Enumerable.Range(0, file.Steps.Count).Where(i => states[i] == StepState.Waiting && file.Steps[i].Kind == RunStepKind.Craft).DefaultIfEmpty(-1).First();
+        if (craft < 0 || missing.Any(l => file.Targets.Any(t => t.Item == l.Item))) return false;
+        var plan = MissingMaterials(file, craft);
+        if (missing.Any(l => !plan.Used.Contains(l.Item) || plan.Unmet.Contains(l.Item))) return false;
+        var why = $"Your retainers had less than planned: {string.Join(", ", missing.Select(l => $"{StepMath.Missing(step.Kind, l, Have(l))} × {InGame.ItemName(l.Item)}"))} missing. What the crafts need of it is got before them.";
+        notes[StepIndex] = why;
+        Say(HelperNames.Ledger, why);
+        EndStep();
+        return true;
     }
 
     /// <summary>The step in hand isn't begun yet: it waits for you to be out of crafting and gathering (<see cref="FreeToTravel"/>).</summary>

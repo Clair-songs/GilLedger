@@ -23,6 +23,9 @@ public sealed class RunRecord
     /// <summary>What you chose to gather in place of buying past the gil agreed (<see cref="Core.GatherInstead.Save"/>), or empty.</summary>
     public string GatherInstead { get; set; } = string.Empty;
 
+    /// <summary>Materials gathered before a craft as your bags were short of them (<see cref="Core.Materials"/>), oldest first.</summary>
+    public List<MaterialGather> Materials { get; set; } = new();
+
     /// <summary>What couldn't be gathered and is bought instead (<see cref="Core.BuyInstead"/>), oldest first.</summary>
     public List<BuyAdd> BuyInstead { get; set; } = new();
 
