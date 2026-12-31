@@ -34,7 +34,7 @@ levels, gil, free slots), what you hold, and what your retainers list and sell.
   for the crafts, bought only when **Buy consumables if needed** was ticked, have no price for each but a limit of their
   own (`consumablesGil`), apart from `maxGil`, gone past only at any price and once no world has them within it. A run in progress can be sent to buy at any price
   from the plugin too (**Any price** in its controls, `RunEngine.BuyAtAnyPrice`, kept across reloads in
-  the run's own file, `RunRecord.AnyPrice`; the site isn't told). When a market board has listings the run could only buy by going past the
+  the run's own file, `RunRecord.AnyPrice`; the site is told, `anyPrice` in the progress). When a market board has listings the run could only buy by going past the
   gil agreed or a line's price, it pauses and asks (`RunEngine.AskOverLimit`, `GatherInstead.Build`): each item
   still to get with its market price, and for those you can gather (the site sends each market line's node as
   `gather`; your job level and GatherBuddy Reborn checked) the zone and about how long, timed windows waited for.
@@ -203,8 +203,8 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
-  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026). Runs have gathered in the game with 7.5.8.36, and 7.5.8.40 took a
-  run's list and began gathering on 31 Dec 2026. Since 7.5.8.33 it can walk with
+  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026). Runs have gathered in the game with 7.5.8.36 and, on
+  31 Dec 2026, 7.5.8.40 (walking with MappingTheRealm). Since 7.5.8.33 it can walk with
   MappingTheRealm too (its own setting, "Navigation plugin"; "Auto" takes the one that's there). Left on vnavmesh with
   vnavmesh gone, it waits for you to walk to the nodes ("No Nav Mode"): after 30 s of that, standing still with nothing
   gathered, the run pauses and says what to set (`NoNavigation`, tested).
@@ -443,7 +443,7 @@ row and in chat, then the helpers are checked again. Should a Dalamud update mov
 and the tab's Dalamud settings and Plugin installer buttons are the way by hand. Unlike Questionable's, it
 never deletes a leftover plugin folder.
 
-The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
+The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026; vnavmesh's and MappingTheRealm's in December):
 
 | plugin (internal name) | calls used | where in its source |
 | --- | --- | --- |
