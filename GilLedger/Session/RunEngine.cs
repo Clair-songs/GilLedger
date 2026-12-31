@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Dalamud.Game.Text.SeStringHandling;
 using GilLedger.Automation;
 using GilLedger.Core;
 using GilLedger.Game;
@@ -13,7 +14,7 @@ namespace GilLedger.Session;
 /// Carries a run out, step by step, on the framework thread (one <see cref="Tick"/> a frame), the way
 /// Decorium's plugin's errand runner does: one helper driving at a time (Artisan crafts,
 /// GatherBuddy Reborn gathers, and the plugin's own clicks take from retainers, buy and entrust, with
-/// Lifestream and vnavmesh to get about), every wait with a timeout, every action logged.
+/// Lifestream and MappingTheRealm to get about), every wait with a timeout, every action logged.
 ///
 /// What a step has done is read from your bags (each line says how many must be there once it's done),
 /// so a step paused or stopped halfway starts again from where your bags are. Anything it didn't expect
@@ -27,6 +28,9 @@ public sealed partial class RunEngine : IDisposable
     private static readonly TimeSpan WindowWait = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan YouWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan WalkWait = TimeSpan.FromMinutes(3);
+
+    /// <summary>How long MappingTheRealm may be taking you somewhere else before a walk of the run's.</summary>
+    private static readonly TimeSpan ElsewhereWait = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan TravelWait = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan WorldWait = TimeSpan.FromMinutes(5);
 
@@ -39,7 +43,7 @@ public sealed partial class RunEngine : IDisposable
     private const float NpcReach = 2f;
 
     /// <summary>
-    /// How near is near enough to talk to someone or use something when vnavmesh can't get closer (an NPC
+    /// How near is near enough to talk to someone or use something when the walk can't get closer (an NPC
     /// behind a counter): yalms across, center to center (as Decorium's plugin 1.0.4).
     /// </summary>
     private const float TalkFrom = 4.5f;
@@ -83,11 +87,17 @@ public sealed partial class RunEngine : IDisposable
         {
             if (step.IsAction) Services.Log.Debug($"Gil Ledger: → {step.Label} ({took.TotalMilliseconds:0} ms)");
         };
+        Services.Toasts.ErrorToast += OnRefusal;
     }
+
+    /// <summary>The last thing the game refused, in its own words ("Unable to execute action from this location."), and when.</summary>
+    private (string Words, DateTime At) refusal = (string.Empty, DateTime.MinValue);
+
+    private void OnRefusal(ref SeString message, ref bool isHandled) => refusal = (message.TextValue.Trim(), DateTime.UtcNow);
 
     public Artisan Artisan { get; } = new();
     public GatherBuddy GatherBuddy { get; } = new();
-    public Vnavmesh Nav { get; } = new();
+    public Navigator Nav { get; } = new();
     public Lifestream Travel { get; } = new();
     public AutoRetainer AutoRetainer { get; } = new();
 
@@ -265,6 +275,7 @@ public sealed partial class RunEngine : IDisposable
             Doing = Doing,
             HeldForYou = HeldForYou,
             ConsumablesSpent = ConsumablesSpent,
+            AnyPrice = AnyPrice,
             Shift = kept.Shift,
         };
     }
@@ -286,7 +297,7 @@ public sealed partial class RunEngine : IDisposable
         if (kinds.Overlaps(new[] { RunStepKind.Vendor, RunStepKind.Market, RunStepKind.Withdraw, RunStepKind.Entrust })
             || (file.ConsumablesGil > 0 && kinds.Contains(RunStepKind.Craft)))
         {
-            if (!Nav.Installed) return $"The run walks to vendors, bells and boards: {HelperCheck.Fix(HelperNames.Vnavmesh, Nav.State)} first.";
+            if (!Nav.Installed) return $"The run walks to vendors, bells and boards: {HelperCheck.Fix(Nav.Name, Nav.State)} first.";
             if (!Travel.Installed) return $"The run travels: {HelperCheck.Fix(HelperNames.Lifestream, Travel.State)} first.";
         }
         return null;
@@ -347,8 +358,8 @@ public sealed partial class RunEngine : IDisposable
     {
         if (Active) return;
         var record = runs.Get(file.Guid);
-        // (What was kept here is lost: the site still has what its needs were moved by.)
-        Take(file, record ?? new RunRecord { Shift = progress?.Shift.ToDictionary(x => x.Key, x => x.Value) ?? new() });
+        // (What was kept here is lost: the site still has what its needs were moved by, and whether it buys at any price.)
+        Take(file, record ?? new RunRecord { AnyPrice = progress?.AnyPrice == true, Shift = progress?.Shift.ToDictionary(x => x.Key, x => x.Value) ?? new() });
         // The character it was being carried out by, as the site has it: only that one carries it on.
         if (!string.IsNullOrEmpty(takenKey)) RunKey = takenKey;
         var (s, n, step) = RunPickup.Restore(File!, progress);
@@ -399,6 +410,7 @@ public sealed partial class RunEngine : IDisposable
         taken.Add(file.Guid);
         lineSpent.Clear();
         noShop.Clear();
+        noTalk.Clear();
         unreached.Clear();
         purchase = null;
         visited = false;
@@ -720,12 +732,26 @@ public sealed partial class RunEngine : IDisposable
         if (File is { } file && kept.ListsToPutBack && !PutBackNow(file.Guid, kept)) PutListsBack(file.Guid, kept);
     }
 
-    /// <summary>Stops whatever the current step started: walking, travel, helpers, the clicks' windows.</summary>
+    /// <summary>
+    /// Stops whatever the current step started: walking, travel, helpers, the clicks' windows. While the run is paused that
+    /// was done at the pause: what goes on since is yours, or another plugin's (gathering for Hand &amp; Land Quests, say),
+    /// and is left alone.
+    /// </summary>
     private void HaltStep()
     {
         SettlePurchase(true);
         guessByHand = null;
         if (queue.State is QueueState.Running or QueueState.AwaitingContinue) queue.Abort("Stopped.");
+        if (Status != RunStatus.Paused) HaltOthers();
+        segments.Clear();
+        segment = -1;
+        gatherHeld = false;
+        workWaits = false;
+    }
+
+    /// <summary>What the step has under way outside this plugin, stopped, and the windows it uses, closed.</summary>
+    private void HaltOthers()
+    {
         Nav.Stop();
         if (travelling || Travel.Busy) Travel.Abort();
         travelling = false;
@@ -740,10 +766,6 @@ public sealed partial class RunEngine : IDisposable
             craftStarted = false;
         }
         CloseWindows();
-        segments.Clear();
-        segment = -1;
-        gatherHeld = false;
-        workWaits = false;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1146,6 +1168,7 @@ public sealed partial class RunEngine : IDisposable
 
     public void Dispose()
     {
+        Services.Toasts.ErrorToast -= OnRefusal;
         if (!unloaded) Unload();
     }
 

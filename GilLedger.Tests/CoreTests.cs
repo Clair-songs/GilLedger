@@ -494,7 +494,7 @@ public class HelperTests
         Assert.Equal("Artisan isn't installed: install it from the Plugins tab, then Resume; or Skip this step.", HelperCheck.StepProblem("Artisan", HelperState.Missing));
         Assert.Equal("Artisan is turned off (or didn't load): turn it on in /xlplugins, then Resume; or Skip this step.", HelperCheck.StepProblem("Artisan", HelperState.Off));
         Assert.Equal("Artisan needs an update: update it in /xlplugins, then Resume; or Skip this step.", HelperCheck.StepProblem("Artisan", HelperState.Outdated));
-        Assert.Equal("turn vnavmesh on in /xlplugins", HelperCheck.Fix("vnavmesh", HelperState.Off));
+        Assert.Equal("turn MappingTheRealm on in /xlplugins", HelperCheck.Fix("MappingTheRealm", HelperState.Off));
         Assert.Equal("install Lifestream from the Plugins tab", HelperCheck.Fix("Lifestream", HelperState.Missing));
     }
 }

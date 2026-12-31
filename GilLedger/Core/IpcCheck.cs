@@ -112,4 +112,25 @@ namespace GilLedger.Core
         public static string StepProblem(string name, HelperState state) =>
             $"{Problem(name, state)}: {Fix("it", state)}, then Resume; or Skip this step.";
     }
+
+    /// <summary>
+    /// Which plugin walks: vnavmesh while it's on, since MappingTheRealm leaves its calls to it then, else MappingTheRealm,
+    /// which replaced it (and is the one to get when neither is on). Pure, so it's tested.
+    /// </summary>
+    public static class WalkWith
+    {
+        public static (string Name, HelperState State) Pick(HelperState mapping, HelperState vnavmesh) =>
+            vnavmesh == HelperState.Running ? (HelperNames.Vnavmesh, vnavmesh) : (HelperNames.MappingTheRealm, mapping);
+
+        /// <summary>What to know about the one walking, in the Plugins tab, or null.</summary>
+        /// <param name="answers">It answers its walking calls.</param>
+        public static string? Note(HelperState mapping, HelperState vnavmesh, bool answers) =>
+            vnavmesh == HelperState.Running
+                ? mapping == HelperState.Running
+                    ? "vnavmesh is obsolete: turn it off in /xlplugins, and MappingTheRealm, which you have on, walks instead."
+                    : "vnavmesh is obsolete, and MappingTheRealm (from the Puni.sh repository) replaces it. Until you switch, vnavmesh still works here."
+                : mapping == HelperState.Running && !answers
+                    ? "It isn't answering the calls it took over from vnavmesh: type /mtr vnavipc on, then press Check again."
+                    : null;
+    }
 }

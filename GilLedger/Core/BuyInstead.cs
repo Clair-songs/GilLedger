@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 
 namespace GilLedger.Core;
 
@@ -64,6 +65,42 @@ public sealed class GatherStall
         }
         freeing = now;
         return tried >= Limit && frees >= Frees && tried - freedAt <= Recent;
+    }
+}
+
+/// <summary>
+/// Gathering with nothing to walk with: GatherBuddy Reborn's navigation plugin is off or gone (its setting still on
+/// vnavmesh, say), so it waits at once for you to walk to the nodes yourself, and says so. Pure, so it's tested.
+/// </summary>
+public sealed class NoNavigation
+{
+    /// <summary>How long it may say so, with nothing gathered and you standing still: walking to the nodes yourself is fine.</summary>
+    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
+    /// <summary>Going further than this is walking, in yalms.</summary>
+    public const float Walked = 3f;
+
+    private DateTime? since;
+    private Vector3 at;
+
+    /// <summary>A gather step begins.</summary>
+    public void Begin() => since = null;
+
+    /// <summary>One look at it: whether it's been waiting for you to walk for <see cref="Limit"/>.</summary>
+    /// <param name="got">Something was gathered since the last look, or you're at a node.</param>
+    /// <param name="status">What it says it's doing.</param>
+    public bool Look(DateTime utc, bool got, string? status, Vector3 me)
+    {
+        // (Its words: "Waiting for Gathering Point... (No Nav Mode)".)
+        if (got || status?.Contains("No Nav Mode", StringComparison.OrdinalIgnoreCase) != true)
+        {
+            since = null;
+            return false;
+        }
+        if (since is { } s && Vector3.Distance(me, at) <= Walked) return utc - s >= Limit;
+        since = utc;
+        at = me;
+        return false;
     }
 }
 

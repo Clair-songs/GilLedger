@@ -20,4 +20,5 @@ internal sealed class Services
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IMarketBoard MarketBoard { get; private set; } = null!;
     [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
+    [PluginService] internal static IToastGui Toasts { get; private set; } = null!;
 }

@@ -48,6 +48,7 @@ public sealed partial class RunEngine
 
     /// <summary>Whether the gathering gets nowhere, and the item it can't get to with who lists it (asked meanwhile).</summary>
     private readonly GatherStall stall = new();
+    private readonly NoNavigation noNavigation = new();
     private (uint Item, Task<Dictionary<uint, List<Offer>>> Offers)? insteadOffers;
 
     /// <summary>
@@ -87,6 +88,7 @@ public sealed partial class RunEngine
     {
         nodes.Begin();
         stall.Begin();
+        noNavigation.Begin();
         insteadOffers = null;
         gatherToBegin = false;
         gatherStarted = false;
@@ -299,6 +301,14 @@ public sealed partial class RunEngine
         if (HandIn.Under(status) && File!.Steps.Any(s => s.Lines.Any(l => InGame.CanBeCollectable(l.Item))))
         {
             StepProblem("GatherBuddy Reborn began handing in the collectables in your bags, and this run counts them. Turn off \"Auto turn in collectables\" in its settings, then Resume; or Skip.");
+            return;
+        }
+
+        if (InGame.Me is { } me && noNavigation.Look(now, got || InGame.Gathering, status, me))
+        {
+            StepProblem("GatherBuddy Reborn has no navigation plugin to walk with, so it isn't going to the nodes. "
+                        + (Nav.Installed ? string.Empty : $"{Nav.Name} walks for it: {HelperCheck.Fix("it", Nav.State)}. ")
+                        + $"In its settings (/gbr cfg, auto-gather, Advanced), have \"Use navigation plugins to move\" on and \"Navigation plugin\" on {Nav.Name} or Auto, then Resume; or Skip.");
             return;
         }
 

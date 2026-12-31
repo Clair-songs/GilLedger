@@ -58,11 +58,13 @@ public class ProgressWordsTests
         var quiet = new RunProgress(RunStatus.Running, 0, Array.Empty<ProgressStep>(), 0, at, at, Array.Empty<ProgressLog>()).ToJson();
         Assert.Null(quiet["doing"]);
         Assert.Null(quiet["heldForYou"]);
+        Assert.Null(quiet["anyPrice"]);
 
         var p = new RunProgress(RunStatus.Waiting, 1, Array.Empty<ProgressStep>(), 10, at, at, Array.Empty<ProgressLog>(), "Watch it")
         {
             Doing = "Gathering Ra'Kaznar Ore · GatherBuddy Reborn",
             HeldForYou = true,
+            AnyPrice = true,
         };
         var o = p.ToJson();
         Assert.Equal("Gathering Ra'Kaznar Ore · GatherBuddy Reborn", (string?)o["doing"]);
@@ -70,6 +72,8 @@ public class ProgressWordsTests
         var back = RunProgress.From(JsonNode.Parse(o.ToJsonString()))!;
         Assert.Equal(p.Doing, back.Doing);
         Assert.True(back.HeldForYou);
+        Assert.True((bool)o["anyPrice"]!);
+        Assert.True(back.AnyPrice);
         Assert.Equal("waiting", (string?)o["status"]);
     }
 }

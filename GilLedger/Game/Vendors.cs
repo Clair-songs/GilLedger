@@ -30,7 +30,7 @@ public sealed record VendorOffer(uint Price, uint NpcId, string NpcName, uint Sh
 
     public int SubPages { get; init; }
 
-    /// <summary>For scrips and tomestones: the words of the NPC's menu entries on the way to the shop.</summary>
+    /// <summary>The words of the NPC's menu entries on the way to the shop (for gil: the headings its name is under, if any).</summary>
     public IReadOnlyList<string> Menus { get; init; } = Array.Empty<string>();
 
     /// <summary>The quests that must be done for the NPC to offer the shop, for the shop to sell it, or for you to get to its district.</summary>
@@ -400,21 +400,22 @@ public sealed class Vendors
             }
             foreach (var shop in shops)
             {
+                if (at.Count == 0) continue;
+                var menus = bases.TryGetRow(npc, out var who) ? who.ENpcData.Select(d => WayTo(d.RowId, shop, 0)).FirstOrDefault(w => w != null) : null;
+                menus ??= new List<string>();
                 if (shopItems.TryGetValue(shop, out var sold))
                 {
                     foreach (var item in sold)
-                        if (items.TryGetRow(item, out var it) && it.PriceMid != 0) Offer(item, new VendorOffer(it.PriceMid, npc, name, shop, shopNames[shop], 0, string.Empty, null, null) { Quests = shopQuests[shop] });
+                        if (items.TryGetRow(item, out var it) && it.PriceMid != 0) Offer(item, new VendorOffer(it.PriceMid, npc, name, shop, shopNames[shop], 0, string.Empty, null, null) { Menus = menus, Quests = shopQuests[shop] });
                     continue;
                 }
-                if (at.Count == 0) continue;
-                var menus = bases.TryGetRow(npc, out var who) ? who.ENpcData.Select(d => WayTo(d.RowId, shop, 0)).FirstOrDefault(w => w != null) : null;
                 var unlock = inclusions.TryGetRow(shop, out var book) ? book.UnlockQuest.RowId : 0;
                 foreach (var (within, page, subPage, subPages) in pages.TryGetValue(shop, out var in_) ? in_ : new() { (shop, -1, 0, 0) })
                     foreach (var e in exchanges[within])
                         Offer(e.Item, new VendorOffer(e.Cost, npc, name, shop, string.Empty, 0, string.Empty, null, null)
                         {
                             Currency = e.Coin, Gives = e.Gives, Page = page, SubPage = subPage, SubPages = subPages,
-                            Menus = menus ?? new List<string>(), Quests = unlock == 0 ? e.Quests : e.Quests.Append(unlock).ToArray(),
+                            Menus = menus, Quests = unlock == 0 ? e.Quests : e.Quests.Append(unlock).ToArray(),
                         });
             }
         }

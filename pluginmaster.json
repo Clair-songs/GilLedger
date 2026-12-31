@@ -3,8 +3,8 @@
     "Author": "Clair-songs",
     "Name": "Gil Ledger",
     "InternalName": "GilLedger",
-    "AssemblyVersion": "0.1.46.0",
-    "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, vnavmesh and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
+    "AssemblyVersion": "0.1.47.0",
+    "Description": "Based on koko's Market Ledger (AGPL-3.0), Gil Ledger plans money-making runs on its website and then plays them out in the game for you: it buys the materials, gathers or crafts the items, and keeps to the gil you agreed to spend.\n\nIt drives your character and spends gil, so use it at your own risk. Needs Artisan, GatherBuddy Reborn, MappingTheRealm and Lifestream (its Plugins tab installs them); AutoRetainer and Allagan Tools are optional. Open it with /gilledger.",
     "Punchline": "Plan what to make for gil on the Gil Ledger site; let Artisan and GatherBuddy Reborn make it.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/Clair-songs/GilLedger",
@@ -31,10 +31,10 @@
     "IsHide": false,
     "IsTestingExclusive": false,
     "DownloadCount": 0,
-    "LastUpdate": 1798604119,
+    "LastUpdate": 1798746545,
     "DownloadLinkInstall": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkUpdate": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
     "DownloadLinkTesting": "https://raw.githubusercontent.com/Clair-songs/GilLedger/main/plugins/GilLedger/latest.zip",
-    "Changelog": "If another run used up materials this one was counting on, they are gathered, or made if they're crafted parts, right before the craft that needs them. A retainer holding less than planned no longer stops the run when the rest can be got that way. After a loading screen, the run waits up to 10 seconds for the market board, bell or vendor to appear instead of pausing. Taking items out of a retainer no longer waits for you to press Continue. The run pauses if GatherBuddy Reborn starts handing in your collectables, and time estimates for gathering count every wait for a timed node."
+    "Changelog": "Gil Ledger now walks with MappingTheRealm, which replaces vnavmesh; vnavmesh still works until you switch, and the Plugins tab says what to change. Vendors, bells and market boards open wherever your camera is pointing. If a vendor's shop won't open, the run goes to another vendor instead of pausing. Shops under a heading in a vendor's menu are found by that heading. Stopping or skipping while a run is paused no longer stops what another plugin is doing. The run pauses if GatherBuddy Reborn has no navigation plugin to walk with, and choosing Any price in the plugin shows on the site too."
   }
 ]

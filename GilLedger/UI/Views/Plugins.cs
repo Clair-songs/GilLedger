@@ -22,6 +22,7 @@ public sealed partial class MainWindow
     {
         ["Artisan"] = "Crafts",
         ["GatherBuddyReborn"] = "Gathers",
+        ["MappingTheRealm"] = "Walks",
         ["vnavmesh"] = "Walks",
         ["Lifestream"] = "Teleports and changes worlds",
         ["AutoRetainer"] = "Paused while a run goes",

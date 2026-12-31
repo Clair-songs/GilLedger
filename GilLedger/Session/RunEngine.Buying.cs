@@ -120,7 +120,7 @@ public sealed partial class RunEngine
 
     private static string PlacesFor(uint item) => InGame.IsGear(item) ? "your bags or Armoury Chest" : "your bags";
 
-    private bool Usable(VendorOffer o) => InReach(o) && o.Quests.All(InGame.QuestDone) && !noShop.Contains((o.NpcId, o.ShopId));
+    private bool Usable(VendorOffer o) => InReach(o) && o.Quests.All(InGame.QuestDone) && !noShop.Contains((o.NpcId, o.ShopId)) && !noTalk.Contains(o.NpcId);
 
     private static bool InReach(VendorOffer o)
     {
@@ -134,7 +134,10 @@ public sealed partial class RunEngine
     /// <summary>The shops an NPC's menu turned out not to have in this run: someone else is gone to.</summary>
     private readonly HashSet<(uint Npc, uint Shop)> noShop = new();
 
-    /// <summary>A vendor step's lines that were to be bought in such a shop.</summary>
+    /// <summary>The NPCs whose shop didn't open in this run: someone else is gone to.</summary>
+    private readonly HashSet<uint> noTalk = new();
+
+    /// <summary>A vendor step's lines that were to be bought in such a shop, or from such an NPC.</summary>
     private readonly List<RunLine> noShopLines = new();
 
     private void AddVendors(RunStep step)
@@ -145,10 +148,14 @@ public sealed partial class RunEngine
             StepProblem("The game's vendors are still being read (a few seconds after loading): Resume in a moment.");
             return;
         }
-        // Nobody else has it: whose menu didn't have the shop is asked again (after Resume, say). The others stay left out.
+        // Nobody else has it: whose menu didn't have the shop, or whose shop didn't open, is tried again (after Resume, say).
+        // The others stay left out.
         foreach (var l in lines.Where(l => OptionsFor(l).Count == 0))
             foreach (var o in vendors.Offers(l.Item).Where(o => o.Currency == l.Currency))
+            {
                 noShop.Remove((o.NpcId, o.ShopId));
+                noTalk.Remove(o.NpcId);
+            }
         PlanVendors(step, lines);
     }
 
@@ -169,7 +176,7 @@ public sealed partial class RunEngine
     private string NoVendorWhy(RunLine line)
     {
         var near = vendors.Offers(line.Item).Where(o => o.Currency == line.Currency && o.Located && InReach(o)).ToList();
-        return near.Count == 0 ? "an aetheryte not attuned?" : near.Any(o => noShop.Contains((o.NpcId, o.ShopId))) ? "not in the vendor's menu" : "a quest to do first";
+        return near.Count == 0 ? "an aetheryte not attuned?" : near.Any(o => noTalk.Contains(o.NpcId)) ? "the vendor's shop didn't open" : near.Any(o => noShop.Contains((o.NpcId, o.ShopId))) ? "not in the vendor's menu" : "a quest to do first";
     }
 
     /// <summary>
@@ -180,15 +187,33 @@ public sealed partial class RunEngine
     private StepOutcome WithoutShop(VendorOffer v, string shop, IEnumerable<string> shows)
     {
         noShop.Add((v.NpcId, v.ShopId));
-        for (var i = segments.Count - 1; i > segment; i--)
-        {
-            if (segments[i].Buys is not { } b || b.Offer.NpcId != v.NpcId || b.Offer.ShopId != v.ShopId) continue;
-            noShopLines.Add(b.Line);
-            vendorTried.Remove((b.Line.Item, v.Currency));
-            segments.RemoveAt(i);
-        }
+        LeaveOut(b => b.NpcId == v.NpcId && b.ShopId == v.ShopId);
         Say(HelperNames.Ledger, $"{v.NpcName}'s menu doesn't have {(shop.Length > 0 ? $"\"{shop}\"" : "the shop")} (it shows: {string.Join(" | ", shows)}): looking for another vendor.");
         return Finished();
+    }
+
+    /// <summary>
+    /// The NPC's shop didn't open: what was to be bought from them, in any of their shops, is bought from someone else, as in
+    /// <see cref="WithoutShop"/>.
+    /// </summary>
+    private StepOutcome WithoutVendor(VendorOffer v, string words)
+    {
+        noTalk.Add(v.NpcId);
+        LeaveOut(b => b.NpcId == v.NpcId);
+        Say(HelperNames.Ledger, $"{v.NpcName}'s shop didn't open{words}: looking for another vendor.");
+        return Finished();
+    }
+
+    /// <summary>Takes what was still to be bought in those shops out of the step's parts.</summary>
+    private void LeaveOut(Func<VendorOffer, bool> which)
+    {
+        for (var i = segments.Count - 1; i > segment; i--)
+        {
+            if (segments[i].Buys is not { } b || !which(b.Offer)) continue;
+            noShopLines.Add(b.Line);
+            vendorTried.Remove((b.Line.Item, b.Offer.Currency));
+            segments.RemoveAt(i);
+        }
     }
 
     /// <summary>Goes on to other vendors for the lines whose shop wasn't in the NPC's menu. False when there's nothing (more) to go for.</summary>
@@ -215,27 +240,17 @@ public sealed partial class RunEngine
         {
             var v = g.First().Offer;
             Add($"Going to {v.Where()}", () => VendorTravelSteps(v), HelperNames.Lifestream);
-            var first = true;
+            VendorOffer? open = null;
             foreach (var shop in g.GroupBy(c => c.Offer.ShopId))
             {
                 var offer = shop.First().Offer;
-                var another = !first;
-                Add($"Opening {v.NpcName}'s shop", () => OpenShopSteps(offer, another));
-                first = false;
+                var last = open;
+                Add($"Opening {v.NpcName}'s shop", () => OpenShopSteps(offer, last));
+                open = offer;
                 foreach (var (line, o) in shop)
                     Add($"Buying {InGame.ItemName(line.Item)} from {v.NpcName}", () => o.Currency == 0 ? BuySteps(step, line, o, extra) : ExchangeSteps(step, line, o, extra), null, (line, o));
             }
-            Add($"Closing {v.NpcName}'s shop", () => new List<Step>
-            {
-                Step.Act("Close the shop", () =>
-                {
-                    foreach (var name in ErrandTable.ShopWindows) GameUi.Close(name);
-                    GameUi.Close(ErrandTable.SelectIconString);
-                    GameUi.Close(ErrandTable.SelectString);
-                    return StepOutcome.Done;
-                }),
-                Step.Wait("The shop closes", () => !ErrandTable.ShopWindows.Any(GameUi.IsOpen), TimeSpan.FromSeconds(3), StepStatus.Done),
-            });
+            Add($"Closing {v.NpcName}'s shop", () => new List<Step> { LeaveVendor(v.NpcName) });
         }
         return parts;
     }
@@ -259,12 +274,49 @@ public sealed partial class RunEngine
     }
 
     /// <summary>
-    /// Talks to the vendor and goes through their menus until their shop opens. <paramref name="another"/>:
-    /// another of their shops, after one: the open one is closed first, and they're talked to again unless
-    /// their menu came back by itself.
+    /// Closes a vendor's shop and menus and waits until the game has let go of you: their menu can come back a moment after
+    /// the shop closes. A try every half second, as the close button does and as Escape does, in turn.
     /// </summary>
-    private List<Step> OpenShopSteps(VendorOffer v, bool another)
+    private static Step LeaveVendor(string name)
     {
+        DateTime? free = null;
+        var next = DateTime.MinValue;
+        var tries = 0;
+        return new Step
+        {
+            Label = $"{name}'s shop closes",
+            Timeout = TimeSpan.FromSeconds(10),
+            OnTimeout = StepStatus.Done,
+            Run = () =>
+            {
+                var now = DateTime.UtcNow;
+                if (NotBusy() && InGame.MenuEntries() == null && !ErrandTable.ShopWindows.Any(GameUi.IsOpen))
+                {
+                    free ??= now;
+                    return now - free >= TimeSpan.FromMilliseconds(500) ? StepOutcome.Done : StepOutcome.Waiting;
+                }
+                free = null;
+                if (now < next) return StepOutcome.Waiting;
+                next = now + TimeSpan.FromMilliseconds(500);
+                if (GameUi.IsOpen(ErrandTable.Talk)) GameUi.Fire(ErrandTable.TalkNext);
+                else if (tries++ % 2 == 0)
+                    foreach (var window in ErrandTable.ShopWindows.Append(ErrandTable.SelectIconString).Append(ErrandTable.SelectString)) GameUi.Close(window);
+                else
+                    foreach (var leave in ErrandTable.MenuLeave) GameUi.Fire(leave);
+                return StepOutcome.Waiting;
+            },
+        };
+    }
+
+    /// <summary>
+    /// Talks to the vendor and goes through their menus until their shop opens. <paramref name="last"/>: the shop of theirs
+    /// that's open, if this is another: it's closed first, and they're talked to again unless their menu came back by itself.
+    /// When it doesn't open after three tries, someone else is gone to (<see cref="WithoutVendor"/>).
+    /// </summary>
+    private List<Step> OpenShopSteps(VendorOffer v, VendorOffer? last)
+    {
+        // (Another of their shops, after one didn't open.)
+        if (noTalk.Contains(v.NpcId)) return new();
         var menus = 0;
         var used = DateTime.MinValue;
         var again = 0;
@@ -287,10 +339,13 @@ public sealed partial class RunEngine
                     queue.InsertNext(new[] { ClickThrough(v.NpcName, () => !GameUi.IsOpen(ErrandTable.Talk)), Opens() });
                     return StepOutcome.Done;
                 }
-                // Nothing opened (the game refused, mid-jump say): talk to them again, twice at most.
-                if (DateTime.UtcNow - used > TimeSpan.FromSeconds(2.5) && again < 2 && InGame.Settled && InGame.NpcOrNamed(v.NpcId, v.NpcName, Reach + 3) is { } npc
+                // Nothing opened (the game refused, mid-jump say): talk to them again, twice at most, sooner when it said no;
+                // then someone else is gone to. (Not while the game's busy with them: something of theirs may still be opening.)
+                var no = refusal.At >= used;
+                if (DateTime.UtcNow - used > TimeSpan.FromSeconds(no ? 1 : 2.5) && InGame.Settled && FreeToUse() && InGame.NpcOrNamed(v.NpcId, v.NpcName, Reach + 3) is { } npc
                     && !InGame.TargetFirst(npc))
                 {
+                    if (again == 2) return WithoutVendor(v, no ? $" (the game says \"{refusal.Words}\")" : string.Empty);
                     again++;
                     used = DateTime.UtcNow;
                     InGame.Interact(npc);
@@ -307,24 +362,20 @@ public sealed partial class RunEngine
             Run = () =>
             {
                 if (InGame.MenuEntries() is not { } menu) return StepOutcome.Halt($"{v.NpcName}'s menu closed.");
-                var i = v.ShopName.Length == 0 ? -1 : menu.Entries.FindIndex(e => string.Equals(e.Trim(), v.ShopName.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (i < 0 && v.ShopName.Length > 0)
-                    i = menu.Entries.FindIndex(e => e.Trim().Length > 0
-                                                    && (e.Contains(v.ShopName.Trim(), StringComparison.OrdinalIgnoreCase) || v.ShopName.Contains(e.Trim(), StringComparison.OrdinalIgnoreCase)));
-                // A scrip or tomestone shop may be a few menus in: whichever of their words this one shows, the nearest the shop first.
-                foreach (var words in v.Menus.Reverse())
-                    if (i < 0) i = menu.Entries.FindIndex(e => string.Equals(e.Trim().TrimEnd('.'), words.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
+                var i = ShopMenu.Pick(menu.Entries, v.ShopName, v.Menus);
                 if (i < 0) return WithoutShop(v, shopWords, menu.Entries);
                 var call = menu.Addon == ErrandTable.SelectIconString ? ErrandTable.IconMenuPick : ErrandTable.MenuPick;
                 return GameUi.Fire(call, UiCallValues.Of(("index", i))) ? StepOutcome.Done : StepOutcome.Halt($"{v.NpcName}'s menu closed.");
             },
         };
-        if (!another)
-            return new List<Step>
-            {
-                Use(v.NpcName, () => InGame.NpcOrNamed(v.NpcId, v.NpcName, Reach + 3)),
-                Opens(),
-            };
+        var talk = new List<Step>
+        {
+            Use(v.NpcName, () => InGame.NpcOrNamed(v.NpcId, v.NpcName, Reach + 3)),
+            Opens(),
+        };
+        if (last == null) return talk;
+        // Under another heading, whose shops may have the same names: from their first menu.
+        if (!last.Menus.SequenceEqual(v.Menus)) return talk.Prepend(LeaveVendor(v.NpcName)).ToList();
         var closedAt = DateTime.MinValue;
         return new List<Step>
         {
@@ -524,7 +575,7 @@ public sealed partial class RunEngine
 
     /// <summary>
     /// Walks to the nearest market board not given up on (<paramref name="refused"/>) and uses it. When the game won't
-    /// let it be used from where you stopped ("Unable to execute action from this position": the far side, say), you
+    /// let it be used from where you stopped ("Unable to execute action from this location.": the far side, say), you
     /// walk right up to it, then to another board, three boards at most.
     /// </summary>
     private List<Step> BoardUseSteps(List<Vector3> refused, bool closer)

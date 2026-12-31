@@ -86,7 +86,7 @@ public sealed class RunState
 /// <summary>
 /// One of the plugins Gil Ledger asks to do the work, as last checked.
 /// </summary>
-/// <param name="Needed">A run can't go without it (Artisan, GatherBuddy Reborn, vnavmesh, Lifestream); false: optional.</param>
+/// <param name="Needed">A run can't go without it (Artisan, GatherBuddy Reborn, MappingTheRealm or vnavmesh, Lifestream); false: optional.</param>
 /// <param name="What">What Gil Ledger asks of it, in a few words.</param>
 /// <param name="Note">Anything worth knowing ("Lists over IPC aren't upstream yet: …"), or null.</param>
 public sealed record HelperStatus(string Name, bool Needed, bool Found, string? Version, HelperIpc Ipc, string What, string? Note)

@@ -15,7 +15,7 @@ namespace GilLedger.Session;
 /// The steps the plugin does with its own clicks (taking from retainers, buying, entrusting): each is a
 /// list of parts (getting to a bell, opening a retainer, buying one line…), each part a list of small
 /// actions run by a <see cref="StepQueue"/>, as Decorium's plugin's errands are. Getting about:
-/// Lifestream's teleports, aethernet and world visits, vnavmesh's walking.
+/// Lifestream's teleports, aethernet and world visits, MappingTheRealm's (or vnavmesh's) walking.
 /// </summary>
 public sealed partial class RunEngine
 {
@@ -41,7 +41,7 @@ public sealed partial class RunEngine
         noShopLines.Clear();
         if (!Nav.Installed || !Travel.Installed)
         {
-            StepProblem(Nav.Installed ? HelperCheck.StepProblem(HelperNames.Lifestream, Travel.State) : HelperCheck.StepProblem(HelperNames.Vnavmesh, Nav.State));
+            StepProblem(Nav.Installed ? HelperCheck.StepProblem(HelperNames.Lifestream, Travel.State) : HelperCheck.StepProblem(Nav.Name, Nav.State));
             return;
         }
         // One helper at a time: gathering and crafting have stopped before the plugin's own clicks.
@@ -401,12 +401,13 @@ public sealed partial class RunEngine
     }
 
     /// <summary>
-    /// Walks (vnavmesh) to within <paramref name="within"/> yalms of a spot, found when the walk starts. When
-    /// vnavmesh can't get that close (an NPC behind a counter, a board behind a rail), stopping within
+    /// Walks (<see cref="Nav"/>) to within <paramref name="within"/> yalms of a spot, found when the walk starts. When
+    /// it can't get that close (an NPC behind a counter, a board behind a rail), stopping within
     /// <see cref="TalkFrom"/> yalms across (and 2.5 up or down) is close enough to talk to it or use it from.
     /// A walk that isn't moving is freed (<see cref="Unstuck"/>): steps aside, then, once (not <paramref name="afresh"/>),
     /// back to the zone's aetheryte. In a city the aethernet comes first when it saves a walk (<see cref="Aethernet"/>), unless the walk is <paramref name="optional"/>:
-    /// one to the aethernet itself, which doesn't stop the run when it fails, nor teleports back.
+    /// one to the aethernet itself, which doesn't stop the run when it fails, nor teleports back. While MappingTheRealm
+    /// takes you somewhere else, it waits, then walks on.
     /// </summary>
     private List<Step> WalkSteps(string what, Func<Vector3?> where, float within = Reach, bool afresh = false, bool optional = false)
     {
@@ -417,8 +418,7 @@ public sealed partial class RunEngine
         var sprintTried = DateTime.MinValue;
         var gotDown = false;
         var downAt = DateTime.MinValue;
-        var movedFrom = Vector3.Zero;
-        var movedAt = DateTime.MinValue;
+        var still = new StillWatch();
         DateTime? restartAt = null;
         // The way it's walking (a spot, and how near), taken again once unstuck; how often stuck, and where last.
         var goal = (To: Vector3.Zero, Range: 0f);
@@ -428,14 +428,15 @@ public sealed partial class RunEngine
         bool Go(Vector3 spot, float range)
         {
             goal = (spot, range);
-            started = movedAt = DateTime.UtcNow;
-            movedFrom = InGame.Me ?? Vector3.Zero;
+            started = DateTime.UtcNow;
+            still.Begin(started, InGame.Me ?? Vector3.Zero);
             return Nav.MoveCloseTo(spot, range);
         }
         void SayIt(string s) => Say(HelperNames.Ledger, s.Trim());
         // Just off a loading screen, what's around you may not be there yet: looked for a while before it's missed.
         Step InSight(Func<bool> look) => Step.Wait($"See {what}", () => !look() || where() != null, SightWait, StepStatus.Done);
         var rode = false;
+        var elsewhere = false;
         // No way there: the run stops, or for an optional walk only the walk does.
         StepOutcome NoWay(string why)
         {
@@ -447,8 +448,11 @@ public sealed partial class RunEngine
         }
         return new List<Step>
         {
-            WaitFor("vnavmesh has this zone's map", () => Nav.Ready, TimeSpan.FromSeconds(90),
-                "vnavmesh's map of this zone wasn't ready in 90 s (is vnavmesh installed and on?)."),
+            WaitFor($"{Nav.Name} has this zone's map", () => Nav.Ready, TimeSpan.FromSeconds(90),
+                $"{Nav.Name}'s map of this zone wasn't ready in 90 s (is it on, and does it answer in the Plugins tab?)."),
+            // (Asked meanwhile, or while it works out a way for another plugin, it would only say no.)
+            WaitFor($"{Nav.Name} is free", () => !Nav.Elsewhere && !Nav.Pathfinding, ElsewhereWait,
+                $"{Nav.Name} has been taking you somewhere else for {ElsewhereWait.TotalMinutes:0} minutes. Stop it (/mtr stop), then Resume."),
             InSight(() => true),
             new Step
             {
@@ -490,15 +494,15 @@ public sealed partial class RunEngine
                 OnTimeout = StepStatus.Done,
                 Run = () => !mounting || (Movement.Mounted && InGame.Settled) ? StepOutcome.Done : StepOutcome.Waiting,
             },
-            Step.Act($"Walk to {what} (vnavmesh)", () =>
+            Step.Act($"Walk to {what} ({Nav.Name})", () =>
             {
                 to = where();
                 if (to == null) return StepOutcome.Halt($"Couldn't find {what} here. Near you: {InGame.NamesNear(40)}.");
                 if (InGame.DistanceTo(to.Value) <= within) return StepOutcome.Done;
                 // Up to within reach: the path ends there, in front of a counter rather than round it.
-                if (!Go(to.Value, within * 0.8f)) return NoWay($"vnavmesh wouldn't walk to {what}.");
+                if (!Go(to.Value, within * 0.8f)) return NoWay($"{Nav.Name} wouldn't walk to {what}.");
                 tries = 1;
-                Doing = $"Walking to {what} · {HelperNames.Vnavmesh}";
+                Doing = $"Walking to {what} · {Nav.Name}";
                 return StepOutcome.Done;
             }),
             new Step
@@ -508,6 +512,16 @@ public sealed partial class RunEngine
                 {
                     if (to == null) return StepOutcome.Done;
                     var d = InGame.DistanceTo(to.Value);
+                    if (Nav.Elsewhere)
+                    {
+                        if (!elsewhere) SayIt($"{Nav.Name} is taking you somewhere else: walking on to {what} after that.");
+                        elsewhere = true;
+                        aside = null;
+                        goal = (to.Value, within * 0.8f);
+                        restartAt = DateTime.UtcNow + TimeSpan.FromMilliseconds(300);
+                        return StepOutcome.Waiting;
+                    }
+                    elsewhere = false;
                     if (d <= within)
                     {
                         Nav.Stop();
@@ -529,43 +543,40 @@ public sealed partial class RunEngine
                     }
                     if (restartAt is { } again)
                     {
-                        // (And the zone's map ready again, should the stop have had vnavmesh reload it.)
+                        // (And the zone's map ready again, should the stop have had it reloaded.)
                         if (now < again || !Nav.Ready) return StepOutcome.Waiting;
                         restartAt = null;
-                        return Go(goal.To, goal.Range) ? StepOutcome.Waiting : NoWay($"vnavmesh wouldn't walk to {what}.");
+                        return Go(goal.To, goal.Range) ? StepOutcome.Waiting : NoWay($"{Nav.Name} wouldn't walk to {what}.");
                     }
                     var me = InGame.Me;
-                    if (!Nav.Walking || me is not { } pos || Vector3.Distance(pos, movedFrom) > 0.5f)
-                    {
-                        movedFrom = me ?? movedFrom;
-                        movedAt = now;
-                    }
+                    still.Look(now, me, Nav.Walking);
                     // Already near enough to use it from, and not moving for 2 s: pressed against it (a board's
                     // edge), as close as the floor goes.
-                    if (Nav.Walking && now - movedAt > TimeSpan.FromSeconds(2) && me is { } still && CloseEnough(still, to.Value, TalkFrom))
+                    if (still.Still > TimeSpan.FromSeconds(2) && me is { } near && CloseEnough(near, to.Value, TalkFrom))
                     {
-                        SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms: close enough from here.");
+                        SayIt($"{Nav.Name} can't get closer to {what} than {d:0.0} yalms: close enough from here.");
                         Nav.Stop();
                         return StepOutcome.Done;
                     }
-                    // Walking (a path found, not still being worked out) but not moved half a yalm in 6 s
-                    // (caught on a wall or a rail, or held by something): stopped, freed, and asked again a moment later.
+                    // Walking (a path found, not still being worked out) but not moved half a yalm in 6 s, or given up
+                    // by MappingTheRealm meanwhile (caught on a wall or a rail, or held by something): stopped, freed,
+                    // and asked again a moment later.
                     // Moved, not closer: a detour round a building gets no closer for a while.
-                    if (Nav.Walking && now - movedAt > StuckAfter && me is { } spot)
+                    if (me is { } spot && still.Stuck(StuckAfter, !Nav.Busy) && !CloseEnough(spot, to.Value, TalkFrom))
                     {
                         stuck = Vector3.Distance(spot, stuckAt) > Unstuck.SamePlace ? 1 : stuck + 1;
                         stuckAt = spot;
                         var ahead = Nav.Ahead;
                         var held = Nav.Held;
                         var next = ahead.Count > 0 ? $" The path goes on to {ahead[0].X:0.0}, {ahead[0].Y:0.0}, {ahead[0].Z:0.0}." : string.Empty;
-                        SayIt($"Not moving toward {what} for {StuckAfter.TotalSeconds:0} s ({d:0} yalms away). {InGame.Doing()}{next}{(held ? " Another plugin is holding vnavmesh still." : string.Empty)}");
+                        SayIt($"Not moving toward {what} for {still.Still.TotalSeconds:0} s ({d:0} yalms away). {InGame.Doing()}{next}{(held ? " Another plugin is holding it still." : string.Empty)}");
                         Nav.Stop();
                         if (held) Nav.LetGo();
                         var aetheryte = InGame.AetheryteOf(InGame.Territory);
                         switch (Unstuck.Next(stuck, !optional && !afresh && aetheryte != 0 && InGame.Attuned(aetheryte)))
                         {
                             case UnstuckMove.GiveUp:
-                                return NoWay($"Stuck on the way to {what}, {d:0} yalms away: vnavmesh has a way there, but you're not moving.{(optional ? string.Empty : " Close any open window, take a few steps yourself, then Resume.")}");
+                                return NoWay($"Stuck on the way to {what}, {d:0} yalms away: {Nav.Name} has a way there, but you're not moving.{(optional ? string.Empty : " Close any open window, take a few steps yourself, then Resume.")}");
                             case UnstuckMove.Teleport:
                                 SayIt("Still stuck: starting the walk again from the aetheryte.");
                                 queue.InsertNext(BackToAetheryteSteps(aetheryte).Concat(WalkSteps(what, where, within, true)));
@@ -585,7 +596,7 @@ public sealed partial class RunEngine
                     // floor doesn't reach: it was walked at twice, then the run stopped).
                     if (InGame.Me is { } here && CloseEnough(here, to.Value, TalkFrom))
                     {
-                        SayIt($"vnavmesh can't get closer to {what} than {d:0.0} yalms (behind a counter?): close enough from here.");
+                        SayIt($"{Nav.Name} can't get closer to {what} than {d:0.0} yalms (behind a counter?): close enough from here.");
                         Nav.Stop();
                         return StepOutcome.Done;
                     }
@@ -593,15 +604,15 @@ public sealed partial class RunEngine
                     // then it's no way through.
                     if (tries >= 2)
                     {
-                        return NoWay($"vnavmesh couldn't find a way to {what} (it stopped {d:0} yalms away).");
+                        return NoWay($"{Nav.Name} couldn't find a way to {what} (it stopped {d:0} yalms away).");
                     }
                     tries++;
                     if (Nav.NearestReachable(to.Value, TalkFrom, 2.5f) is { } front && CloseEnough(front, to.Value, TalkFrom))
                     {
                         SayIt($"Stopped {d:0} yalms from {what}: walking to the nearest floor that reaches it, {Vector3.Distance(front, to.Value):0.0} yalms from it.");
-                        return Go(front, 0.5f) ? StepOutcome.Waiting : NoWay($"vnavmesh wouldn't walk to {what}.");
+                        return Go(front, 0.5f) ? StepOutcome.Waiting : NoWay($"{Nav.Name} wouldn't walk to {what}.");
                     }
-                    return Go(to.Value, within * 0.8f) ? StepOutcome.Waiting : NoWay($"vnavmesh wouldn't walk to {what}.");
+                    return Go(to.Value, within * 0.8f) ? StepOutcome.Waiting : NoWay($"{Nav.Name} wouldn't walk to {what}.");
                 },
                 Timeout = WalkWait,
                 OnTimeout = optional ? StepStatus.Done : StepStatus.Stop,
@@ -772,7 +783,7 @@ public sealed partial class RunEngine
     /// <summary>
     /// Uses something (a bell, a board) once you're free to, and waits for its window; used again every 2.5 s it hasn't
     /// opened, four times at most. <paramref name="elsewhere"/>: after two uses that opened nothing (the game may say
-    /// "Unable to execute action from this position"), the steps to try from somewhere else instead, or null for none.
+    /// "Unable to execute action from this location."), the steps to try from somewhere else instead, or null for none.
     /// </summary>
     private Step UseUntil(string what, Func<IGameObject?> find, string window, Func<bool> opened, Func<IGameObject, List<Step>?>? elsewhere = null)
     {

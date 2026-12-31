@@ -16,6 +16,7 @@ public static class HelperRepos
         {
             ["Artisan"] = (PuniSh, "the Puni.sh repository"),
             ["AutoRetainer"] = (PuniSh, "the Puni.sh repository"),
+            ["MappingTheRealm"] = (PuniSh, "the Puni.sh repository"),
             ["vnavmesh"] = ("https://puni.sh/api/repository/veyn", "Veyn's repository"),
             ["GatherBuddyReborn"] = ("https://raw.githubusercontent.com/FFXIV-CombatReborn/CombatRebornRepo/main/pluginmaster.json", "the Combat Reborn repository"),
             ["Lifestream"] = ("https://raw.githubusercontent.com/NightmareXIV/MyDalamudPlugins/main/pluginmaster.json", "NightmareXIV's repository"),

@@ -16,13 +16,14 @@ entrusting to retainers hasn't been tried yet. Start with a small run and a low 
    `https://raw.githubusercontent.com/Clair-songs/GilLedger/main/pluginmaster.json`
 
 3. Open `/xlplugins`, search for **Gil Ledger** and press **Install**. Updates arrive there too.
-4. Install what it drives: **Artisan**, **GatherBuddy Reborn**, **vnavmesh** and **Lifestream**. **AutoRetainer** and
-   **Allagan Tools** are optional. `/gilledger` → **Plugins** shows what's missing and installs each with one click.
+4. Install what it drives: **Artisan**, **GatherBuddy Reborn**, **MappingTheRealm** (it replaced
+   vnavmesh) and **Lifestream**. **AutoRetainer** and **Allagan Tools** are optional. `/gilledger` → **Plugins**
+   shows what's missing and installs each with one click.
 5. Sign in on the site with Discord, open **The plugin**, make a token and paste it under `/gilledger settings`.
    That page has these steps too.
 
 Gil Ledger makes each run's auto-gather list in GatherBuddy Reborn directly, in its loaded code (it works with
-7.5.8.36). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
+7.5.8.40). GatherBuddy Reborn added its own gathering IPC on 8 December 2026, which Gil Ledger doesn't use yet. Should
 a later version move what Gil Ledger reaches, a gathering step waits for you to paste the list in its Auto-Gather tab
 (Import from TeamCraft) instead; the run window copies it for you.
 
@@ -36,9 +37,9 @@ When a planned world has run out of something, the plugin first goes to a vendor
 for the crafters' and gatherers' scrips and Allagan tomestones you hold (it doesn't ask before spending those; **Try
 vendors** in the settings turns it off). For what's still missing it asks [Universalis](https://universalis.app) which other world
 has it. That request holds the items and the places to look in, nothing about you, and **Try other worlds** in the
-settings turns it off. It's asked the same way for what a price is when an item can't be gathered: when GatherBuddy
-Reborn gets nowhere for 5 minutes on the way to it, the run buys it instead, within its gil (**Buy what can't be
-reached** in the settings turns that off).
+settings turns it off. When GatherBuddy Reborn gets nowhere for 5 minutes on the way to an item, the run buys it
+instead, within its gil, and asks Universalis for its price in the same way (**Buy what can't be reached** in the
+settings turns that off).
 
 ## What was changed from Market Ledger
 
@@ -51,7 +52,7 @@ reached** in the settings turns that off).
 - Black and blue colors.
 - The original's icon, release workflows and publishing notes were left out.
 
-Since then (0.1.1 to 0.1.46): the site's new address, GatherBuddy Reborn lists made for each
+Since then (0.1.1 to 0.1.47): the site's new address, GatherBuddy Reborn lists made for each
 run (and your own turned back on after it, or after a crash), a Site setup steps button while the plugin isn't linked,
 gathering that takes the timed node opening soonest first (and another one while a node is closed or used up), helpers
 that are turned off told apart from missing ones, deleting runs from the plugin, a History tab with Run again, crafting
@@ -62,7 +63,8 @@ failed steps that can be tried again, the food and medicine the crafts need boug
 GatherBuddy Reborn is updated, buying from vendors with scrips and tomestones, vendors and other worlds tried when the
 market runs out, aethernet shortcuts in cities, stuck walks freed, amounts counted from your bags when a run starts,
 what can't be gathered bought instead, Run again getting materials your bags no longer hold, vendors you haven't unlocked
-left out, materials another run used up gathered or made before the craft that needs them, clearer wording, and bug fixes.
+left out, materials another run used up gathered or made before the craft that needs them, walking with
+MappingTheRealm, clearer wording, and bug fixes.
 Each version's notes are at the end of [DETAILS.md](DETAILS.md), which explains how the plugin works, brought up to
 date from the original's.
 

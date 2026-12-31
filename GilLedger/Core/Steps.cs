@@ -378,6 +378,7 @@ public static class HelperNames
     public const string Ledger = "Gil Ledger";
     public const string Artisan = "Artisan";
     public const string GatherBuddy = "GatherBuddy Reborn";
+    public const string MappingTheRealm = "MappingTheRealm";
     public const string Vnavmesh = "vnavmesh";
     public const string Lifestream = "Lifestream";
     public const string AutoRetainer = "AutoRetainer";

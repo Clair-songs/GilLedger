@@ -13,7 +13,7 @@ The site works out what's worth making for gil (prices, your levels, what you ho
 as a **run**: steps in order, each with the items it gets and how many must be in your bags once
 it's done. The plugin carries a run out, but it does the work itself only where nobody else does:
 it asks the plugins you already use. **Artisan** crafts, **GatherBuddy Reborn** gathers,
-**Lifestream** travels and **vnavmesh** walks; the plugin's own clicks take things from your
+**Lifestream** travels and **MappingTheRealm** walks (or vnavmesh, which it replaced, while that's on); the plugin's own clicks take things from your
 retainers at a summoning bell, buy from vendors and on the market board, and entrust what was made
 (Decorium's plugin's errand code, which recorded each of those clicks in the game). Only one
 of them drives at a time. Every step's progress is read from your bags, so a step stopped halfway
@@ -62,8 +62,8 @@ The run file is the site's (`public/app.js` writes it from `public/planner.js`'s
 | kind | lines | done by |
 | --- | --- | --- |
 | `withdraw` | item, amount, need, `retainer` (a retainer's name, or "Saddlebag") | the plugin, at a bell |
-| `vendor` | item, amount, need, `price`, `npc`, `zone`; for scrips or tomestones, `currency` (its item) and `gives` (items in one exchange, 1 when left out), with `price` what one exchange costs | Lifestream, vnavmesh, the plugin |
-| `market` | item, amount, need, `maxPrice`, `world` (null: any), `hq` | Lifestream, vnavmesh, the plugin |
+| `vendor` | item, amount, need, `price`, `npc`, `zone`; for scrips or tomestones, `currency` (its item) and `gives` (items in one exchange, 1 when left out), with `price` what one exchange costs | Lifestream, MappingTheRealm, the plugin |
+| `market` | item, amount, need, `maxPrice`, `world` (null: any), `hq` | Lifestream, MappingTheRealm, the plugin |
 | `gather` | item, amount, need, `job`, `zone`, `timed` (spawns, duration) | GatherBuddy Reborn |
 | `craft` | one `line`, with `recipe`, `job`, `crafts` | Artisan |
 | `entrust` | item, amount, need (what's **left** in your bags after) | the plugin, at a bell |
@@ -73,7 +73,8 @@ doesn't know, a recipe Artisan can't take (above 65,535), two steps with one id,
 or count). `RunProgress` is what goes back (`status`, `step`, `steps[{id, state, done, of, note}]` (and `step` for one added here, below),
 `spent`, `startedAt`, `updatedAt`, the newest 40 `log` lines newest first, `message`, and, when there's
 something to say, `doing` (what it's doing now, in words), `heldForYou` (true while it holds for you
-in the game), `consumablesSpent` (what of `spent` went on food and medicine) and `shift` (below)); statuses and states are written in the site's lower-case words (`RunWords`).
+in the game), `consumablesSpent` (what of `spent` went on food and medicine), `anyPrice` (true when it buys at any price, ticked
+on the site or chosen in the plugin) and `shift` (below)); statuses and states are written in the site's lower-case words (`RunWords`).
 
 **Counted again at the start** (`RunAgain.Shift`, tested). The site counts each `need` from the bags it was last told of, which
 may be minutes old, or from before another run. So when a run starts, the needs of what it gets for you are moved by what came or
@@ -187,7 +188,9 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   Ledger · <run>", `SetAutoGatherList` with item → need), turns your own enabled lists off meanwhile,
   turns the run's on (`SetAutoGatherListEnabled`; GatherBuddy's own perception and bait checks may
   refuse, and the run pauses saying so), then auto-gather on (`SetAutoGatherEnabled(true)`). When the
-  run ends, or the plugin unloads, the list is deleted and your lists are turned back on (not on a pause). Which
+  run ends, or the plugin unloads, the list is deleted and your lists are turned back on (not on a pause). A run that's
+  stopped, skipped on or unloaded while it's paused leaves auto-gather, walking, travel and open windows alone: they may be
+  yours or another plugin's by then. Which
   they are is kept with the run before they're turned off (`RunRecord.GatherList`, `ListsOff`), so after a crash
   they're put back when the run is picked up, or found gone from the site (`GatherLists.PutBack`, tested; tried
   every 5 s until GatherBuddy Reborn's lists can be reached). One renamed, deleted or on already is left alone.
@@ -200,9 +203,11 @@ is what a run line's `need` is. What its IPC offers decides how the list gets th
   (static) → `_plugin` → `AutoGatherListsManager`, with `AddList`, `ToggleList` and `DeleteList`, and the
   items from `GatherBuddy.GameData.Gatherables` / `.Fishes`. Only the newest load of it is used (an update
   leaves the old one behind for a while). Checked against 7.5.8.9 (commit 24f24fd, 28 Nov 2026); what it uses
-  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026) and still there in 7.5.8.36, with which runs have gathered in
-  the game, and in main's code of 28 Dec 2026 (commit 6eea0d0; 7.5.8.37 was out by then). Since 7.5.8.33 it can walk with
-  MappingTheRealm too (its own setting, "Navigation plugin").
+  is unchanged in 7.5.8.30 (commit cde1b8f, 22 Dec 2026). Runs have gathered in the game with 7.5.8.36, and 7.5.8.40 took a
+  run's list and began gathering on 31 Dec 2026. Since 7.5.8.33 it can walk with
+  MappingTheRealm too (its own setting, "Navigation plugin"; "Auto" takes the one that's there). Left on vnavmesh with
+  vnavmesh gone, it waits for you to walk to the nodes ("No Nav Mode"): after 30 s of that, standing still with nothing
+  gathered, the run pauses and says what to set (`NoNavigation`, tested).
 - **By hand**, when neither works (a version whose code moved; the reason is in /xllog as a warning):
   the step waits for you with the list as text to copy, in the TeamCraft format its Auto-Gather
   tab's **Import from TeamCraft** reads ("280x Ra'Kaznar Ore", one a line). You make a list, import it,
@@ -294,7 +299,7 @@ take them by hand. Crystals go to the crystal bag, so they're counted there and 
 
 **Vendors**: the game's gil shops and who sells what are read once in the background when the plugin
 loads (`Vendors`, from Decorium's VendorData: GilShopItem, each NPC's ENpcData through
-TopicSelect, PreHandler and CustomTalk, their Level spots, and the layout files of every zone with an
+TopicSelect, PreHandler and CustomTalk (with the menu headings on the way, `Core/ShopMenu.cs`, tested), their Level spots, and the layout files of every zone with an
 aetheryte and of the residential wards, where some cities' merchants and the housing districts' vendors stand;
 items behind a quest or achievement left out; a shop its NPC only offers after a quest, as the allied societies'
 vendors do, once you've done it, and a housing district's vendors once you've done the quest that opens it). A vendor line goes to
@@ -302,10 +307,12 @@ the NPC and zone the site named when one matches, else to one of the cheapest wh
 step's lines go to few vendors (`Core/VendorStops.cs`, tested), whoever sells most of what's left first, and outside the
 residential districts when it takes no more stops. When an NPC's menu doesn't have the shop after all, what was to be bought
 there is bought from someone else (`WithoutShop`, `OtherVendors`); the run pauses only when nobody else sells it. Lifestream teleports there
-(or, for a residential district, its city's Residential District Aethernet to ward 1), vnavmesh walks
+(or, for a residential district, its city's Residential District Aethernet to ward 1), MappingTheRealm walks
 to them (the path ending within reach, `PathfindAndMoveCloseTo`; one behind a counter, whose own spot the
 floor doesn't reach, is talked to from within 4.5 yalms, after a walk to the nearest floor that reaches
-it, `NearestPointReachable`), the plugin talks to them, picks the shop in their menu by name, and buys in lots of up to 99
+it, `NearestPointReachable`), the plugin talks to them, without the game's line of sight check, so wherever the camera is
+(when their shop doesn't open after three tries, what's to be bought there is bought from someone else: `WithoutVendor`),
+picks the shop in their menu by name, and buys in lots of up to 99
 (`Shop` [i:0, row, count, empty]), the yes/no answered only when it names the price and the item.
 
 **Gear you can't equip** (`AsksCantEquip`, `BuyUnequippable`): on the job you're on, say, the game asks once more, without
@@ -326,10 +333,18 @@ again: if it still isn't there, the run asks once whether to buy another (Resume
 **Before a walk**, what it goes to is looked for for up to 10 s (again after an aethernet ride), and the run pauses only when it's still not there: on
 28 December 2026 a run came to Limsa Lominsa and looked for the market board before anything around it had loaded.
 
-**A walk that's stuck** (`Core/Unstuck.cs`, tested; `RunEngine.WalkSteps`), under way but not moving for 6 s: where you are,
-what the game is doing and the path's next point go in the run's log, vnavmesh is let go if another plugin has it hold
-still, and you jump, step 4 yalms aside and walk on; three times (one side, the other, back), then once from the zone's
-aetheryte again, then the run pauses. One step aside freed a walk in Solution Nine on 26 December 2026.
+**A walk that's stuck** (`Core/Unstuck.cs`, tested; `RunEngine.WalkSteps`), under way but not moving for 6 s: the run's log
+says where you are, what the game is doing and where the path goes next. Then you jump, step 4 yalms aside and walk on (and
+when another plugin is holding vnavmesh still, it's released first). MappingTheRealm stops by itself after 1.5 s of standing
+still and works the way out again, a few times, then ends the walk: those times are added up, and a walk that ends that way
+counts as stuck (`StillWatch`, tested). After three steps aside (one side, the other,
+back) the walk starts once more from the zone's aetheryte, and then the run pauses. One step aside freed a walk in Solution Nine on 26 December 2026.
+
+**What walks** (`WalkWith`, tested; `Ipc/Navigator.cs`): MappingTheRealm replaced vnavmesh on 31 December 2026 (vnavmesh's own
+page says to install it). It answers vnavmesh's calls under their old names while vnavmesh is off or not installed, so
+those are what the plugin still uses, with either: vnavmesh while it's on, else MappingTheRealm. While MappingTheRealm is
+taking you somewhere itself it turns other walks down: the run waits for that (2 minutes at most before a walk), then walks on.
+Its own calls (`IPC/MappingTheRealmIpc.cs` there) aren't used yet, but for the one that says so; it keeps the old ones "for now".
 
 **The aethernet** (`Core/Aethernet.cs`, tested; `Game/AethernetMap.cs`; `RunEngine.AethernetSteps`): before any walk in a city
 (to a vendor, a market board or a summoning bell), the aethernet is taken when it leaves at least 60 yalms less to walk,
@@ -436,7 +451,8 @@ The IPC names, verified in each plugin's source (clones of 3–4 Nov 2026):
 | GatherBuddy Reborn (`GatherBuddyReborn`) | `GatherBuddyReborn.IsAutoGatherEnabled` → bool, `.SetAutoGatherEnabled` (bool), `.IsAutoGatherWaiting` → bool, `.GetAutoGatherStatusText` → string | `GatherBuddy/Plugin/GatherBuddyIpc.cs` (published by its EzIPC, `Plugin/EzIpc.cs`, prefix its InternalName; upstream main, commit a204f2f) |
 | … lists directly (no IPC) | its `GatherBuddy.AutoGather` → `_plugin` → `AutoGatherListsManager` (`Lists`, `AddList`, `ToggleList`, `DeleteList`), `AutoGatherList` (`Name`, `Description`, `Enabled`, `Add`), `GatherBuddy.GameData` (`Gatherables`, `Fishes`) | `GatherBuddy/GatherBuddy.cs`, `AutoGather/AutoGather.cs`, `AutoGather/Lists/AutoGatherListsManager*.cs`, `AutoGather/Lists/AutoGatherList.cs`, `GatherBuddy.GameData/GameData.cs` (upstream main, commit 24f24fd = 7.5.8.9), and the names checked in its built DLL |
 | … with list IPC | `.GetAutoGatherLists` → Dictionary&lt;string, bool&gt;, `.SetAutoGatherList` (string, Dictionary&lt;uint, uint&gt;, string?) → int, `.SetAutoGatherListEnabled` (string, bool) → bool, `.DeleteAutoGatherList` (string) → bool | the same file on HenryBaylis/GatherBuddyReborn `feature/autogather-list-ipc` (commit 240b220), and `AutoGather/Lists/AutoGatherListsManager.External.cs`. (Upstream's EzIPC publishes functions of at most one argument; the fork's, up to four, which these need.) |
-| vnavmesh (`vnavmesh`) | `vnavmesh.Nav.IsReady`, `.SimpleMove.PathfindAndMoveTo` (Vector3, bool) → bool, `.SimpleMove.PathfindAndMoveCloseTo` (Vector3, bool, float range) → bool (an older vnavmesh without it: walked to the spot), `.SimpleMove.PathfindInProgress`, `.Query.Mesh.NearestPointReachable` (Vector3, float, float) → Vector3?, `.Path.IsRunning`, `.Path.Stop`, `.Nav.PathfindCancelAll` (only while a path is being worked out: it reloads the mesh); for a stuck walk `.Path.GetMovementAllowed`, `.Path.SetMovementAllowed` (bool), `.Path.ListWaypoints` | `vnavmesh/IPCProvider.cs`, lines 17, 25, 37, 42–47, 53–55 (commit 6fc8072; master, December 2026) |
+| vnavmesh (`vnavmesh`) | `vnavmesh.Nav.IsReady`, `.SimpleMove.PathfindAndMoveCloseTo` (Vector3, bool, float range) → bool, `.SimpleMove.PathfindInProgress`, `.Query.Mesh.NearestPointReachable` (Vector3, float, float) → Vector3?, `.Path.IsRunning`, `.Path.Stop`, `.Nav.PathfindCancelAll` (only while a path is being worked out: it reloads the mesh); for a stuck walk `.Path.GetMovementAllowed`, `.Path.SetMovementAllowed` (bool), `.Path.ListWaypoints` | `vnavmesh/IPCProvider.cs`, lines 17, 25, 37, 42–47, 54–55 (commit 6fc8072; master, December 2026) |
+| MappingTheRealm (`MappingTheRealm`) | the same names, while vnavmesh is off or not there, but for `.Nav.PathfindCancelAll` (its `.Path.Stop` cancels a path being worked out too) and `.Path.GetMovementAllowed` / `.SetMovementAllowed`; and `MappingTheRealm.IsPathing` → bool | `MappingTheRealm/Compatibility/LegacyNavigationIpc.cs`, `Travel/TravelHost.Endpoints.cs` (commit 7c5dd95, 31 Dec 2026) |
 | Lifestream (`Lifestream`) | `Lifestream.Teleport` (uint, byte) → bool, `.AethernetTeleportById` (uint) → bool, `.ChangeWorld` (string) → bool, `.CanVisitSameDC` (string) → bool, `.GoToHousingAddress` (AddressBookEntryTuple), `.IsBusy` → bool, `.Abort`, `.ExecuteCommand` (string; the "/li" fallback, only when the call itself isn't there: an answer of false is a no) | `Lifestream/IPC/IPCProvider.cs`, lines 35, 59, 65, 71, 78, 102, 167, 241 (commit b363201); the tuple in `Lifestream/Data/AddressBookEntry.cs` |
 | AutoRetainer (`AutoRetainer`) | `AutoRetainer.GetSuppressed` → bool, `.SetSuppressed` (bool), `.GetOfflineCharacterData` (ulong) → its OfflineCharacterData (subscribed as object: Dalamud hands it over as JSON; `RetainerData`, `Name`, `RetainerID`, fields of AutoRetainerAPI's `Configuration/OfflineCharacterData.cs` and `OfflineRetainerData.cs`), `AutoRetainer.PluginState.IsBusy` → bool | `AutoRetainer/Modules/IPC.cs` lines 22–23, 27; `Modules/EzIPCManagers/IPC_PluginState.cs` line 15 (commit cc020df). It has no IPC to entrust or withdraw. Decorium's plugin asks "AutoRetainer.IsBusy", which isn't published. |
 | Allagan Tools (`InventoryTools`) | `AllaganTools.IsInitialized` → bool, `.GetCharactersOwnedByActive` (bool) → HashSet&lt;ulong&gt;, `.GetCharacterItems` (ulong) → HashSet&lt;ulong[]&gt; (each CriticalCommonLib's `InventoryItem.ToNumeric()`: container, slot, item, quantity…) | `InventoryTools/IPC/IPCService.cs`, lines 571–593 (commit 70a9f41); `ToNumeric` in CriticalCommonLib `Models/InventoryItem.cs` line 832 |
@@ -659,6 +675,18 @@ There's no CI. A release raises `<Version>` in `GilLedger/GilLedger.csproj`, bui
 - The sale history reader and the entrust clicks are unconfirmed in the game.
 
 ## Release notes
+
+### 0.1.47 (2026-12-31)
+
+Walks with MappingTheRealm, which replaced vnavmesh; vnavmesh still works while it's on, and the Plugins tab says what to change.
+Vendors, bells and market boards are used without the game's line of sight check, so the camera's angle doesn't matter. A vendor
+whose shop doesn't open after three tries is left out of the run, and what was to be bought there is bought from someone else. A
+shop under a heading in a vendor's menu is found by that heading, and a vendor's menu that comes back after the shop closes is
+closed too. Stopping or skipping a paused run leaves alone what another plugin has begun since. The run pauses when GatherBuddy
+Reborn has no navigation plugin to walk with, and any price chosen in the plugin is told to the site. A walk MappingTheRealm gives
+up on counts as stuck, so it's freed as before. Seen in the game with MappingTheRealm: a vendor, the market board and gathering in
+one run. Not yet seen in the game: another vendor after a shop that didn't open, shops under a heading, the pause for no
+navigation plugin, and a stuck walk with MappingTheRealm.
 
 ### 0.1.46 (2026-12-30)
 

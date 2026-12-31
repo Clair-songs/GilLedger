@@ -422,14 +422,18 @@ public static unsafe class InGame
         return false;
     }
 
-    /// <summary>Talks to (or uses) an object, as pressing on it does (the game's TargetSystem.InteractWithObject); it's your target then.</summary>
+    /// <summary>
+    /// Talks to (or uses) an object, as pressing on it does (the game's TargetSystem.InteractWithObject); it's your target then.
+    /// Without the game's line of sight check, as Lifestream, Artisan and MappingTheRealm do: with it, a vendor's shop was refused
+    /// from every spot by them, over where the camera was most likely, and it opened at once without (31 December 2026).
+    /// </summary>
     public static bool Interact(IGameObject o)
     {
         var ts = TargetSystem.Instance();
         if (ts == null || o.Address == nint.Zero) return false;
         // Your target too, if it isn't yet (a press on something targets it).
         if (Services.Targets.Target?.Address != o.Address) Services.Targets.Target = o;
-        ts->InteractWithObject((GameObjectStruct*)o.Address, true);
+        ts->InteractWithObject((GameObjectStruct*)o.Address, false);
         return true;
     }
 

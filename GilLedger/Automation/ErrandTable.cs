@@ -89,6 +89,9 @@ public static class ErrandTable
     /// <summary>[Recording 2: the Material Supplier's "Purchase Items" [i:0]; the housing merchant's "Purchase Furnishings (Tables, Food)", the fourth, [i:3]]</summary>
     public static readonly UiCall IconMenuPick = new(SelectIconString, "i:{index}", true, "ECommons, Recording 2");
 
+    /// <summary>Leaves an NPC's menu, as Escape does: for one that doesn't let go of you when it's closed.</summary>
+    public static readonly UiCall[] MenuLeave = { new(SelectIconString, "i:-1", true, "ECommons"), new(SelectString, "i:-1", true, "ECommons") };
+
     /// <summary>An NPC's (or a retainer's) words.</summary>
     public const string Talk = "Talk";
 

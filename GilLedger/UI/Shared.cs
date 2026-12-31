@@ -165,7 +165,7 @@ internal static class Ui
         if (who.StartsWith("Lifestream", StringComparison.OrdinalIgnoreCase)) return TintLifestream;
         if (who.StartsWith("AutoRetainer", StringComparison.OrdinalIgnoreCase)) return TintAutoRetainer;
         if (who.StartsWith("Artisan", StringComparison.OrdinalIgnoreCase)) return TintArtisan;
-        if (who.StartsWith("vnav", StringComparison.OrdinalIgnoreCase)) return TintNav;
+        if (who.StartsWith("vnav", StringComparison.OrdinalIgnoreCase) || who.StartsWith("MappingTheRealm", StringComparison.OrdinalIgnoreCase)) return TintNav;
         if (who.StartsWith("Allagan", StringComparison.OrdinalIgnoreCase)) return TintAllagan;
         return Palette.BlueSoft;
     }

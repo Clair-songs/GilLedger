@@ -19,7 +19,7 @@ public class HelperReposTests
     [Fact]
     public void EveryHelperHasItsSource()
     {
-        foreach (var name in new[] { "Artisan", "GatherBuddyReborn", "vnavmesh", "Lifestream", "AutoRetainer", "InventoryTools" })
+        foreach (var name in new[] { "Artisan", "GatherBuddyReborn", HelperNames.MappingTheRealm, HelperNames.Vnavmesh, "Lifestream", "AutoRetainer", "InventoryTools" })
             Assert.True(HelperRepos.ByPlugin.ContainsKey(name), name);
         Assert.Null(HelperRepos.ByPlugin["InventoryTools"].Url);
     }

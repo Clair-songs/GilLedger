@@ -495,6 +495,9 @@ public sealed record RunProgress(
     /// <summary>What of <see cref="Spent"/> went on consumables: <c>consumablesSpent</c>.</summary>
     public long ConsumablesSpent { get; init; }
 
+    /// <summary>It buys at any price, ticked on the site or chosen in the plugin while it ran: <c>anyPrice</c>.</summary>
+    public bool AnyPrice { get; init; }
+
     /// <summary>How far its lines' needs were moved when it started (<see cref="RunAgain.Shift"/>), by item: <c>shift</c>. The site's Carry on in a new run moves them too.</summary>
     public IReadOnlyDictionary<uint, int> Shift { get; init; } = new Dictionary<uint, int>();
 
@@ -525,6 +528,7 @@ public sealed record RunProgress(
         if (Doing != null) o["doing"] = Doing;
         if (HeldForYou) o["heldForYou"] = true;
         if (ConsumablesSpent > 0) o["consumablesSpent"] = ConsumablesSpent;
+        if (AnyPrice) o["anyPrice"] = true;
         if (Shift.Count > 0) o["shift"] = new JsonObject(Shift.Select(s => KeyValuePair.Create(s.Key.ToString(CultureInfo.InvariantCulture), (JsonNode?)JsonValue.Create(s.Value))));
         return o;
     }
@@ -558,6 +562,7 @@ public sealed record RunProgress(
             Doing = JsonRead.Str(o, "doing"),
             HeldForYou = JsonRead.Bool(o, "heldForYou"),
             ConsumablesSpent = Math.Max(0, JsonRead.Long(o, "consumablesSpent") ?? 0),
+            AnyPrice = JsonRead.Bool(o, "anyPrice"),
             Shift = ShiftFrom(o["shift"]),
         };
     }
@@ -607,7 +612,7 @@ public sealed record ActiveRun(Guid Id, RunFile? File, RunProgress? Progress)
 public sealed record PastRun(Guid Id, string Name, RunStatus Status, int Steps, int StepsDone, long Spent, long MaxGil,
     DateTime? StartedAt, DateTime? EndedAt, string? Message, string? Character)
 {
-    /// <summary>It was sent to buy at any price (<c>any_price</c>): what it spent isn't against <see cref="MaxGil"/>.</summary>
+    /// <summary>It bought at any price, sent so or told to in the plugin (<c>any_price</c>): what it spent isn't against <see cref="MaxGil"/>.</summary>
     public bool AnyPrice { get; init; }
 
     /// <summary>The runs in the site's answer, in its order (newest first); one that can't be read, or isn't finished, is left out.</summary>

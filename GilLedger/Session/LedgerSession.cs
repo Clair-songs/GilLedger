@@ -549,9 +549,10 @@ public sealed class LedgerSession : IDisposable
         var n = engine.Nav;
         var nState = n.State;
         var nFound = nState == HelperState.Running;
-        list.Add(Make(HelperNames.Vnavmesh, Vnavmesh.InternalName, true, nState, n.Version, nFound ? n.Probe() : (0, 1),
-            "Walks to vendors, bells and market boards (GatherBuddy Reborn walks with it too).",
-            null, Vnavmesh.Calls));
+        var nProbe = nFound ? n.Probe() : (Answered: 0, Asked: 1);
+        list.Add(Make(n.Name, n.Name, true, nState, n.Version, nProbe,
+            "Walks to vendors, bells and market boards (GatherBuddy Reborn walks with it too, or with the one its settings name).",
+            WalkWith.Note(Plugins.State(HelperNames.MappingTheRealm), Plugins.State(HelperNames.Vnavmesh), nProbe.Answered > 0), Navigator.Calls));
 
         var l = engine.Travel;
         var lState = l.State;
